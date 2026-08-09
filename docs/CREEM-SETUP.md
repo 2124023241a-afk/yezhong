@@ -1,0 +1,89 @@
+# Creem Backend Setup Checklist
+
+Status: TODO - requires a real Creem account and a real deployed domain.
+
+This checklist mirrors the app's billing config in
+`src/config/billing.ts` and the license API in `api/license.mjs`. Fill in the
+values below, then `npm run check:config` should pass.
+
+## 1. Account and test mode
+
+- [ ] Create a Creem account at <https://creem.io>.
+- [ ] Complete merchant/payout setup for the account you will use.
+- [ ] Open the Creem dashboard and switch **Test Mode** on using the toggle at
+      the bottom of the left sidebar. Test and production data are isolated.
+- [ ] In **Developers**, copy the test API key. Do not commit it.
+
+## 2. Products
+
+Create these four products in **Products > Create New Product**. Prices are the
+same values the app displays on the pricing page.
+
+| App plan | Creem product name | Billing type | Price | Billing period | License keys |
+| --- | --- | --- | --- | --- | --- |
+| Pro Monthly | FormatToolkit Pro Monthly | Recurring | $6.99 | Every month | Enabled |
+| Pro Annual | FormatToolkit Pro Annual | Recurring | $59.88 | Every year | Enabled |
+| 50 Conversions | FormatToolkit 50 Conversions | One-time | $9.99 | - | Enabled |
+| Lifetime | FormatToolkit Lifetime | One-time | $99.00 | - | Enabled |
+
+For every product:
+
+- [ ] Enable **License Key Management** in the product settings.
+- [ ] Set an activation limit you want to allow per key (3 devices is a
+      sensible default).
+- [ ] Set **default success URL** to
+      `https://YOUR_DOMAIN/?checkout=success`, replacing `YOUR_DOMAIN` with the
+      real deployed domain. This is what makes the app show the "Payment
+      successful" screen that points buyers to the license key field.
+- [ ] Copy the payment link from the product's **Share** button.
+- [ ] Copy the product ID from the product's options menu (**Copy ID**).
+
+## 3. Environment variables
+
+Fill `.env` locally and the equivalent dashboard variables on Vercel/Netlify:
+
+| Variable | Value to fill |
+| --- | --- |
+| `VITE_PAYMENT_MONTHLY` | Creem payment link for Pro Monthly |
+| `VITE_PAYMENT_ANNUAL` | Creem payment link for Pro Annual |
+| `VITE_PAYMENT_TOKENS` | Creem payment link for 50 Conversions |
+| `VITE_PAYMENT_LIFETIME` | Creem payment link for Lifetime |
+| `VITE_SUPPORT_EMAIL` | Real public support inbox |
+| `VITE_CUSTOMER_PORTAL_URL` | `https://www.creem.io/my-orders/login` or your store portal URL |
+| `CREEM_API_KEY` | Test API key from Developers (test mode) |
+| `CREEM_PRODUCT_IDS` | Product IDs for Pro Monthly, Pro Annual, and Lifetime |
+| `CREEM_TOKEN_PRODUCT_IDS` | Product ID for 50 Conversions |
+| `CREEM_API_BASE` | `https://test-api.creem.io/v1` while testing |
+
+`CREEM_PRODUCT_IDS` and `CREEM_TOKEN_PRODUCT_IDS` are used by the license API to
+reject keys that belong to a different product. The token product ID is what
+makes a 50-conversion key return the `tokens` plan instead of Pro.
+
+## 4. Verification
+
+- [ ] `npm run check:config` exits 0.
+- [ ] `npm run dev` starts and the pricing page opens the Creem checkout links.
+- [ ] Follow [PAYMENT-TEST.md](PAYMENT-TEST.md) and complete every test row.
+
+## 5. Production switch (after test pass)
+
+- [ ] Deploy the app to the real domain and update `YOUR_DOMAIN` in this file
+      to the actual domain.
+- [ ] In Creem, switch **Test Mode** off.
+- [ ] Create or activate the live versions of the four products.
+- [ ] Set each live product's default success URL to
+      `https://YOUR_DOMAIN/?checkout=success`.
+- [ ] Copy the live payment links and live product IDs into deployment
+      environment variables.
+- [ ] Put the production API key in `CREEM_API_KEY` and set `CREEM_API_BASE`
+      to empty (the license API defaults to `https://api.creem.io/v1`).
+- [ ] Run `npm run check:config` and `npm run build` with the live variables.
+- [ ] Make one small real purchase with a personal card to verify the email,
+      license key, activation, refund, and payout loop before public launch.
+
+## Do not commit
+
+- `CREEM_API_KEY`
+- `CREEM_PRODUCT_IDS`
+- `CREEM_TOKEN_PRODUCT_IDS`
+- `.env`, `.env.local`, or any file containing real keys

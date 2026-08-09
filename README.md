@@ -99,6 +99,10 @@ Before launch, replace the built-in Terms, Privacy, and Refunds content with
 your own legal text if required by your jurisdiction or payment provider. The
 pages are available from the sidebar footer.
 
+Creem account setup and the payment test checklist live in
+[docs/CREEM-SETUP.md](docs/CREEM-SETUP.md) and
+[docs/PAYMENT-TEST.md](docs/PAYMENT-TEST.md).
+
 ## License Activation Flow
 
 The app stores the license key and Creem instance ID in the browser and
