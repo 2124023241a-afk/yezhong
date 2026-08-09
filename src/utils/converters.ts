@@ -258,14 +258,23 @@ export async function pdfToDocx(file: File): Promise<Uint8Array>{
   const ps: string[] = [];
   for (let i = 1; i <= pdf.numPages; i++) { const pg = await pdf.getPage(i); const tc = await pg.getTextContent(); ps.push(tc.items.map((it: any) =>it.str).join(" ")); }
   const doc = new docx.Document({ sections: [{ properties: {}, children: ps.map((t, i) =>new docx.Paragraph({ heading: i === 0 ? docx.HeadingLevel.HEADING_1 : undefined, children: [new docx.TextRun({ text: t || "(empty)" })] })) }] });
-  return await docx.Packer.toBuffer(doc);
+  return new Uint8Array(await docx.Packer.toArrayBuffer(doc));
 }
 
 //  PRO TOOLS 
 
 export async function ocrImage(file: File, onProgress?: (m: { status: string; progress: number }) =>void): Promise<string>{
   const Tesseract = await getTesseract();
-  const w = await Tesseract.createWorker("eng+chi_sim", undefined, { logger: onProgress });
+  const assetBase = import.meta.env.BASE_URL || "/";
+  const normalizedBase = assetBase.endsWith("/") ? assetBase : assetBase + "/";
+  const ocrUrl = (parts: string) => new URL(`${normalizedBase}ocr/${parts}`, window.location.href).href;
+  const w = await Tesseract.createWorker("eng+chi_sim", undefined, {
+    logger: onProgress,
+    workerPath: ocrUrl("worker.min.js"),
+    corePath: ocrUrl("core/"),
+    langPath: ocrUrl("lang/"),
+    gzip: true,
+  });
   const { data: { text } } = await w.recognize(file);
   await w.terminate();
   return text;

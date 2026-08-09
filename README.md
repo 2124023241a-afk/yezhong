@@ -198,7 +198,8 @@ canonical and Open Graph URLs.
 
 All file processing happens locally. The only network requests are:
 
-- OCR language data downloaded from Tesseract's CDN
+- OCR engine and English/Chinese language data served from the site's own
+  static assets (no OCR content is sent to a CDN)
 - Hosted payment pages when a user chooses to buy
 - License validation through `/api/license`
 
@@ -209,8 +210,12 @@ server.
 
 - Document HTML previews are sanitized in the browser before rendering, and
   generated HTML is escaped in document diffs.
-- License API responses include security headers, and `server.cjs` adds basic
-  per-IP rate limiting and request-size limits. Vercel and Netlify apply their
+- `server.cjs`, `vercel.json`, and `netlify.toml` send Content Security Policy
+  plus `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`,
+  `Permissions-Policy`, `Cross-Origin-Opener-Policy`,
+  `Cross-Origin-Resource-Policy`, and HSTS headers. License API responses
+  include the same core headers, and `server.cjs` adds basic per-IP rate
+  limiting and request-size limits. Vercel and Netlify apply their
   platform-level request limits.
 - The paywall and token balance live in the browser because processing is
   client-side. A determined user can bypass these limits by editing local

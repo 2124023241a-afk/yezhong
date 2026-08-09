@@ -50,6 +50,7 @@ Fill `.env` locally and the equivalent dashboard variables on Vercel/Netlify:
 | `VITE_PAYMENT_LIFETIME` | Creem payment link for Lifetime |
 | `VITE_SUPPORT_EMAIL` | Real public support inbox |
 | `VITE_CUSTOMER_PORTAL_URL` | `https://www.creem.io/my-orders/login` or your store portal URL |
+| `VITE_SITE_URL` | Real deployed origin without a trailing slash (used by canonical/OG/sitemap metadata) |
 | `CREEM_API_KEY` | Test API key from Developers (test mode) |
 | `CREEM_PRODUCT_IDS` | Product IDs for Pro Monthly, Pro Annual, and Lifetime |
 | `CREEM_TOKEN_PRODUCT_IDS` | Product ID for 50 Conversions |

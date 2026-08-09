@@ -20,7 +20,7 @@ export default function ImageCompress() {
       saveAs(compressed, "compressed_" + file.name);
       toast("success", "Image compressed successfully!");
     } catch (e: any) {
-      toast("error", e.message);
+      toast("error", e.message || "Compression failed. The image file may be empty or corrupted.");
     }
     setP(false);
   };

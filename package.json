@@ -14,6 +14,8 @@
     "start": "node server.cjs"
   },
   "dependencies": {
+    "@tesseract.js-data/chi_sim": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "browser-image-compression": "^2.0.2",
     "docx": "^9.7.1",
     "file-saver": "^2.0.5",

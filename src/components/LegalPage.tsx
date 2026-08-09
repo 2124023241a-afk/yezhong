@@ -56,7 +56,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "Subprocessors and service providers",
-          body: "The service uses the following categories of providers: hosting and edge delivery through Vercel, Netlify, or a container host; payment, receipt, tax, and license-key processing through Creem; and OCR language data downloaded from Tesseract's CDN. Each provider receives only the data required for its role and must process it under its own DPA or terms. No uploaded file or converted output is sent to any subprocessor.",
+          body: "The service uses the following categories of providers: hosting and edge delivery through Vercel, Netlify, or a container host; payment, receipt, tax, and license-key processing through Creem; and browser OCR software that runs from static assets served by this website. Each provider receives only the data required for its role and must process it under its own DPA or terms. No uploaded file or converted output is sent to any subprocessor.",
         },
         {
           heading: "International transfers",
@@ -105,7 +105,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "No account or upload",
-          body: "The service does not require a user account and does not upload files to us. Some features, such as OCR language data and license validation, make network requests to third-party providers described in the Privacy Policy.",
+          body: "The service does not require a user account and does not upload files to us. OCR engine and language data are served as static assets from this website, and license validation is performed through Creem as described in the Privacy Policy.",
         },
         {
           heading: "Free tier, trial, and limits",
@@ -217,7 +217,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "子处理方与服务商",
-          body: "服务使用以下服务商：Vercel、Netlify 或容器主机负责托管与边缘分发；Creem 负责支付、开票、税务和 License；OCR 语言数据从 Tesseract CDN 下载。各服务商只获得完成其职责所需的数据，并受其 DPA 或条款约束。任何上传文件或转换结果都不会发送给子处理方。",
+          body: "服务使用以下服务商：Vercel、Netlify 或容器主机负责托管与边缘分发；Creem 负责支付、开票、税务和 License；OCR 引擎和语言数据作为本站静态资源提供。各服务商只获得完成其职责所需的数据，并受其 DPA 或条款约束。任何上传文件或转换结果都不会发送给子处理方。",
         },
         {
           heading: "跨境传输",
@@ -378,7 +378,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "再処理委託先とサービスプロバイダー",
-          body: "ホスティングと配信は Vercel、Netlify、またはコンテナホスト、決済・領収書・税務・ライセンスキーは Creem、OCR 言語データは Tesseract CDN から取得します。各事業者は役割に必要なデータのみを受け取り、自社の DPA または規約に従って処理します。アップロードされたファイルや変換結果が再処理委託先に送信されることはありません。",
+          body: "ホスティングと配信は Vercel、Netlify、またはコンテナホスト、決済・領収書・税務・ライセンスキーは Creem、OCR エンジンと言語データは本サイトの静的アセットとして提供されます。各事業者は役割に必要なデータのみを受け取り、自社の DPA または規約に従って処理します。アップロードされたファイルや変換結果が再処理委託先に送信されることはありません。",
         },
         {
           heading: "越境移転",

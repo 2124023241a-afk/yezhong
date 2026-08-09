@@ -34,7 +34,7 @@
           "name": "Does OCR upload my document?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. Tesseract runs in the browser. The only network request is downloading the language pack on first use; your image and recognized text stay on your device."
+            "text": "No. Tesseract runs in the browser with engine and language files served from FormatToolkit's own static assets. Your image and recognized text stay on your device."
           }
         },
         {
@@ -93,7 +93,7 @@
         <ul>
           <li>OCR supports PNG, JPG, WebP, and BMP images.</li>
           <li>Bundled languages are English and Simplified Chinese.</li>
-          <li>On first use, Tesseract downloads its language pack (~15 MB) from the Tesseract CDN. Your image and text never leave the browser.</li>
+          <li>On first use, the browser loads the bundled OCR engine and language data (~5 MB) from FormatToolkit's own static assets. Your image and text never leave the browser.</li>
           <li>The OCR tool is part of Pro; free users get 3 Pro conversions per day plus a 7-day full Pro trial.</li>
           <li>For best results, scan at 200+ DPI with straight, well-lit pages.</li>
         </ul>
@@ -113,7 +113,7 @@
 
       <section>
         <h2>Privacy and file handling</h2>
-        <p>The scanned page and the recognized text stay in your browser session. The only outbound request is the initial Tesseract language-pack download from a CDN. This keeps contracts, medical records, and personal documents away from OCR websites that collect uploads.</p>
+        <p>The scanned page and the recognized text stay in your browser session. The OCR engine and language files are served from FormatToolkit's own static assets, so the image is not sent to a third-party OCR website or CDN.</p>
       </section>
 
       <section>
@@ -124,7 +124,7 @@
         </div>
         <div class="faq-item">
           <strong>Does OCR upload my document?</strong>
-          <p>No. Tesseract runs in the browser. The only network request is downloading the language pack on first use; your image and recognized text stay on your device.</p>
+          <p>No. Tesseract runs in the browser with engine and language files served from FormatToolkit's own static assets. Your image and recognized text stay on your device.</p>
         </div>
         <div class="faq-item">
           <strong>Which languages are supported?</strong>
@@ -132,7 +132,7 @@
         </div>
         <div class="faq-item">
           <strong>Why does OCR need an internet connection?</strong>
-          <p>It downloads the trained language data from Tesseract's CDN the first time it runs. After that, the browser may cache the data for the session.</p>
+          <p>It fetches the bundled engine and trained language data from FormatToolkit's own static assets the first time it runs. After that, the browser and service worker can cache them for offline repeats.</p>
         </div>
       </section>
 

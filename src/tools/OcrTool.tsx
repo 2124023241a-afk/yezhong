@@ -3,7 +3,7 @@ import { useToast } from "../components/Toast";
 import FileDropZone from "../components/FileDropZone";
 import { ocrImage, downloadText } from "../utils/converters";
 
-const DOWNLOAD_HINT = "First use requires downloading the OCR language pack (~15 MB). Keep your connection on.";
+const DOWNLOAD_HINT = "First use loads the bundled OCR engine and language data (~5 MB). Keep your connection on.";
 
 function friendlyStatus(status: string): string {
   if (status === "recognizing text") return "Recognizing text...";

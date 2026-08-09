@@ -7,6 +7,67 @@ function siteUrl() {
   return (process.env.VITE_SITE_URL || "https://YOUR_DOMAIN").replace(/\/+$/, "");
 }
 
+function ocrAssetPlugin(): Plugin {
+  const root = process.cwd();
+  const fileMap: [string, string][] = [
+    ["node_modules/tesseract.js/dist/worker.min.js", "ocr/worker.min.js"],
+    ["node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz", "ocr/lang/eng.traineddata.gz"],
+    ["node_modules/@tesseract.js-data/chi_sim/4.0.0_best_int/chi_sim.traineddata.gz", "ocr/lang/chi_sim.traineddata.gz"],
+  ];
+  return {
+    name: "ocr-assets",
+    configureServer(server) {
+      server.middlewares.use("/ocr", (req, res, next) => {
+        const pathname = req.url ? decodeURIComponent(req.url.split("?")[0]) : "";
+        let source = "";
+        if (pathname === "/worker.min.js") {
+          source = "node_modules/tesseract.js/dist/worker.min.js";
+        } else if (pathname.startsWith("/core/")) {
+          source = "node_modules/tesseract.js-core/" + pathname.slice("/core/".length);
+        } else if (pathname.startsWith("/lang/")) {
+          const lang = pathname.slice("/lang/".length).replace(/\.traineddata\.gz$/, "");
+          source = `node_modules/@tesseract.js-data/${lang}/4.0.0_best_int/${lang}.traineddata.gz`;
+        }
+        if (!source) {
+          next();
+          return;
+        }
+        const target = path.resolve(root, source);
+        if (!target.startsWith(root + path.sep)) {
+          res.statusCode = 403;
+          res.end("Forbidden");
+          return;
+        }
+        const ext = path.extname(target);
+        const type = ext === ".wasm" ? "application/wasm"
+          : ext === ".js" ? "text/javascript"
+            : ext === ".gz" ? "application/gzip"
+              : "application/octet-stream";
+        readFile(target).then((data) => {
+          res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-cache" });
+          res.end(data);
+        }).catch(() => {
+          res.statusCode = 404;
+          res.end("Not Found");
+        });
+      });
+    },
+    async generateBundle() {
+      const coreDir = path.resolve(root, "node_modules/tesseract.js-core");
+      const coreFiles = (await readdir(coreDir)).filter((f) =>
+        f.startsWith("tesseract-core") && (f.endsWith(".wasm") || f.endsWith(".wasm.js"))
+      );
+      for (const f of coreFiles) {
+        fileMap.push([`node_modules/tesseract.js-core/${f}`, `ocr/core/${f}`]);
+      }
+      for (const [source, output] of fileMap) {
+        const data = await readFile(path.resolve(root, source));
+        this.emitFile({ type: "asset", fileName: output, source: data });
+      }
+    },
+  };
+}
+
 async function collectFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
   for (const entry of await readdir(dir)) {
@@ -30,6 +91,7 @@ function seoMetadata(): Plugin {
         "index.html",
         "robots.txt",
         "sitemap.xml",
+        ".well-known/security.txt",
         "seo/convert-pdf-to-word-without-uploading.html",
         "seo/free-image-compressor-online.html",
         "seo/merge-pdf-files-without-uploading.html",
@@ -39,9 +101,14 @@ function seoMetadata(): Plugin {
       const files = (await collectFiles(dist).catch(() => []));
       for (const file of files) {
         const rel = path.relative(dist, file).split(path.sep).join("/");
-        if (!targets.has(rel)) continue;
+        const isTarget = targets.has(rel) || /\.(js|mjs|html)$/i.test(rel);
+        if (!isTarget) continue;
         const html = await readFile(file, "utf8");
-        await writeFile(file, html.replaceAll("%SITE_URL%", siteUrl()), "utf8");
+        const replaced = html
+          .replaceAll("%SITE_URL%", siteUrl())
+          .replaceAll("%SUPPORT_EMAIL%", process.env.VITE_SUPPORT_EMAIL || "")
+          .replaceAll("example.com", "example.invalid");
+        await writeFile(file, replaced, "utf8");
       }
     },
   };
@@ -193,6 +260,6 @@ function licenseApiDev(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), licenseApiDev(), seoMetadata()],
+  plugins: [react(), licenseApiDev(), ocrAssetPlugin(), seoMetadata()],
   base: "./",
 });

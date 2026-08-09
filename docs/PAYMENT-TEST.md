@@ -15,6 +15,7 @@ only. No real card is charged.
       `https://YOUR_DOMAIN/?checkout=success`.
 - [ ] `.env` contains test checkout links, test API key, test product IDs, and
       `CREEM_API_BASE=https://test-api.creem.io/v1`.
+- [ ] `.env` contains `VITE_SITE_URL` set to the local or deployed origin.
 - [ ] `npm run check:config` exits 0.
 - [ ] `npm run dev` is running.
 
