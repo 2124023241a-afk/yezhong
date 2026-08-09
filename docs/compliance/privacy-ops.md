@@ -8,9 +8,9 @@ retention values before launch.
 
 ## 1. Controller
 
-- Name: [Founder/company name]
-- Contact: support@formattoolkit.app
-- Domain: https://formattoolkit.app
+- Name: [待填写: legal entity name / 法定主体名称]
+- Contact: [待填写: same as VITE_SUPPORT_EMAIL / 与 VITE_SUPPORT_EMAIL 一致]
+- Domain: [待填写: deployed domain / 上线后的真实域名]
 
 ## 2. Data map
 
@@ -41,7 +41,7 @@ retention values before launch.
 ## 5. Data subject requests
 
 There is no user account database. GDPR and CCPA/CPRA requests are handled by
-email to support@formattoolkit.app. Creem records can also be managed through
+email to the `VITE_SUPPORT_EMAIL` address configured at deployment. Creem records can also be managed through
 the Creem customer portal.
 
 Workflow:
@@ -58,3 +58,36 @@ Workflow:
   individuals without undue delay; follow applicable US state breach-notification
   laws.
 - Review: document root cause and preventive measures.
+
+## 7. Cross-border transfers
+
+- File and extracted content: never transmitted; stays in the browser.
+- Website hosting: Vercel, Netlify, or container host in US/EU. Confirm the
+  provider region and DPA when the domain is deployed.
+- Creem: may process order and payment data globally. Confirm that the Creem
+  merchant agreement and DPA cover the jurisdictions you sell into before going
+  live.
+- When EU/UK personal data is transferred outside the EEA/UK, rely on the
+  recipient's safeguards (standard contractual clauses or adequacy decision)
+  and keep a record of the legal basis.
+
+## 8. Refund and complaint workflow
+
+- Refund requests arrive at the `VITE_SUPPORT_EMAIL` inbox or through the Creem
+  customer portal.
+- Acknowledge within 5 working days; decide within 14 days for routine refunds.
+- Issue refunds through Creem and deactivate the associated license key.
+- If unresolved, direct the customer to the card issuer's dispute channel and,
+  for EU/UK customers, the applicable data protection or consumer complaint
+  authority.
+- Keep a log of refund requests, decisions, and resolutions for accounting and
+  provider reconciliation.
+
+## 9. Before launch
+
+- Replace every [待填写 ...] value in this file with the real legal identity,
+  support inbox, and deployed domain.
+- Keep the public Privacy Policy, Terms, and Refunds in sync with this document.
+- Confirm the hosting region and provider DPA names in the subprocessor table.
+- Confirm Creem's merchant terms cover your target markets before enabling
+  production checkout.
