@@ -245,3 +245,6 @@ See [docs/launch-plan-30days.md](docs/launch-plan-30days.md) for a week-by-week
 plan covering preparation, payment testing, seed users, Product Hunt / Indie
 Hackers / Reddit / SEO distribution, feedback loops, and pricing experiments
 for a solo operator.
+
+For the day-of deployment checklist, see
+[docs/GO-LIVE.md](docs/GO-LIVE.md).
