@@ -1,5 +1,51 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+function siteUrl() {
+  return (process.env.VITE_SITE_URL || "https://YOUR_DOMAIN").replace(/\/+$/, "");
+}
+
+async function collectFiles(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const entry of await readdir(dir)) {
+    const full = path.join(dir, entry);
+    const info = await stat(full);
+    if (info.isDirectory()) out.push(...(await collectFiles(full)));
+    else out.push(full);
+  }
+  return out;
+}
+
+function seoMetadata(): Plugin {
+  return {
+    name: "seo-metadata",
+    transformIndexHtml(html) {
+      return html.replaceAll("%SITE_URL%", siteUrl());
+    },
+    async closeBundle() {
+      const dist = path.resolve(process.cwd(), "dist");
+      const targets = new Set([
+        "index.html",
+        "robots.txt",
+        "sitemap.xml",
+        "seo/convert-pdf-to-word-without-uploading.html",
+        "seo/free-image-compressor-online.html",
+        "seo/merge-pdf-files-without-uploading.html",
+        "seo/pdf-to-images-without-uploading.html",
+        "seo/ocr-scanned-pdf-to-text.html",
+      ]);
+      const files = (await collectFiles(dist).catch(() => []));
+      for (const file of files) {
+        const rel = path.relative(dist, file).split(path.sep).join("/");
+        if (!targets.has(rel)) continue;
+        const html = await readFile(file, "utf8");
+        await writeFile(file, html.replaceAll("%SITE_URL%", siteUrl()), "utf8");
+      }
+    },
+  };
+}
 
 function splitEnvList(value: string | undefined) {
   return (value || "")
@@ -147,6 +193,6 @@ function licenseApiDev(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), licenseApiDev()],
+  plugins: [react(), licenseApiDev(), seoMetadata()],
   base: "./",
 });

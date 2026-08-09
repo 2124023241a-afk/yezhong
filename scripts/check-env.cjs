@@ -6,6 +6,7 @@ const ROOT = path.resolve(__dirname, "..");
 const PLACEHOLDER =
   /example\.[a-z]{2,}|prod_{2,}x|support@example\.[a-z]{2,}|creem_{2,}x|your-domain|your_domain|YOUR_[A-Z_]+|CHANGE_ME/i;
 const URL_REQUIRED = /^https:\/\/.+/i;
+const SITE_URL_REQUIRED = /^(https:\/\/[^\s/?#]+|http:\/\/localhost(?::\d+)?)$/i;
 const EMAIL_REQUIRED = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function loadDotEnv() {
@@ -67,6 +68,12 @@ function assertConfig(mode = "all") {
       label: "Creem lifetime checkout URL",
       modes: ["build", "all"],
       validate: (v) => URL_REQUIRED.test(v),
+    },
+    {
+      key: "VITE_SITE_URL",
+      label: "Public site URL for canonical/OG/sitemap metadata",
+      modes: ["build", "all"],
+      validate: (v) => SITE_URL_REQUIRED.test(v),
     },
     {
       key: "VITE_SUPPORT_EMAIL",

@@ -66,6 +66,10 @@ keys server-side against your Creem store and product IDs.
    `npm run build`, and `node server.cjs` fail fast while any required value is
    empty or still contains a placeholder.
 
+   Also set `VITE_SITE_URL` to the real deployed origin without a trailing
+   slash. It is used for canonical links, Open Graph/Twitter metadata,
+   `sitemap.xml`, `robots.txt`, and the five SEO landing pages.
+
 3. Configure the server-side license API:
 
 ```bash
@@ -131,7 +135,7 @@ without deploying.
 1. Push this repository to GitHub/GitLab.
 2. Import the project in Vercel.
 3. Set `CREEM_API_KEY`, `CREEM_PRODUCT_IDS`, `CREEM_TOKEN_PRODUCT_IDS`, and
-   the `VITE_PAYMENT_*` variables.
+   the `VITE_PAYMENT_*` and `VITE_SITE_URL` variables.
 4. Deploy. Vercel builds `dist/` and runs `api/license.mjs` automatically.
 
 ### Netlify
@@ -185,7 +189,10 @@ npm run lint     # Run oxlint
 Every tool is deep-linkable: `/#/tool/merge`, `/#/tool/ocr`, etc. Pricing and
 legal pages live at `/#/pricing` and `/#/legal`. Page titles and descriptions
 update as you navigate, and the public site ships `sitemap.xml`, `robots.txt`,
-Open Graph, and JSON-LD metadata for search engines and social sharing.
+Open Graph, JSON-LD metadata, and five static SEO landing pages under
+`public/seo/` for search engines and social sharing. The SEO pages are written
+to `dist/seo/` by the Vite build and use the `VITE_SITE_URL` origin for their
+canonical and Open Graph URLs.
 
 ## Privacy
 
@@ -215,7 +222,8 @@ server.
 - Create Creem products for Monthly, Annual, 50 Conversions, and Lifetime,
   with License Keys enabled.
 - Fill all `VITE_PAYMENT_*` links, `VITE_SUPPORT_EMAIL`, and
-  `VITE_CUSTOMER_PORTAL_URL` in `.env` or the deployment dashboard.
+  `VITE_CUSTOMER_PORTAL_URL` in `.env` or the deployment dashboard, and set
+  `VITE_SITE_URL` to the real deployed origin.
 - Set `CREEM_API_KEY`, `CREEM_PRODUCT_IDS`, and `CREEM_TOKEN_PRODUCT_IDS` in
   the deployment platform.
 - Set every checkout's return URL to
