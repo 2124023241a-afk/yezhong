@@ -22,18 +22,14 @@ export const PRO_LIMITS = {
 export const TRIAL_DAYS = 7;
 export const TOKEN_PACK_CONVERSIONS = 50;
 
-// Checkout links can be set at build time through VITE_PAYMENT_* env vars or
-// edited directly here. Creem hosted checkouts are the default for personal
-// merchants; Stripe or Paddle links also work.
 const env = import.meta.env as Record<string, string | undefined>;
-export const SUPPORT_EMAIL = env.VITE_SUPPORT_EMAIL || "support@formattoolkit.app";
-export const CUSTOMER_PORTAL_URL =
-  env.VITE_CUSTOMER_PORTAL_URL || "https://www.creem.io/my-orders/login";
+export const SUPPORT_EMAIL = env.VITE_SUPPORT_EMAIL || "";
+export const CUSTOMER_PORTAL_URL = env.VITE_CUSTOMER_PORTAL_URL || "";
 export const PAYMENT_LINKS: Record<Plan["linkKey"], string> = {
-  monthly: env.VITE_PAYMENT_MONTHLY || "https://example.com/checkout/format-toolkit-pro-monthly",
-  annual: env.VITE_PAYMENT_ANNUAL || "https://example.com/checkout/format-toolkit-pro-annual",
-  tokens: env.VITE_PAYMENT_TOKENS || "https://example.com/checkout/format-toolkit-50-tokens",
-  lifetime: env.VITE_PAYMENT_LIFETIME || "https://example.com/checkout/format-toolkit-lifetime",
+  monthly: env.VITE_PAYMENT_MONTHLY || "",
+  annual: env.VITE_PAYMENT_ANNUAL || "",
+  tokens: env.VITE_PAYMENT_TOKENS || "",
+  lifetime: env.VITE_PAYMENT_LIFETIME || "",
 };
 
 // The demo bypass only shows in local development unless explicitly enabled.
@@ -120,5 +116,8 @@ export const PLANS: Plan[] = [
 ];
 
 export function isConfiguredCheckout(url: string): boolean {
-  return url.length > 0 && !url.includes("example.com");
+  return (
+    /^https:\/\/.+/i.test(url) &&
+    !/example\.[a-z]{2,}|prod_{2,}x|your-domain|YOUR_/i.test(url)
+  );
 }

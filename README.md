@@ -61,16 +61,10 @@ keys server-side against your Creem store and product IDs.
    Enable License Keys for the Pro and token products. Creem supports personal
    merchant accounts, which keeps the compliance burden low for mainland-China
    developers selling to US/EU customers.
-2. Copy the hosted checkout URLs into your environment:
-
-```bash
-VITE_PAYMENT_MONTHLY=https://creem.io/payment/prod_xxx
-VITE_PAYMENT_ANNUAL=https://creem.io/payment/prod_xxx
-VITE_PAYMENT_TOKENS=https://creem.io/payment/prod_xxx
-VITE_PAYMENT_LIFETIME=https://creem.io/payment/prod_xxx
-VITE_SUPPORT_EMAIL=support@example.com
-VITE_CUSTOMER_PORTAL_URL=https://www.creem.io/my-orders/login
-```
+2. Copy the hosted checkout URLs into your environment. Copy `.env.example`
+   to `.env`, fill every value, and keep the file out of git. `npm run dev`,
+   `npm run build`, and `node server.cjs` fail fast while any required value is
+   empty or still contains a placeholder.
 
 3. Configure the server-side license API:
 
@@ -81,13 +75,13 @@ CREEM_TOKEN_PRODUCT_IDS=prod_tokens
 CREEM_API_BASE=https://api.creem.io/v1
 ```
 
-`CREEM_PRODUCT_IDS` and `CREEM_TOKEN_PRODUCT_IDS` are optional but recommended.
-They prevent a key from another product from activating your Pro tier.
+`CREEM_PRODUCT_IDS` and `CREEM_TOKEN_PRODUCT_IDS` are required by the startup
+check. They prevent a key from another product from activating your Pro tier.
 `CREEM_TOKEN_PRODUCT_IDS` lists the product ID of your 50-conversion pack, so a
 token purchase returns a `tokens` entitlement instead of unlimited Pro. Use
 `CREEM_API_BASE=https://test-api.creem.io/v1` while testing.
 
-4. Copy `.env.example` to `.env` for local development, then run:
+4. Run locally:
 
 ```bash
 npm install
@@ -96,9 +90,10 @@ npm run dev
 
 The hosted checkout buttons open your payment links. After checkout, the buyer
 receives a license key by email and activates it on the pricing page.
-Set each checkout's return URL to `https://your-domain.com/?checkout=success`
-so buyers land on a "Payment successful" screen that guides them to the license
-key field.
+Set each checkout's return URL to
+`https://YOUR_DOMAIN/?checkout=success`, replacing `YOUR_DOMAIN` with the real
+deployed domain, so buyers land on a "Payment successful" screen that guides
+them to the license key field.
 
 Before launch, replace the built-in Terms, Privacy, and Refunds content with
 your own legal text if required by your jurisdiction or payment provider. The
@@ -215,11 +210,12 @@ server.
 
 - Create Creem products for Monthly, Annual, 50 Conversions, and Lifetime,
   with License Keys enabled.
-- Set all `VITE_PAYMENT_*` links, `VITE_SUPPORT_EMAIL`, and
-  `VITE_CUSTOMER_PORTAL_URL`.
+- Fill all `VITE_PAYMENT_*` links, `VITE_SUPPORT_EMAIL`, and
+  `VITE_CUSTOMER_PORTAL_URL` in `.env` or the deployment dashboard.
 - Set `CREEM_API_KEY`, `CREEM_PRODUCT_IDS`, and `CREEM_TOKEN_PRODUCT_IDS` in
   the deployment platform.
-- Set every checkout's return URL to `https://your-domain.com/?checkout=success`.
+- Set every checkout's return URL to
+  `https://YOUR_DOMAIN/?checkout=success`, using the real domain.
 - Review and replace the Terms, Privacy, and Refunds text.
 - Run `npm run build` and `npm run lint`, then deploy to Vercel, Netlify, or
   Docker.

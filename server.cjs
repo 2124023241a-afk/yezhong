@@ -2,6 +2,8 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
+require("./scripts/check-env.cjs").assertConfig("server");
+
 const ROOT = process.env.STATIC_ROOT || path.join(__dirname, "dist");
 const MIME = {
   ".html": "text/html",

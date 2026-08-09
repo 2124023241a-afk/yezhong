@@ -4,10 +4,14 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "check:config": "node scripts/check-env.cjs",
+    "predev": "node scripts/check-env.cjs build",
+    "prebuild": "node scripts/check-env.cjs build",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "start": "node server.cjs"
   },
   "dependencies": {
     "browser-image-compression": "^2.0.2",
