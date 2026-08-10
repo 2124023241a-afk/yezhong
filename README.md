@@ -184,6 +184,7 @@ npm run build
 npm run dev      # Start Vite at http://localhost:5173
 npm run build    # Type-check and build dist/
 npm run lint     # Run oxlint
+npm run preflight # Check config, lint, build, and verify dist files/placeholders
 ```
 
 Every tool is deep-linkable: `/#/tool/merge`, `/#/tool/ocr`, etc. Pricing and

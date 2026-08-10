@@ -16,6 +16,8 @@ Commands and results below were produced from the production build served by
   expected for a client-side conversion app and do not block deployment.
 - `node scripts/check-env.cjs` fails fast when payment, support, site URL, or
   Creem values are missing or still placeholder-shaped.
+- `npm run preflight` chains config check, lint, build, and a final
+  `dist/` placeholder/file check into one command.
 
 ## Tool smoke tests (16/16 pass)
 

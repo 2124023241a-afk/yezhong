@@ -156,6 +156,7 @@ Before announcing:
 - [ ] `npm run lint` passes.
 - [ ] `npm run build` passes with real environment variables.
 - [ ] `npm run check:config` exits 0.
+- [ ] `npm run preflight` exits 0.
 - [ ] No `example.com`, `prod_xxx`, `support@example.com`,
       `formattoolkit.app`, `%SITE_URL%`, or `%SUPPORT_EMAIL%` remains in
       `dist/`.

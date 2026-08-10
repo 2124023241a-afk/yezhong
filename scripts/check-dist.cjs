@@ -1,0 +1,83 @@
+const fs = require("node:fs");
+const path = require("node:path");
+
+const ROOT = path.resolve(__dirname, "..");
+const DIST = path.join(ROOT, "dist");
+const SITE_URL = (process.env.VITE_SITE_URL || "").replace(/\/+$/, "");
+
+const FORBIDDEN = [
+  /example\.com/i,
+  /prod_{2,}x/i,
+  /support@example\.[a-z]{2,}/i,
+  /formattoolkit\.app/i,
+  /%SITE_URL%/,
+  /%SUPPORT_EMAIL%/,
+];
+
+const REQUIRED = [
+  "index.html",
+  "manifest.json",
+  "sw.js",
+  "robots.txt",
+  "sitemap.xml",
+  ".well-known/security.txt",
+  "ocr/worker.min.js",
+  "ocr/lang/eng.traineddata.gz",
+  "ocr/lang/chi_sim.traineddata.gz",
+  "seo/convert-pdf-to-word-without-uploading.html",
+  "seo/free-image-compressor-online.html",
+  "seo/merge-pdf-files-without-uploading.html",
+  "seo/pdf-to-images-without-uploading.html",
+  "seo/ocr-scanned-pdf-to-text.html",
+];
+
+function collectFiles(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir)) {
+    const full = path.join(dir, entry);
+    if (fs.statSync(full).isDirectory()) out.push(...collectFiles(full));
+    else out.push(full);
+  }
+  return out;
+}
+
+function isText(file) {
+  return /\.(html|js|mjs|css|json|txt|xml|svg|webmanifest)$/i.test(file);
+}
+
+const errors = [];
+
+for (const rel of REQUIRED) {
+  if (!fs.existsSync(path.join(DIST, rel))) {
+    errors.push(`missing required file: ${rel}`);
+  }
+}
+
+for (const file of collectFiles(DIST)) {
+  if (!isText(file)) continue;
+  const rel = path.relative(DIST, file).split(path.sep).join("/");
+  const content = fs.readFileSync(file, "utf8");
+  for (const pattern of FORBIDDEN) {
+    if (pattern.test(content)) {
+      errors.push(`placeholder found in dist/${rel}: ${pattern}`);
+    }
+  }
+}
+
+if (SITE_URL) {
+  const indexHtml = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
+  const sitemap = fs.readFileSync(path.join(DIST, "sitemap.xml"), "utf8");
+  if (!indexHtml.includes(SITE_URL)) {
+    errors.push("VITE_SITE_URL was not injected into dist/index.html");
+  }
+  if (!sitemap.includes(SITE_URL)) {
+    errors.push("VITE_SITE_URL was not injected into dist/sitemap.xml");
+  }
+}
+
+if (errors.length) {
+  console.error("[check-dist] FAIL:\n- " + errors.join("\n- "));
+  process.exit(1);
+}
+
+console.log("[check-dist] production files and placeholders OK");
