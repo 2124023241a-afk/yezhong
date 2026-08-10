@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "check:config": "node scripts/check-env.cjs",
+    "deploy": "node scripts/deploy.mjs",
     "preflight": "npm run check:config && npm run lint && npm run build && node scripts/check-dist.cjs",
     "predev": "node scripts/check-env.cjs build",
     "prebuild": "node scripts/check-env.cjs build",

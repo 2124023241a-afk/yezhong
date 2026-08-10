@@ -185,7 +185,12 @@ npm run dev      # Start Vite at http://localhost:5173
 npm run build    # Type-check and build dist/
 npm run lint     # Run oxlint
 npm run preflight # Check config, lint, build, and verify dist files/placeholders
+npm run deploy -- --platform vercel   # Preflight, then deploy to Vercel
+npm run deploy -- --platform netlify  # Preflight, then deploy to Netlify
 ```
+
+Deploy commands use `npx` and do not require a global CLI install. Pass
+`--token=YOUR_TOKEN` for non-interactive Vercel/Netlify deploys.
 
 Every tool is deep-linkable: `/#/tool/merge`, `/#/tool/ocr`, etc. Pricing and
 legal pages live at `/#/pricing` and `/#/legal`. Page titles and descriptions

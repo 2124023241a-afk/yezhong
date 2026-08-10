@@ -18,6 +18,8 @@ Commands and results below were produced from the production build served by
   Creem values are missing or still placeholder-shaped.
 - `npm run preflight` chains config check, lint, build, and a final
   `dist/` placeholder/file check into one command.
+- `npm run deploy -- --platform vercel|netlify` runs preflight first, then uses
+  `npx` to deploy without requiring a global Vercel/Netlify CLI install.
 
 ## Tool smoke tests (16/16 pass)
 

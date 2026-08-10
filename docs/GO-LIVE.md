@@ -56,6 +56,12 @@ Resolve-DnsName www.[待填写: domain] -Type CNAME
 6. Deploy and confirm `https://[待填写: domain]/#/tool/merge` and the five SEO
    pages return 200.
 
+Automated deploy (requires login or `--token`):
+
+```powershell
+npm run deploy -- --platform vercel
+```
+
 ### Netlify
 
 1. Connect the repository in Netlify.
@@ -64,6 +70,12 @@ Resolve-DnsName www.[待填写: domain] -Type CNAME
 3. Set the same environment variables in the Netlify dashboard.
 4. Add the custom domain and enable automatic HTTPS.
 5. Deploy and confirm the same smoke paths.
+
+Automated deploy:
+
+```powershell
+npm run deploy -- --platform netlify
+```
 
 The production bundle includes bundled OCR engine, WASM core, and language
 data under `dist/ocr/`. Both platforms support static assets of this size, but
