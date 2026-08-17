@@ -15,7 +15,7 @@ server-side request flow, platform adapters, and migration checklist.
 
 `/#/invoice` 是面向日本中小企业和税理士的请求书/领收书垂直工作区：
 
-- 日语界面 + English / 中文语言切换
+- 日语锁定界面（i18n 字典保留 en/zh，未来恢复多语言前应用固定日语）
 - PDF / JPEG / PNG / WebP / BMP 本地上传，支持拖拽、粘贴和批量处理
 - Tesseract.js 本地 OCR（`jpn`/`eng`/`chi_sim`/`jpn_vert`，按需加载，默认仅日语）
 - 请求书/领收书字段提取、置信度高亮、人工确认界面
@@ -56,6 +56,14 @@ server-side request flow, platform adapters, and migration checklist.
   可上移/下移/复制，支持 CSV 导入明细分项和 CSV 导出（与 PDF 同为付费能力）。
 - 安全加固：依赖审计 0 漏洞；草稿数量/明细分行/CSV 导入均设上限，下载文件名
   已过滤路径字符，HTML 输出转义覆盖单引号。
+- 2026-08-16/17 设计系统升级（design-v2）：`src/design-v2.css` 为当前生效设计系统
+  （加载顺序 japan.css → design.css → design-v2.css），暖白背景、浅绿 accent
+  （#8ab98f / 深绿 #42614b）、CTA 与印章橙红（#ca3202）、8px 圆角、14.5px 正文、
+  tabular-nums 数字、palt 字距优化，浅色为主；首页、定价页、PDF 合并工具与全局
+  组件（Toast、反馈弹窗、文件拖拽、命令面板、请求书工作区面板、i18n）同步打磨。
+- 创建器 CSV 与资料字段（2026-08-17）：单草稿 CSV 导出、全草稿合并 CSV 导出、
+  CSV 示例文件下载；新增支付期限（支払期限）选项与公司资料字段（发行方、注册号、
+  银行/振込先等），自动保存到本机并应用到新草稿；单测扩至 40 项。
 
 Pro 工具按“成功完成一次转换”计费：打开工具不扣次数，转换成功后才扣减免费额度
 或 token；7 天试用也从第一次成功的 Pro 转换开始计算。
@@ -186,7 +194,7 @@ keys server-side against your Creem store and product IDs.
 
    Also set `VITE_SITE_URL` to the real deployed origin without a trailing
    slash. It is used for canonical links, Open Graph/Twitter metadata,
-   `sitemap.xml`, `robots.txt`, and the five SEO landing pages.
+   `sitemap.xml`, `robots.txt`, and the SEO landing pages under `public/seo/`.
 
 3. Configure the server-side license API:
 
@@ -316,8 +324,8 @@ Deploy commands use `npx` and do not require a global CLI install. Pass
 Every tool is deep-linkable: `/#/tool/merge`, `/#/tool/ocr`, etc. Pricing and
 legal pages live at `/#/pricing` and `/#/legal`. Page titles and descriptions
 update as you navigate, and the public site ships `sitemap.xml`, `robots.txt`,
-Open Graph, JSON-LD metadata, and five static SEO landing pages under
-`public/seo/` for search engines and social sharing. The SEO pages are written
+Open Graph, JSON-LD metadata, and SEO landing pages under `public/seo/` (generated
+by `scripts/generate-seo.mjs`) for search engines and social sharing. The pages are written
 to `dist/seo/` by the Vite build and use the `VITE_SITE_URL` origin for their
 canonical and Open Graph URLs.
 

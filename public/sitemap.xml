@@ -11,6 +11,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>%SITE_URL%/seo/electronic-bookkeeping-csv.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>%SITE_URL%/seo/excel-csv-convert-free.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
@@ -26,12 +31,42 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>%SITE_URL%/seo/image-to-pdf-free-online.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/invoice-creator-free.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/invoice-ocr-excel-free.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>%SITE_URL%/seo/invoice-ocr-free.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>%SITE_URL%/seo/invoice-registration-lookup.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/kintone-csv-import.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>%SITE_URL%/seo/merge-pdf-files-without-uploading.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/money-forward-csv-import.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -57,6 +92,11 @@
   </url>
   <url>
     <loc>%SITE_URL%/seo/pdf-to-images-without-uploading.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/receipt-ocr-free.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>

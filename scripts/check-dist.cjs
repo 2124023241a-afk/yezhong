@@ -40,6 +40,14 @@ const REQUIRED = [
   "seo/image-convert-free-online.html",
   "seo/word-html-convert-free.html",
   "seo/pdf-table-extract-excel.html",
+  "seo/invoice-ocr-excel-free.html",
+  "seo/receipt-ocr-free.html",
+  "seo/money-forward-csv-import.html",
+  "seo/kintone-csv-import.html",
+  "seo/invoice-registration-lookup.html",
+  "seo/electronic-bookkeeping-csv.html",
+  "seo/invoice-creator-free.html",
+  "seo/image-to-pdf-free-online.html",
 ];
 
 function collectFiles(dir) {
