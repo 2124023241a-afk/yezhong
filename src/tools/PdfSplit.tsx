@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Crown } from "lucide-react";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/useToast";
 import FileDropZone from "../components/FileDropZone";
 import { useBilling } from "../components/BillingContext";
 import { splitPdf, downloadBlob, downloadZip } from "../utils/converters";
+import { trackEvent } from "../lib/analytics";
 
 export default function PdfSplit() {
   const { toast } = useToast();
@@ -16,7 +17,9 @@ export default function PdfSplit() {
     setP(true);
     try {
       setPages(await splitPdf(fs[0]));
+      trackEvent("conversion_success", { tool: "split" });
     } catch (e: any) {
+      trackEvent("conversion_error", { tool: "split" });
       toast("error", e.message);
     }
     setP(false);
@@ -45,26 +48,26 @@ export default function PdfSplit() {
 
   return (
     <div className="tool-page">
-      <h2>Split PDF</h2>
-      <p>Extract every page as an individual PDF file. Download pages one by one or as a ZIP archive.</p>
-      <FileDropZone accept=".pdf" onFiles={h} label="Drop PDF here" hint="Single PDF to multiple page files" />
-      {p && <div className="status"><div className="spinner" />Splitting pages...</div>}
+      <h2>PDFを分割</h2>
+      <p>各ページを個別のPDFとして書き出します。1ページずつ、またはZIPで一括ダウンロードできます。</p>
+      <FileDropZone accept=".pdf" onFiles={h} label="PDFをここにドロップ" hint="1つのPDFを複数のページファイルに" />
+      {p && <div className="status"><div className="spinner" />ページを分割中...</div>}
       {pages.length > 0 && (
         <>
           <div className="file-list">
             {pages.map((data, i) => (
               <span key={i}>
-                Page {i + 1}
-                <button onClick={() => downloadOne(data, i)}>Download</button>
+                {i + 1}ページ
+                <button onClick={() => downloadOne(data, i)}>ダウンロード</button>
               </span>
             ))}
           </div>
           <div className="result-actions">
             {hasZip ? (
-              <button onClick={downloadAll} disabled={p}>Download all as ZIP ({pages.length} pages)</button>
+              <button onClick={downloadAll} disabled={p}>すべてZIPでダウンロード（{pages.length}ページ）</button>
             ) : (
               <button className="btn-secondary" onClick={openUpgrade}>
-                <Crown size={14} /> ZIP batch download is Pro
+                <Crown size={14} /> ZIP一括ダウンロードはPro
               </button>
             )}
           </div>

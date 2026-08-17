@@ -1,15 +1,16 @@
 ﻿import { useState, useEffect, useCallback, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
 
+import { useAppLocale } from "./useAppLocale";
+
 interface ToolItem { id: string; name: string; icon: LucideIcon; desc?: string; section: string; }
 
-export function useCommandPalette(tools: ToolItem[], onSelect: (id: string) =>void) {
+export function useCommandPalette(tools: ToolItem[], onSelect: (id: string) =>void, recentIds: string[] = []) {
+  const { t } = useAppLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [idx, setIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const isMac = navigator.platform.includes("Mac");
-
   useEffect(() =>{
     const handler = (e: KeyboardEvent) =>{
       if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); setOpen((o) =>!o); setQuery(""); setIdx(0); }
@@ -21,7 +22,11 @@ export function useCommandPalette(tools: ToolItem[], onSelect: (id: string) =>vo
 
   useEffect(() =>{ setIdx(0); }, [query]);
 
-  const filtered = tools.filter((t) =>t.name.toLowerCase().includes(query.toLowerCase()) || (t.desc||'').toLowerCase().includes(query.toLowerCase()));
+  const recentTools = recentIds
+    .map((id) => tools.find((tool) => tool.id === id))
+    .filter((tool): tool is ToolItem => Boolean(tool));
+  const orderedTools = [...recentTools, ...tools.filter((tool) => !recentIds.includes(tool.id))];
+  const filtered = orderedTools.filter((t) =>t.name.toLowerCase().includes(query.toLowerCase()) || (t.desc||'').toLowerCase().includes(query.toLowerCase()));
   const filtered2 = filtered.length ? filtered : tools;
 
   const handleKey = useCallback((e: React.KeyboardEvent) =>{
@@ -33,7 +38,7 @@ export function useCommandPalette(tools: ToolItem[], onSelect: (id: string) =>vo
   const modal = open ? (
     <div className="cmd-overlay" onClick={() =>setOpen(false)}>
       <div className="cmd-palette" onClick={(e) =>e.stopPropagation()}>
-        <input ref={inputRef} autoFocus className="cmd-input" placeholder="Search tools..." value={query} onChange={(e) =>setQuery(e.target.value)} onKeyDown={handleKey} />
+        <input ref={inputRef} autoFocus className="cmd-input" placeholder={t("searchPlaceholder")} value={query} onChange={(e) =>setQuery(e.target.value)} onKeyDown={handleKey} />
         <div className="cmd-list">
           {filtered2.map((t, i) =>(
             <button key={t.id} className={"cmd-item" + (i === idx ? " active" : "")} onClick={() =>{ onSelect(t.id); setOpen(false); }}>
@@ -41,11 +46,16 @@ export function useCommandPalette(tools: ToolItem[], onSelect: (id: string) =>vo
             </button>
           ))}
         </div>
+        <div className="cmd-hint">
+          <span><kbd>↑↓</kbd> 選択</span>
+          <span><kbd>Enter</kbd> 開く</span>
+          <span><kbd>Esc</kbd> 閉じる</span>
+        </div>
       </div>
     </div>
   ) : null;
 
-  const hint = <span style={{ position: "fixed", bottom: 12, left: 12, fontSize: 11, color: "var(--text-muted)", zIndex: 99, opacity: 0.5 }}>{isMac ? "K" : "Ctrl+K"} Search</span>;
+  const hint = null;
 
   return { open, setOpen, modal, hint };
 }

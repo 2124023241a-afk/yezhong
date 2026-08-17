@@ -1,12 +1,14 @@
 import { useState, useRef } from "react";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/useToast";
 import FileDropZone from "../components/FileDropZone";
 import { mergePdfs, downloadBlob } from "../utils/converters";
+import { trackEvent } from "../lib/analytics";
 
 export default function PdfMerge() {
   const { toast } = useToast();
   const [fs, setFs] = useState<File[]>([]);
   const [p, setP] = useState(false);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const dragIdx = useRef(-1);
 
   const h = async () => {
@@ -14,7 +16,9 @@ export default function PdfMerge() {
     setP(true);
     try {
       downloadBlob(await mergePdfs(fs), "merged.pdf", "application/pdf");
+      trackEvent("conversion_success", { tool: "merge" });
     } catch (e: any) {
+      trackEvent("conversion_error", { tool: "merge" });
       toast("error", e.message);
     }
     setP(false);
@@ -29,9 +33,9 @@ export default function PdfMerge() {
 
   return (
     <div className="tool-page">
-      <h2>Merge PDFs</h2>
-      <p>Combine multiple PDFs. Drag to reorder before merging.</p>
-      <FileDropZone accept=".pdf" multiple onFiles={(nfs) => setFs((prev) => [...prev, ...nfs])} label="Drop PDF files here" hint="Multiple PDFs supported" />
+      <h2>PDFを結合</h2>
+      <p>複数のPDFを結合します。結合前に行をドラッグして順番を変更できます。</p>
+      <FileDropZone accept=".pdf" multiple onFiles={(nfs) => setFs((prev) => [...prev, ...nfs])} label="PDFファイルをここにドロップ" hint="複数のPDFに対応" />
       {fs.length > 0 && (
         <div className="file-list">
           {fs.map((f, i) => (
@@ -39,17 +43,19 @@ export default function PdfMerge() {
               key={i + f.name}
               draggable
               onDragStart={() => (dragIdx.current = i)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={() => { const to = i; move(dragIdx.current, to); }}
+              onDragOver={(e) => { e.preventDefault(); setDragOverIdx(i); }}
+              onDragLeave={() => setDragOverIdx((cur) => (cur === i ? null : cur))}
+              onDrop={() => { const to = i; move(dragIdx.current, to); setDragOverIdx(null); }}
+              className={dragOverIdx === i ? "drag-over" : ""}
               style={{ cursor: "grab" }}
             >
               {f.name}
-              <button onClick={() => setFs(fs.filter((_, j) => j !== i))}>x</button>
+              <button type="button" title="削除" aria-label="削除" onClick={() => setFs(fs.filter((_, j) => j !== i))}>×</button>
             </span>
           ))}
         </div>
       )}
-      {fs.length > 1 && <button onClick={h} disabled={p}>{p ? "Merging..." : "Merge PDFs"}</button>}
+      {fs.length > 1 && <button onClick={h} disabled={p}>{p ? "結合中..." : "PDFを結合"}</button>}
     </div>
   );
 }

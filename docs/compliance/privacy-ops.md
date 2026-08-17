@@ -1,16 +1,19 @@
-# FormatToolkit Privacy Operations
+# 書類AI Privacy Operations（日本市場向け）
 
-Last updated: 2026-08-09
+Last updated: 2026-08-14
 
-This document supports the public Privacy Policy with operational details for
-serving EU and US customers. Replace placeholder identities, domains, and
-retention values before launch.
+本文档支撑公开隐私政策，面向日本用户（個人情報の保護に関する法律，APPI）为主，
+同时保留 GDPR / CCPA 兼容说明。上线前需替换占位身份、域名与保留期限。
 
 ## 1. Controller
 
 - Name: [待填写: legal entity name / 法定主体名称]
 - Contact: [待填写: same as VITE_SUPPORT_EMAIL / 与 VITE_SUPPORT_EMAIL 一致]
 - Domain: [待填写: deployed domain / 上线后的真实域名]
+
+作为处理日本用户个人信息的主体，需在隐私政策中明确利用目的、保存期限、
+第三方提供（Creem）以及开示・订正・删除请求方式。公开页面已由
+`src/components/LegalPage.tsx` 提供完整日文文案。
 
 ## 2. Data map
 
@@ -46,30 +49,27 @@ the Creem customer portal.
 
 Workflow:
 
-1. Verify identity using the purchase email.
-2. Acknowledge within 5 working days (GDPR) or 10 days (CCPA).
-3. Fulfil within 30 days (GDPR) or 45 days (CCPA); extendable once with notice.
+1. 用购买邮箱验证本人身份。
+2. 日本用户的開示・訂正・削除请求，在合理期间内对应（并保留记录）。
+3. GDPR 请求 5 工作日内确认、30 日内处理；CCPA 请求 10 日内确认、45 日内处理。
+4. Creem 侧记录可通过 Creem 客户门户或支持邮箱处理。
 
 ## 6. Incident response
 
-- Contain: rotate keys, disable compromised checkout credentials, snapshot logs.
-- Assess: determine categories and number of affected EU/UK residents.
-- Notify: competent authority within 72 hours when required; notify affected
-  individuals without undue delay; follow applicable US state breach-notification
-  laws.
-- Review: document root cause and preventive measures.
+- 封堵：轮换密钥、停用受损的结算凭据、保留日志快照。
+- 评估：确定受影响的日本用户范围与个人情报类别。
+- 报告：APPI 下发生泄漏时，按法律规定向個人情報保護委員会报告并通知本人；
+  同时评估 GDPR / 各州 breach-notification 的适用性。
+- 复盘：记录原因与预防措施，并在本文件更新处置结论。
 
 ## 7. Cross-border transfers
 
-- File and extracted content: never transmitted; stays in the browser.
-- Website hosting: Vercel, Netlify, or container host in US/EU. Confirm the
-  provider region and DPA when the domain is deployed.
-- Creem: may process order and payment data globally. Confirm that the Creem
-  merchant agreement and DPA cover the jurisdictions you sell into before going
-  live.
-- When EU/UK personal data is transferred outside the EEA/UK, rely on the
-  recipient's safeguards (standard contractual clauses or adequacy decision)
-  and keep a record of the legal basis.
+- 文件与提取内容：不传输，始终留在浏览器端。
+- 网站托管：Vercel、Netlify 或容器主机，部署时确认区域与 DPA。
+- Creem：可能在全球处理订单与支付数据。上线前确认 Creem 商户协议覆盖日本销售。
+- 日本用户个人信息向境外第三方提供时，在隐私政策中明示并取得必要同意；
+  目前仅向 Creem 提供订单与 License 最小信息。
+- EU/UK 数据向 EEA/UK 外转移时，继续依赖标准契约条款或充分性认定并留档。
 
 ## 8. Refund and complaint workflow
 
@@ -85,9 +85,8 @@ Workflow:
 
 ## 9. Before launch
 
-- Replace every [待填写 ...] value in this file with the real legal identity,
-  support inbox, and deployed domain.
-- Keep the public Privacy Policy, Terms, and Refunds in sync with this document.
-- Confirm the hosting region and provider DPA names in the subprocessor table.
-- Confirm Creem's merchant terms cover your target markets before enabling
-  production checkout.
+- 替换本文件与 `.env` 中所有 `[待填写 ...]` 值。
+- 按 [JAPANESE-LAUNCH-CHECKLIST.md](../JAPANESE-LAUNCH-CHECKLIST.md) 逐项验收。
+- 在 `/#/legal` 的「特定商取引法に基づく表記」看到绿色「公開設定：完了」后再公开。
+- 保持公开隐私政策、利用规约、返金政策与本文件一致。
+- 确认托管区域与子处理方 DPA，确认 Creem 商户条款覆盖日本销售后再开启生产结算。

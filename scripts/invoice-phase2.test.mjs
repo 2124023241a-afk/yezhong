@@ -1,0 +1,586 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  subtotalFromTotal,
+  taxFromSubtotal,
+  totalFromSubtotal,
+  validateRegistrationNumber,
+} from "../src/lib/invoice/validators.ts";
+import {
+  csvCell,
+  invoiceCsv,
+  invoiceFreeeCsv,
+  invoiceKintoneCsv,
+  invoiceMoneyForwardCsv,
+  invoiceYayoiCsv,
+} from "../src/lib/invoice/csv.ts";
+import {
+  parseBackup,
+  sanitizeBackup,
+  serializeBackup,
+} from "../src/lib/invoice/backup.ts";
+import { sanitizeMetadataPayload } from "../src/lib/invoice/metadata-shared.ts";
+import {
+  matchRegistrationNumbers,
+  parseRegistrationList,
+} from "../src/lib/invoice/registrationLookup.ts";
+import {
+  invoiceQuotaBlocked,
+  invoiceQuotaMode,
+} from "../src/lib/invoice/quota.ts";
+import {
+  invoiceBatchSizeLimit,
+  isInvoiceFileSupported,
+  isInvoiceFileWithinLimit,
+} from "../src/lib/invoice/upload.ts";
+import {
+  consumeProQuota,
+  freshProUsage,
+  isProTrialActive,
+  proQuotaRemaining,
+} from "../src/lib/proQuota.ts";
+import { DEFAULT_OCR_LANGS, joinOcrLangs } from "../src/lib/ocr.ts";
+import {
+  batchMemoryOverLimit,
+  estimateBatchMemoryMB,
+  imageTooLarge,
+} from "../src/lib/imageGuard.ts";
+import { matchTemplate } from "../src/lib/invoice/extractors.ts";
+import { sanitizeCssValue } from "../src/lib/css.ts";
+import {
+  buildInvoiceSummary,
+  invoiceSummaryCsv,
+  journalPreviewRows,
+} from "../src/lib/invoice/summary.ts";
+import {
+  draftCsv,
+  draftTotals,
+  draftsConsolidatedCsv,
+  dueDateForPaymentTerm,
+  duplicateDraft,
+  emptyDraft,
+  invoiceChecklist,
+  applyCompanyProfile,
+  applyClientEntry,
+  companyProfileFromDraft,
+  draftTaxBreakdown,
+  loadCompanyProfile,
+  loadClientEntries,
+  nextInvoiceNumber,
+  loadStoredDrafts,
+  parseDraft,
+  parseDraftCsv,
+  removeClientEntry,
+  removeStoredDraft,
+  rowAmounts,
+  serializeClientEntries,
+  serializeCompanyProfile,
+  serializeDraft,
+  upsertClientEntry,
+  upsertStoredDraft,
+} from "../src/lib/invoice/creator.ts";
+
+function makeItem(overrides = {}) {
+  return {
+    id: "item-1",
+    batchId: "batch-1",
+    clientId: "client-1",
+    fileName: "請求書_2026.png",
+    fileType: "image",
+    status: "review",
+    ocrText: "",
+    fields: {
+      docType: "invoice",
+      issuer: "株式会社テスト商事",
+      invoiceNumber: "INV-2026-0001",
+      receiptNumber: "",
+      issueDate: "2026-08-01",
+      dueDate: "2026-08-31",
+      subtotal: "100000",
+      tax: "10000",
+      total: "110000",
+      registrationNumber: "T1234567890123",
+      paymentMethod: "振込",
+      bankInfo: "みずほ銀行",
+      notes: "備考",
+      amount: "",
+      taxIncluded: "税込",
+      itemName: "",
+    },
+    confidence: {},
+    ...overrides,
+  };
+}
+
+test("registration number format validation", () => {
+  assert.equal(validateRegistrationNumber("T1234567890123").status, "valid");
+  assert.equal(validateRegistrationNumber("T123").status, "invalid");
+  assert.equal(validateRegistrationNumber("t１２３４５６７８９０１２３").status, "valid");
+  assert.equal(validateRegistrationNumber("").status, "empty");
+});
+
+test("tax amount helpers round consistently", () => {
+  assert.equal(taxFromSubtotal(100000, 10), 10000);
+  assert.equal(totalFromSubtotal(100000, 10), 110000);
+  assert.equal(subtotalFromTotal(110000, 10), 100000);
+  assert.equal(totalFromSubtotal(333, 8), 359.64);
+});
+
+test("invoice CSV includes BOM-ready escaping and CRLF rows", () => {
+  const item = makeItem({ fields: { ...makeItem().fields, notes: '注: "確認", 行1' } });
+  const csv = invoiceCsv([item]);
+  assert.ok(csv.startsWith("種別,発行元"));
+  assert.ok(csv.includes('"注: ""確認"", 行1"'));
+  assert.ok(csv.includes("\r\n"));
+});
+
+test("freee CSV uses journal-style headers and slash dates", () => {
+  const csv = invoiceFreeeCsv([makeItem()]);
+  assert.ok(csv.startsWith("収支区分,取引日,決済日,取引先,勘定科目,税区分,金額,税額,備考"));
+  assert.ok(csv.includes("2026/08/01,2026/08/31,株式会社テスト商事,売上高,10%,100000,10000"));
+});
+
+test("Money Forward CSV keeps debit and credit balanced", () => {
+  const csv = invoiceMoneyForwardCsv([makeItem()]);
+  assert.ok(csv.startsWith("取引No,取引日,借方勘定科目,借方補助科目,借方金額(円),貸方勘定科目,貸方補助科目,貸方金額(円),摘要"));
+  const row = csv.split("\r\n")[1].split(",");
+  assert.equal(row[4], "110000");
+  assert.equal(row[7], "110000");
+  assert.ok(row[5] === "売上高");
+});
+
+test("kintone CSV includes field-name and data-type rows", () => {
+  const csv = invoiceKintoneCsv([makeItem()]);
+  assert.ok(csv.startsWith("種別,発行元,請求書番号,発行日,支払期限"));
+  const rows = csv.split("\r\n");
+  assert.equal(rows[1], "*,*,*,*,*,NUMBER,NUMBER,NUMBER,*,*");
+  assert.ok(rows[2].includes("株式会社テスト商事"));
+});
+
+test("Yayoi CSV keeps journal headers and balanced amounts", () => {
+  const csv = invoiceYayoiCsv([makeItem()]);
+  assert.ok(csv.startsWith("日付,借方科目,借方補助科目,借方金額,貸方科目,貸方補助科目,貸方金額,摘要"));
+  const row = csv.split("\r\n")[1].split(",");
+  assert.equal(row[3], "110000");
+  assert.equal(row[6], "110000");
+});
+
+test("metadata sanitizer rejects business fields and accepts fingerprints only", () => {
+  const valid = sanitizeMetadataPayload({
+    id: "m1",
+    schemaVersion: 1,
+    appVersion: "invoice-phase2",
+    installId: "install-1",
+    createdAt: "2026-08-11T00:00:00.000Z",
+    fingerprint: { pageWidth: 1240, pageHeight: 1754, blockCount: 12, cells: [1, 2], hasStamp: true },
+    correctionFields: ["issueDate"],
+    formatChanges: ["date"],
+    industry: "建設業",
+  });
+  assert.ok(valid);
+  assert.equal(valid.correctionFields[0], "issueDate");
+
+  const rejected = sanitizeMetadataPayload({
+    ...valid,
+    issuer: "株式会社テスト商事",
+    amount: "110000",
+  });
+  assert.equal(rejected, null);
+});
+
+test("csvCell quotes commas and double quotes", () => {
+  assert.equal(csvCell('a,"b"'), '"a,""b"""');
+  assert.equal(csvCell("plain"), "plain");
+});
+
+test("csvCell neutralizes spreadsheet formula prefixes", () => {
+  assert.equal(csvCell("=HYPERLINK()"), "'=HYPERLINK()");
+  assert.equal(csvCell("+1+1"), "'+1+1");
+  assert.equal(csvCell("@SUM(A1)"), "'@SUM(A1)");
+  assert.equal(csvCell("-danger"), "'-danger");
+  assert.equal(csvCell("-123"), "-123");
+  assert.equal(csvCell("100000"), "100000");
+});
+
+test("NTA CSV lookup matches valid registration numbers locally", () => {
+  const list = parseRegistrationList("T1234567890123,株式会社テスト\nT9999999999999\n");
+  assert.equal(list.size, 2);
+  const result = matchRegistrationNumbers(
+    [
+      { id: "a", registrationNumber: "T1234567890123" },
+      { id: "b", registrationNumber: "T123" },
+      { id: "c", registrationNumber: "T0000000000000" },
+    ],
+    list
+  );
+  assert.equal(result.registered, 1);
+  assert.equal(result.notFound, 1);
+  assert.equal(result.skipped, 1);
+  assert.equal(result.itemResults.a, "registered");
+  assert.equal(result.itemResults.c, "not_found");
+});
+
+test("invoice quota stops free and token batches when exhausted", () => {
+  assert.equal(invoiceQuotaMode(false, false), "free");
+  assert.equal(invoiceQuotaMode(false, true), "tokens");
+  assert.equal(invoiceQuotaMode(true, true), "unlimited");
+  assert.equal(invoiceQuotaBlocked("free", 0, 0), true);
+  assert.equal(invoiceQuotaBlocked("free", 1, 0), false);
+  assert.equal(invoiceQuotaBlocked("tokens", 3, 0), true);
+  assert.equal(invoiceQuotaBlocked("tokens", 3, 1), false);
+  assert.equal(invoiceQuotaBlocked("unlimited", 0, 0), false);
+});
+
+test("invoice upload helpers validate type, size, and batch limit", () => {
+  assert.equal(isInvoiceFileSupported({ name: "請求書.pdf", type: "application/pdf", size: 10 }), true);
+  assert.equal(isInvoiceFileSupported({ name: "scan.PNG", type: "", size: 10 }), true);
+  assert.equal(isInvoiceFileSupported({ name: "notes.txt", type: "text/plain", size: 10 }), false);
+  assert.equal(isInvoiceFileWithinLimit({ size: 20 * 1024 * 1024 }, 20 * 1024 * 1024), true);
+  assert.equal(isInvoiceFileWithinLimit({ size: 20 * 1024 * 1024 + 1 }, 20 * 1024 * 1024), false);
+  assert.equal(isInvoiceFileWithinLimit({ size: 0 }, 20 * 1024 * 1024), false);
+  assert.equal(invoiceBatchSizeLimit(false), 50);
+  assert.equal(invoiceBatchSizeLimit(true), 200);
+});
+
+test("invoice backup round-trips valid JSON and rejects malformed files", () => {
+  const backup = {
+    schemaVersion: 1,
+    exportedAt: "2026-08-12T00:00:00.000Z",
+    clients: [{ id: "default" }],
+    batches: [],
+    items: [],
+    templates: [],
+    corrections: [],
+  };
+  const restored = parseBackup(serializeBackup(backup));
+  assert.equal(restored?.clients.length, 1);
+  assert.equal(parseBackup("{bad json"), null);
+  assert.equal(parseBackup(JSON.stringify({ schemaVersion: 2, clients: [], batches: [], items: [], templates: [], corrections: [] })), null);
+});
+
+test("invoice backup sanitizer drops malformed records", () => {
+  const backup = {
+    schemaVersion: 1,
+    exportedAt: "2026-08-12T00:00:00.000Z",
+    clients: [
+      { id: "client-1", name: "顧客A" },
+      { id: "", name: "bad" },
+      { name: "missing-id" },
+    ],
+    batches: [
+      { id: "batch-1", clientId: "client-1", name: "2026年8月分", status: "review", itemIds: [] },
+      { id: "bad", clientId: "client-1", name: "bad-status", status: "weird" },
+    ],
+    items: [
+      makeItem({ id: "item-1" }),
+      { id: "bad", clientId: "client-1", fileName: "x.png", fileType: "image", status: "review", fields: null, confidence: {} },
+      { id: "", clientId: "client-1", fileName: "x.png", fileType: "image", status: "review", fields: {}, confidence: {} },
+    ],
+    templates: [
+      { id: "tpl-1", clientId: "client-1", name: "A社", fingerprint: {}, fieldMapping: {} },
+      { id: "bad", clientId: "client-1", name: "B社", fingerprint: null, fieldMapping: {} },
+    ],
+    corrections: [
+      { id: "fix-1", itemId: "item-1", field: "issueDate", from: "", to: "2026-08-01", at: "2026-08-12T00:00:00.000Z" },
+      { id: "", itemId: "item-1", field: "issueDate", from: "", to: "", at: "" },
+    ],
+  };
+  const sanitized = sanitizeBackup(backup);
+  assert.equal(sanitized.clients.length, 1);
+  assert.equal(sanitized.batches.length, 1);
+  assert.equal(sanitized.items.length, 1);
+  assert.equal(sanitized.templates.length, 1);
+  assert.equal(sanitized.corrections.length, 1);
+});
+
+test("pro quota counts only on successful conversion", () => {
+  const start = Date.now();
+  let usage = freshProUsage(start);
+  assert.equal(isProTrialActive(freshProUsage(0), 7), false);
+  assert.equal(isProTrialActive(usage, 7, start + 1000), true);
+  assert.equal(isProTrialActive(usage, 7, start + 8 * 24 * 60 * 60 * 1000), false);
+  assert.equal(proQuotaRemaining(usage, 3, new Date()), 3);
+
+  const first = consumeProQuota(usage, 3, new Date());
+  assert.equal(first.allowed, true);
+  assert.equal(first.usage.count, 1);
+  const second = consumeProQuota(first.usage, 3, new Date());
+  assert.equal(second.allowed, true);
+  const third = consumeProQuota(second.usage, 3, new Date());
+  assert.equal(third.allowed, true);
+  const fourth = consumeProQuota(third.usage, 3, new Date());
+  assert.equal(fourth.allowed, false);
+  assert.equal(fourth.usage.count, 3);
+  assert.equal(proQuotaRemaining(third.usage, 3, new Date()), 0);
+});
+
+test("pro quota resets on a new day", () => {
+  const old = {
+    date: new Date(2026, 7, 13).toDateString(),
+    count: 3,
+    firstUse: Date.now(),
+  };
+  const today = new Date(2026, 7, 14);
+  assert.equal(proQuotaRemaining(old, 3, today), 3);
+  const result = consumeProQuota(old, 3, today);
+  assert.equal(result.allowed, true);
+  assert.equal(result.usage.date, today.toDateString());
+  assert.equal(result.usage.count, 1);
+});
+
+test("OCR languages default to Japanese and join on demand", () => {
+  assert.equal(DEFAULT_OCR_LANGS, "jpn");
+  assert.equal(joinOcrLangs([]), "jpn");
+  assert.equal(joinOcrLangs(["jpn"]), "jpn");
+  assert.equal(joinOcrLangs(["jpn", "eng"]), "jpn+eng");
+  assert.equal(joinOcrLangs(["eng", "jpn", "eng", "chi_sim"]), "eng+jpn+chi_sim");
+});
+
+test("image guard blocks oversized images and huge batches", () => {
+  assert.equal(imageTooLarge(4000, 3000), false);
+  assert.equal(imageTooLarge(10001, 1000), true);
+  assert.equal(imageTooLarge(8000, 8000), true);
+  assert.equal(imageTooLarge(0, 100), true);
+  const manyLarge = Array.from({ length: 30 }, () => ({ width: 5000, height: 4000 }));
+  assert.equal(estimateBatchMemoryMB(manyLarge) > 1500, true);
+  assert.equal(batchMemoryOverLimit(manyLarge), true);
+  assert.equal(batchMemoryOverLimit([{ width: 2000, height: 1000 }]), false);
+});
+
+test("template match explains why a template did not apply", () => {
+  const base = {
+    pageWidth: 1240,
+    pageHeight: 1754,
+    pageCount: 1,
+    blockCount: 6,
+    cells: [0, 1, 2, 3, 4, 5],
+    hasStamp: true,
+  };
+  const makeTemplate = (fingerprint) => ({
+    id: "tpl-1",
+    name: "テスト企業",
+    clientId: "default",
+    createdAt: "",
+    updatedAt: "",
+    fingerprint,
+    fieldMapping: {},
+  });
+  assert.deepEqual(matchTemplate(base, []).reasons, ["noTemplates"]);
+  assert.ok(matchTemplate(base, [makeTemplate({ ...base, pageWidth: 900 })]).reasons.includes("size"));
+  assert.ok(matchTemplate(base, [makeTemplate({ ...base, pageCount: 2 })]).reasons.includes("pageCount"));
+  assert.ok(matchTemplate(base, [makeTemplate({ ...base, cells: [100, 101, 102] })]).reasons.includes("layout"));
+  const matched = matchTemplate(base, [makeTemplate(base)]);
+  assert.ok(matched.match && matched.match.score >= 0.55);
+  assert.equal(matched.reasons.length, 0);
+});
+
+test("CSS sanitizer blocks exfiltration and expression payloads", () => {
+  assert.equal(sanitizeCssValue("color:red;font-size:14px"), "color:red;font-size:14px");
+  assert.equal(sanitizeCssValue("background:url(https://evil.example/x)"), "");
+  assert.equal(sanitizeCssValue("@import url(x)"), "");
+  assert.equal(sanitizeCssValue("width:expression(alert(1))"), "");
+  assert.equal(sanitizeCssValue("behavior:url(x.htc)"), "");
+});
+
+test("invoice summary groups by month, issuer, and doc type", () => {
+  const base = makeItem().fields;
+  const items = [
+    makeItem({ fields: { ...base, docType: "invoice", issuer: "A社", issueDate: "2026-08-01", subtotal: "2000", tax: "200", total: "2200" } }),
+    makeItem({ fields: { ...base, docType: "invoice", issuer: "B社", issueDate: "2026-08-15", subtotal: "1000", tax: "100", total: "1100" } }),
+    makeItem({ fields: { ...base, docType: "receipt", issuer: "C社", issueDate: "2026-07-20", subtotal: "500", tax: "0", total: "500" } }),
+  ];
+  const summary = buildInvoiceSummary(items);
+  assert.equal(summary.total.count, 3);
+  assert.equal(summary.total.subtotal, 3500);
+  assert.equal(summary.total.tax, 300);
+  assert.equal(summary.total.total, 3800);
+  assert.deepEqual(summary.byMonth.map((entry) => entry.key), ["2026-07", "2026-08"]);
+  assert.deepEqual(summary.byIssuer.map((entry) => entry.issuer), ["A社", "B社", "C社"]);
+  assert.ok(summary.byDocType.some((entry) => entry.key === "請求書"));
+
+  const csv = invoiceSummaryCsv(summary);
+  assert.ok(csv.includes("区分"));
+  assert.ok(csv.includes("合計"));
+
+  const journal = journalPreviewRows(items);
+  assert.equal(journal[0].debitAccount, "売掛金");
+  assert.equal(journal[2].debitAccount, "現金");
+  assert.equal(journal[0].creditAccount, "売上高");
+});
+
+test("invoice creator totals and draft round-trip", () => {
+  const draft = emptyDraft();
+  draft.rows = [
+    { itemName: "A", quantity: 2, unitPrice: 1000, taxRate: 10 },
+    { itemName: "B", quantity: 1, unitPrice: 500, taxRate: 10 },
+  ];
+  assert.deepEqual(rowAmounts(draft.rows[0]), { subtotal: 2000, tax: 200, total: 2200 });
+  const totals = draftTotals(draft);
+  assert.equal(totals.subtotal, 2500);
+  assert.equal(totals.tax, 250);
+  assert.equal(totals.total, 2750);
+  const parsed = parseDraft(serializeDraft(draft));
+  assert.ok(parsed);
+  assert.equal(parsed.rows.length, 2);
+  assert.equal(parsed.docType, "invoice");
+  assert.equal(parseDraft("{bad"), null);
+});
+
+test("invoice creator draft store and CSV round-trip", () => {
+  const draft = emptyDraft();
+  draft.rows = [{ itemName: "コンサル", quantity: 1, unitPrice: 50000, taxRate: 10 }];
+  const id = "draft-1";
+  let list = upsertStoredDraft([], id, draft, "A社請求書");
+  assert.equal(list.length, 1);
+  list = upsertStoredDraft(list, id, { ...draft, notes: "追記" }, "A社請求書");
+  assert.equal(list[0].draft.notes, "追記");
+  assert.equal(duplicateDraft(draft).rows.length, 1);
+  list = removeStoredDraft(list, id);
+  assert.equal(list.length, 0);
+  const stored = loadStoredDrafts(JSON.stringify([{ id, name: "A", updatedAt: "", draft }]));
+  assert.equal(stored.length, 1);
+  assert.equal(loadStoredDrafts("{bad").length, 0);
+
+  const csv = draftCsv(draft);
+  assert.ok(csv.includes("品名"));
+  assert.ok(csv.includes("合計"));
+  const parsedRows = parseDraftCsv("品名,数量,単価,税率\nA,2,1000,10\nB,1,500,10");
+  assert.equal(parsedRows.length, 2);
+  assert.equal(parsedRows[0].itemName, "A");
+  assert.equal(parsedRows[1].unitPrice, 500);
+  assert.equal(parseDraftCsv("bad").length, 0);
+});
+
+test("invoice checklist flags missing qualified invoice fields", () => {
+  const draft = emptyDraft();
+  draft.issuer = "";
+  draft.registrationNumber = "";
+  draft.clientName = "";
+  draft.issueDate = "";
+  draft.rows = [{ itemName: "", quantity: 0, unitPrice: 0, taxRate: 0 }];
+  const checks = invoiceChecklist(draft);
+  assert.equal(checks.length, 7);
+  assert.ok(checks.every((item) => !item.ok));
+});
+
+test("company profile saves, loads, and applies cleanly", () => {
+  const draft = emptyDraft();
+  draft.issuer = "株式会社サンプル商事";
+  draft.registrationNumber = "T1234567890123";
+  draft.bankInfo = "みずほ銀行 東京支店";
+  draft.paymentMethod = "振込";
+  draft.notes = "締め切りは月末";
+  const profile = companyProfileFromDraft(draft);
+  assert.equal(loadCompanyProfile(serializeCompanyProfile(profile))?.issuer, "株式会社サンプル商事");
+  assert.equal(loadCompanyProfile("{bad"), null);
+  const next = applyCompanyProfile(emptyDraft(), profile);
+  assert.equal(next.issuer, profile.issuer);
+  assert.equal(next.registrationNumber, profile.registrationNumber);
+  assert.equal(next.bankInfo, profile.bankInfo);
+  assert.equal(next.notes, profile.notes);
+  assert.equal(applyCompanyProfile(emptyDraft(), null).issuer, "");
+});
+
+test("invoice numbering continues from the latest number for the current year", () => {
+  const now = new Date(2026, 7, 17);
+  const draft = (invoiceNumber) => ({ ...emptyDraft(), invoiceNumber });
+  assert.equal(nextInvoiceNumber([], now), "INV-2026-0001");
+  assert.equal(
+    nextInvoiceNumber([{ id: "a", name: "A", updatedAt: "", draft: draft("INV-2026-0007") }], now),
+    "INV-2026-0008"
+  );
+  assert.equal(
+    nextInvoiceNumber(
+      [
+        { id: "a", name: "A", updatedAt: "", draft: draft("R7-0001") },
+        { id: "b", name: "B", updatedAt: "", draft: draft("INV-2025-0100") },
+        { id: "c", name: "C", updatedAt: "", draft: draft("INV-2026-0003") },
+      ],
+      now
+    ),
+    "INV-2026-0004"
+  );
+});
+
+test("tax breakdown groups rows by rate and sorts high to low", () => {
+  const draft = emptyDraft();
+  draft.rows = [
+    { itemName: "A", quantity: 2, unitPrice: 1000, taxRate: 10 },
+    { itemName: "B", quantity: 1, unitPrice: 500, taxRate: 8 },
+    { itemName: "C", quantity: 1, unitPrice: 1000, taxRate: 10 },
+  ];
+  const buckets = draftTaxBreakdown(draft);
+  assert.deepEqual(buckets.map((bucket) => bucket.rate), [10, 8]);
+  assert.equal(buckets[0].subtotal, 3000);
+  assert.equal(buckets[0].tax, 300);
+  assert.equal(buckets[1].subtotal, 500);
+  assert.equal(buckets[1].tax, 40);
+});
+
+test("client master stores, applies, and removes entries", () => {
+  const list = upsertClientEntry([], {
+    id: "c1",
+    name: "株式会社サンプルクライアント",
+    address: "東京都千代田区",
+    updatedAt: "",
+  });
+  assert.equal(loadClientEntries(serializeClientEntries(list)).length, 1);
+  assert.equal(loadClientEntries("{bad").length, 0);
+  const draft = applyClientEntry(emptyDraft(), list[0]);
+  assert.equal(draft.clientName, "株式会社サンプルクライアント");
+  assert.equal(draft.clientAddress, "東京都千代田区");
+  const updated = upsertClientEntry(list, {
+    id: "c1",
+    name: "株式会社サンプルクライアント",
+    address: "東京都港区",
+    updatedAt: "",
+  });
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0].address, "東京都港区");
+  assert.equal(removeClientEntry(updated, "c1").length, 0);
+});
+
+test("payment terms compute due dates from issue date", () => {
+  assert.equal(dueDateForPaymentTerm("2026-08-17", "end_next_month"), "2026-09-30");
+  assert.equal(dueDateForPaymentTerm("2026-08-17", "15th_next_month"), "2026-09-15");
+  assert.equal(dueDateForPaymentTerm("2026-08-17", "same_month_end"), "2026-08-31");
+  assert.equal(dueDateForPaymentTerm("2024-01-15", "end_next_month"), "2024-02-29");
+  assert.equal(dueDateForPaymentTerm("bad-date", "end_next_month"), "");
+  assert.equal(dueDateForPaymentTerm("2026-08-17", "custom"), "");
+});
+
+test("consolidated CSV exports every draft with draft-level columns", () => {
+  const draftA = emptyDraft();
+  draftA.clientName = "株式会社サンプルクライアント";
+  draftA.invoiceNumber = "INV-2026-0001";
+  draftA.issueDate = "2026-08-17";
+  draftA.dueDate = "2026-09-30";
+  draftA.rows = [
+    { itemName: "A", quantity: 2, unitPrice: 1000, taxRate: 10 },
+    { itemName: "B", quantity: 1, unitPrice: 500, taxRate: 8 },
+  ];
+  const draftB = emptyDraft();
+  draftB.clientName = "株式会社サンプル商事";
+  draftB.rows = [];
+  const csv = draftsConsolidatedCsv([
+    { id: "a", name: "8月分", updatedAt: "", draft: draftA },
+    { id: "b", name: "9月分", updatedAt: "", draft: draftB },
+  ]);
+  assert.ok(csv.startsWith("請求書名,請求先"));
+  const lines = csv.split("\r\n");
+  assert.equal(lines.length, 4);
+  assert.ok(lines[1].includes("INV-2026-0001"));
+  assert.ok(lines[1].includes("2,1000,10,2000,200,2200"));
+  assert.ok(lines[3].includes("9月分"));
+});
+
+test("invoice checklist passes a complete invoice", () => {
+  const draft = emptyDraft();
+  draft.issuer = "株式会社サンプル商事";
+  draft.registrationNumber = "T1234567890123";
+  draft.clientName = "株式会社サンプルクライアント";
+  draft.invoiceNumber = "INV-2026-0001";
+  draft.rows = [{ itemName: "システム導入支援", quantity: 1, unitPrice: 100000, taxRate: 10 }];
+  const checks = invoiceChecklist(draft);
+  assert.ok(checks.every((item) => item.ok));
+});

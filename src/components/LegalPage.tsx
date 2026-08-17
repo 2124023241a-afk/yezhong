@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { SUPPORT_EMAIL } from "../config/billing";
+import { BUSINESS_ADDRESS, BUSINESS_NAME, BUSINESS_PHONE, SUPPORT_EMAIL } from "../config/billing";
 
-type PolicyId = "privacy" | "terms" | "refunds";
+type PolicyId = "privacy" | "terms" | "refunds" | "spec" | "disclaimer";
+type BasePolicyId = "privacy" | "terms" | "refunds";
 type Lang = "en" | "zh" | "ja";
 
 interface Section {
@@ -15,28 +16,25 @@ interface PolicyDoc {
 }
 
 const POLICY_TABS: { id: PolicyId; label: string }[] = [
-  { id: "privacy", label: "Privacy" },
-  { id: "terms", label: "Terms" },
-  { id: "refunds", label: "Refunds" },
-];
-
-const LANG_TABS: { id: Lang; label: string }[] = [
-  { id: "en", label: "English" },
-  { id: "zh", label: "中文" },
-  { id: "ja", label: "日本語" },
+  { id: "privacy", label: "プライバシー" },
+  { id: "terms", label: "利用規約" },
+  { id: "refunds", label: "返金ポリシー" },
+  { id: "spec", label: "特定商取引法に基づく表記" },
+  { id: "disclaimer", label: "免責事項" },
 ];
 
 const CONTACT_EMAIL = SUPPORT_EMAIL;
-const contactPhrase = CONTACT_EMAIL || "the support address configured for this deployment";
+const contactPhrase = CONTACT_EMAIL || "サポートメールが設定されていません";
 
-const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
+
+const CONTENT: Record<Lang, Record<BasePolicyId, PolicyDoc>> = {
   en: {
     privacy: {
       title: "Privacy Policy",
       sections: [
         {
           heading: "Data controller and contact",
-          body: `FormatToolkit is the data controller for personal data processed through this website. Privacy requests and data protection questions can be sent to ${contactPhrase}. Before we fulfil a request, we verify your identity using information you provide, such as the email address used for a purchase.`,
+          body: `The service is the data controller for personal data processed through this website. Privacy requests and data protection questions can be sent to ${contactPhrase}. Before we fulfil a request, we verify your identity using information you provide, such as the email address used for a purchase.`,
         },
         {
           heading: "What we process",
@@ -44,7 +42,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "Local processing",
-          body: "FormatToolkit runs conversion in your browser. Your documents, images, extracted text, and converted files are not uploaded to our server, are not stored by us, and are not used for model training. If you close or refresh the page, in-progress local work is lost unless you have already downloaded the output.",
+          body: "The service runs conversion in your browser. Your documents, images, extracted text, and converted files are not uploaded to our server, are not stored by us, and are not used for model training. If you close or refresh the page, in-progress local work is lost unless you have already downloaded the output.",
         },
         {
           heading: "Data stored on your device",
@@ -52,7 +50,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "Payments, merchant of record, and licensing",
-          body: "Payments are processed by Creem, which acts as merchant of record. Card details are handled by Creem and never pass through FormatToolkit. Creem receives your email, plan, and order details to issue receipts, handle tax, send license keys, and support refunds. The app calls Creem's license validation service to confirm whether an entered key is valid.",
+          body: "Payments are processed by Creem, which acts as merchant of record. Card details are handled by Creem and never pass through the service. Creem receives your email, plan, and order details to issue receipts, handle tax, send license keys, and support refunds. The app calls Creem's license validation service to confirm whether an entered key is valid.",
         },
         {
           heading: "Subprocessors and service providers",
@@ -72,7 +70,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "CCPA/CPRA rights",
-          body: `California residents have the right to know what personal information we collect, to request deletion, to request correction of inaccurate information, to opt out of sale or sharing, and to limit use of sensitive personal information. FormatToolkit does not sell or share personal information and does not use sensitive personal information for purposes other than those you request. We do not discriminate against you for exercising these rights. Submit requests to ${contactPhrase}; we respond within 45 days, with one possible extension of another 45 days.`,
+          body: `California residents have the right to know what personal information we collect, to request deletion, to request correction of inaccurate information, to opt out of sale or sharing, and to limit use of sensitive personal information. The service does not sell or share personal information and does not use sensitive personal information for purposes other than those you request. We do not discriminate against you for exercising these rights. Submit requests to ${contactPhrase}; we respond within 45 days, with one possible extension of another 45 days.`,
         },
         {
           heading: "Retention and deletion",
@@ -90,6 +88,18 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
           heading: "Changes to this policy",
           body: "We will update this policy when the service or providers change. The date at the top of the page reflects the latest update, and material changes will be announced on the site before they take effect.",
         },
+        {
+          heading: "Japanese Act on the Protection of Personal Information (APPI)",
+          body: "For users in Japan, we comply with the Act on the Protection of Personal Information. We collect only the minimum personal information needed for purchases, license activation, and support. Your documents, extracted text, and conversion results are processed on your device and are not provided to third parties. You may request disclosure, correction, or deletion of retained personal information through the contact address on this page, and we will respond within a reasonable period required by law.",
+        },
+        {
+          heading: "Anonymous improvement metadata (optional)",
+          body: "The InvoiceAI workspace can share anonymous layout metadata to improve recognition quality. Sharing is off by default and requires your explicit consent. When enabled, we send only layout fingerprints, corrected field names, and format-change categories; amounts, issuer names, dates, OCR text, and file content are never included. You can turn sharing off or delete previously shared data at any time from the InvoiceAI settings.",
+        },
+        {
+          heading: "Cloud AI mode (off by default)",
+          body: "Cloud AI processing is not part of the current version and is disabled by default. If a cloud AI option is added in the future, it will require your explicit per-use or global consent, will not use your files for training, and will delete processed content immediately after processing in accordance with the provider's no-retention terms.",
+        },
       ],
     },
     terms: {
@@ -97,11 +107,11 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
       sections: [
         {
           heading: "Agreement",
-          body: "These terms govern your use of FormatToolkit, its website, browser-based conversion tools, and paid plans. By using the service, you agree to these terms. If you are using the service on behalf of an organization, you represent that you have authority to bind that organization.",
+          body: "These terms govern your use of the service, its website, browser-based conversion tools, and paid plans. By using the service, you agree to these terms. If you are using the service on behalf of an organization, you represent that you have authority to bind that organization.",
         },
         {
           heading: "Service description",
-          body: "FormatToolkit provides browser-based file conversion tools. Files are processed locally on your device. We provide the service in its current form and may add, change, or remove tools over time.",
+          body: "The service provides browser-based file conversion tools. Files are processed locally on your device. We provide the service in its current form and may add, change, or remove tools over time.",
         },
         {
           heading: "No account or upload",
@@ -125,7 +135,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "Intellectual property",
-          body: "FormatToolkit and its interface are provided under the terms of the project license. You retain ownership of the files you convert. We do not claim ownership of your documents, images, or extracted output.",
+          body: "The service and its interface are provided under the terms of the project license. You retain ownership of the files you convert. We do not claim ownership of your documents, images, or extracted output.",
         },
         {
           heading: "Availability and changes",
@@ -197,7 +207,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
       sections: [
         {
           heading: "数据控制者与联系方式",
-          body: `FormatToolkit 是本网站所处理个人数据的控制者。隐私请求和数据保护问题请发送至 ${contactPhrase}。在处理请求前，我们会使用你提供的信息（例如购买时使用的邮箱）验证身份。`,
+          body: `本服务是本网站所处理个人数据的控制者。隐私请求和数据保护问题请发送至 ${contactPhrase}。在处理请求前，我们会使用你提供的信息（例如购买时使用的邮箱）验证身份。`,
         },
         {
           heading: "我们处理哪些数据",
@@ -213,7 +223,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "支付、商户与 License",
-          body: "支付由 Creem 处理，Creem 是订单的商户。卡号信息只经过 Creem，不会经过 FormatToolkit。Creem 会收到你的邮箱、套餐和订单信息，用于开票、税务、发放 License 和退款。应用会调用 Creem 的 License 校验服务确认输入的 Key 是否有效。",
+          body: "支付由 Creem 处理，Creem 是订单的商户。卡号信息只经过 Creem，不会经过本服务。Creem 会收到你的邮箱、套餐和订单信息，用于开票、税务、发放 License 和退款。应用会调用 Creem 的 License 校验服务确认输入的 Key 是否有效。",
         },
         {
           heading: "子处理方与服务商",
@@ -233,7 +243,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "CCPA/CPRA 权利",
-          body: `加州居民有权了解我们收集的个人信息、请求删除、请求更正不准确信息、选择退出出售或共享，并限制敏感个人信息的使用。FormatToolkit 不出售或共享个人信息，也不会在请求用途之外使用敏感个人信息。行使权利请联系 ${contactPhrase}；我们会在 45 天内回复，可依法延长 45 天，且不会因行使权利而歧视你。`,
+          body: `加州居民有权了解我们收集的个人信息、请求删除、请求更正不准确信息、选择退出出售或共享，并限制敏感个人信息的使用。本服务不出售或共享个人信息，也不会在请求用途之外使用敏感个人信息。行使权利请联系 ${contactPhrase}；我们会在 45 天内回复，可依法延长 45 天，且不会因行使权利而歧视你。`,
         },
         {
           heading: "保留与删除",
@@ -251,6 +261,18 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
           heading: "政策更新",
           body: "当服务或服务商发生变化时，我们会更新本政策。页面顶部日期代表最近更新日期，重大变更将在生效前在网站上公布。",
         },
+        {
+          heading: "日本个人信息保护法（APPI）",
+          body: "面向日本用户，我们遵守《个人信息保护法》。我们只收集购买、License 激活和支持所需的最少个人信息。你的文档、提取文本和转换结果均在设备端处理，不会提供给第三方。你可以通过本页的联系方式请求披露、更正或删除已保留的个人信息，我们会在法律要求的合理期限内响应。",
+        },
+        {
+          heading: "匿名改进元数据（可选）",
+          body: "書類AI 工作区可共享匿名版式元数据以提升识别质量。共享默认关闭，需要你明确同意。开启后仅发送版式指纹、修正字段名和格式变化类别；金额、发行方名称、日期、OCR 文本和文件内容绝不会被发送。你可以随时在書類AI 设置中关闭共享或删除已共享数据。",
+        },
+        {
+          heading: "Cloud AI 模式（默认关闭）",
+          body: "当前版本不提供 Cloud AI 处理，默认保持关闭。未来若增加云 AI 选项，将要求你逐次或全局明确同意，不会使用你的文件进行训练，并会按服务商的不留存条款在处理后立即删除内容。",
+        },
       ],
     },
     terms: {
@@ -258,11 +280,11 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
       sections: [
         {
           heading: "协议范围",
-          body: "这些条款适用于你使用 FormatToolkit 网站、浏览器端转换工具和付费套餐的行为。使用服务即表示你同意这些条款。若你代表组织使用服务，你声明有权代表该组织。",
+          body: "这些条款适用于你使用本服务网站、浏览器端转换工具和付费套餐的行为。使用服务即表示你同意这些条款。若你代表组织使用服务，你声明有权代表该组织。",
         },
         {
           heading: "服务说明",
-          body: "FormatToolkit 提供浏览器端文件格式转换工具。文件在你的设备上本地处理。服务按当前形态提供，我们可能随时间新增、变更或移除工具。",
+          body: "本服务提供浏览器端文件格式转换工具。文件在你的设备上本地处理。服务按当前形态提供，我们可能随时间新增、变更或移除工具。",
         },
         {
           heading: "无需账户，不上传",
@@ -286,7 +308,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "知识产权",
-          body: "FormatToolkit 及其界面按项目许可证条款提供。你保留所转换文件的所有权。我们不主张拥有你的文档、图片或提取结果。",
+          body: "本服务及其界面按项目许可证条款提供。你保留所转换文件的所有权。我们不主张拥有你的文档、图片或提取结果。",
         },
         {
           heading: "可用性与变更",
@@ -358,7 +380,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
       sections: [
         {
           heading: "管理者と連絡先",
-          body: `FormatToolkit は、本ウェブサイトを通じて処理される個人データの管理者です。プライバシーに関する質問やデータ保護の請求は ${contactPhrase} までお送りください。請求に対応する前に、購入時に使用したメールアドレスなどの情報で本人確認を行います。`,
+          body: `書類AI は、本ウェブサイトを通じて処理される個人データの管理者です。プライバシーに関する質問やデータ保護の請求は ${contactPhrase} までお送りください。請求に対応する前に、購入時に使用したメールアドレスなどの情報で本人確認を行います。`,
         },
         {
           heading: "処理するデータ",
@@ -370,15 +392,15 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "端末内保存",
-          body: "アプリはテーマ、試用利用状況、トークン残高、ライセンスキー、アクティベーション状態などの小さな記録をブラウザのローカルストレージに保存します。ブラウザのサイトデータ設定からいつでも消去できます。消去するとローカルの権利が失われ、ライセンスの再アクティベーションが必要になる場合があります。",
+          body: "アプリはテーマ、試用利用状況、トークン残高、ライセンスキー、有効化状態などの小さな記録をブラウザのローカルストレージに保存します。ブラウザのサイトデータ設定からいつでも消去できます。消去するとローカルの権利が失われ、ライセンスの再有効化が必要になる場合があります。",
         },
         {
           heading: "決済、販売事業者、ライセンス",
-          body: "決済は Creem が処理し、Creem が注文の販売事業者となります。カード情報は Creem が扱い、FormatToolkit を経由しません。Creem は領収書発行、税務、ライセンスキー送付、返金のためにメールアドレス、プラン、注文情報を受け取ります。アプリは Creem のライセンス検証サービスを呼び出してキーの有効性を確認します。",
+          body: "決済は Creem が処理し、Creem が注文の販売事業者となります。カード情報は Creem が扱い、書類AI を経由しません。Creem は領収書発行、税務、ライセンスキー送付、返金のためにメールアドレス、プラン、注文情報を受け取ります。アプリは Creem のライセンス検証サービスを呼び出してキーの有効性を確認します。",
         },
         {
-          heading: "再処理委託先とサービスプロバイダー",
-          body: "ホスティングと配信は Vercel、Netlify、またはコンテナホスト、決済・領収書・税務・ライセンスキーは Creem、OCR エンジンと言語データは本サイトの静的アセットとして提供されます。各事業者は役割に必要なデータのみを受け取り、自社の DPA または規約に従って処理します。アップロードされたファイルや変換結果が再処理委託先に送信されることはありません。",
+          heading: "再委託先とサービスプロバイダー",
+          body: "ホスティングと配信は Vercel、Netlify、またはコンテナホスト、決済・領収書・税務・ライセンスキーは Creem、OCR エンジンと言語データは本サイトの静的アセットとして提供されます。各事業者は役割に必要なデータのみを受け取り、自社の DPA または規約に従って処理します。アップロードされたファイルや変換結果が再委託先に送信されることはありません。",
         },
         {
           heading: "越境移転",
@@ -394,7 +416,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "CCPA/CPRA 上の権利",
-          body: `カリフォルニア州居住者は、収集される個人情報の把握、削除、不正確な情報の訂正、販売・共有のオプトアウト、機微な個人情報の利用制限を求める権利があります。FormatToolkit は個人情報を販売または共有せず、依頼された目的以外に機微な情報を使用しません。${contactPhrase} までご連絡ください。45 日以内に対応し、法で認められた 45 日の延長が一度可能です。権利行使を理由に差別することはありません。`,
+          body: `カリフォルニア州居住者は、収集される個人情報の把握、削除、不正確な情報の訂正、販売・共有のオプトアウト、機微な個人情報の利用制限を求める権利があります。書類AI は個人情報を販売または共有せず、依頼された目的以外に機微な情報を使用しません。${contactPhrase} までご連絡ください。45 日以内に対応し、法で認められた 45 日の延長が一度可能です。権利行使を理由に差別することはありません。`,
         },
         {
           heading: "保持と削除",
@@ -412,6 +434,18 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
           heading: "方針の変更",
           body: "サービスや事業者が変わった場合に本方針を更新します。ページ上部の日付が最新の更新日を示し、重要な変更は発効前にサイト上で告知します。",
         },
+        {
+          heading: "個人情報の保護に関する法律（個人情報保護法）",
+          body: "日本国内の利用者に対しては、個人情報の保護に関する法律を遵守します。購入、ライセンス有効化、サポートに必要な最小限の個人情報のみを取得します。文書、抽出テキスト、変換結果は端末内で処理され、第三者に提供されません。保有する個人情報の開示・訂正・削除を希望される場合は、本ページの連絡先までご請求ください。法令で定められた合理的な期間内に対応します。",
+        },
+        {
+          heading: "匿名改善データ（任意）",
+          body: "請求書AIでは、認識精度の改善のために匿名のレイアウトメタデータを共有できます。共有は既定でオフであり、明示的な同意が必要です。有効にした場合も、レイアウトの特徴、修正した項目名、形式変更カテゴリのみを送信し、金額、発行元名、日付、OCRテキスト、ファイル内容は一切含みません。請求書AIの設定からいつでも共有を停止し、既に共有したデータを削除できます。",
+        },
+        {
+          heading: "クラウドAI（既定でオフ）",
+          body: "クラウドAI処理は現在のバージョンでは提供されておらず、既定でオフです。将来クラウドAIオプションを追加する場合は、利用の都度または設定画面で明示的な同意を求め、ファイルを学習に使用せず、処理完了後は事業者がデータを保持しない条件に従って直ちに削除します。",
+        },
       ],
     },
     terms: {
@@ -419,11 +453,11 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
       sections: [
         {
           heading: "規約の適用",
-          body: "本規約は FormatToolkit のウェブサイト、ブラウザ内変換ツール、有料プランの利用に適用されます。サービスを利用することで本規約に同意したものとみなされます。組織を代表して利用する場合は、その組織を拘束する権限があることを表明するものとします。",
+          body: "本規約は 書類AI のウェブサイト、ブラウザ内変換ツール、有料プランの利用に適用されます。サービスを利用することで本規約に同意したものとみなされます。組織を代表して利用する場合は、その組織を拘束する権限があることを表明するものとします。",
         },
         {
           heading: "サービス内容",
-          body: "FormatToolkit はブラウザ内でファイル形式を変換するツールを提供します。ファイルはお客様の端末上でローカル処理されます。サービスは現状のまま提供され、ツールの追加・変更・削除が行われることがあります。",
+          body: "書類AI はブラウザ内でファイル形式を変換するツールを提供します。ファイルはお客様の端末上でローカル処理されます。サービスは現状のまま提供され、ツールの追加・変更・削除が行われることがあります。",
         },
         {
           heading: "アカウント不要・アップロードなし",
@@ -447,7 +481,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "知的財産",
-          body: "FormatToolkit とそのインターフェースはプロジェクトのライセンス条件で提供されます。変換するファイルの所有権はお客様に帰属します。当社は文書、画像、抽出結果の所有権を主張しません。",
+          body: "書類AI とそのインターフェースはプロジェクトのライセンス条件で提供されます。変換するファイルの所有権はお客様に帰属します。当社は文書、画像、抽出結果の所有権を主張しません。",
         },
         {
           heading: "可用性と変更",
@@ -463,7 +497,7 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "準拠法と消費者保護",
-          body: "お客様の国の強行的な消費者保護規定は常に適用され、排除されません。強行規定がない場合、注文の販売事業者記録に基づく事業者の設立国法が適用されます。紛争はまず連絡プロセスで処理し、利用可能な場合は決済事業者の紛争チャネルを使用します。",
+          body: "お客様の国の強行的な消費者保護規定は常に適用され、排除されません。強行規定がない場合、注文の販売事業者記録に基づく事業者の設立国法が適用されます。紛争はまず連絡プロセスで処理し、利用可能な場合は決済事業者の紛争解決手段を利用します。",
         },
         {
           heading: "規約の変更",
@@ -496,11 +530,11 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
         },
         {
           heading: "解約",
-          body: "月額・年額サブスクリプションは Creem のカスタマーポータルまたは当社への連絡でいつでも解約できます。解約後は将来の請求が停止し、支払済み期間の終了までアクセスできます。一回性の製品は自動更新されません。",
+          body: "月額・年額サブスクリプションは Creem のカスタマーポータルまたは当社への連絡でいつでも解約できます。解約後は将来の請求が停止し、支払済み期間の終了までアクセスできます。買い切り製品は自動更新されません。",
         },
         {
           heading: "返金対象外",
-          body: "お客様のアカウントに発生していない請求、30 日経過後の申請、プロモーションの贈呈品は返金対象外です。無料枠と試用は有料製品ではないため返金対象ではありません。",
+          body: "お客様のアカウントに発生していない請求、30 日経過後の申請、プロモーションによる贈呈品は返金対象外です。無料枠と試用は有料製品ではないため返金対象ではありません。",
         },
         {
           heading: "紛争と苦情",
@@ -515,20 +549,210 @@ const CONTENT: Record<Lang, Record<PolicyId, PolicyDoc>> = {
   },
 };
 
+const LEGAL_EXTRA: Record<Lang, Record<Exclude<PolicyId, BasePolicyId>, PolicyDoc>> = {
+  ja: {
+    spec: {
+      title: "特定商取引法に基づく表記",
+      sections: [
+        {
+          heading: "事業者名・所在地・連絡先",
+          body: `事業者名：${BUSINESS_NAME}。所在地：${BUSINESS_ADDRESS}。電話番号：${BUSINESS_PHONE}。メールアドレス：${contactPhrase}。`,
+        },
+        {
+          heading: "販売価格",
+          body: "プランページに表示する価格は参考価格です。実際の販売価格、消費税、手数料はCreemのチェックアウト画面で確認できます。価格は予告なく変更される場合があります。",
+        },
+        {
+          heading: "支払方法",
+          body: "クレジットカードなど、Creemが提供する決済方法を利用できます。カード情報はCreemが直接処理し、当サイトを経由しません。",
+        },
+        {
+          heading: "商品の引渡時期",
+          body: "デジタル商品のため、決済完了後にライセンスキーを購入時のメールアドレス宛に送付します。メールが届かない場合はサポートまでご連絡ください。",
+        },
+        {
+          heading: "返品・返金",
+          body: "デジタル商品ですが、購入から30日以内であれば返金ポリシーに基づき返金を検討します。詳細は返金ポリシーをご確認ください。",
+        },
+        {
+          heading: "サポート窓口",
+          body: `製品の使い方、ライセンス、返金に関するお問い合わせは ${contactPhrase} までお願いします。`,
+        },
+      ],
+    },
+    disclaimer: {
+      title: "免責事項",
+      sections: [
+        {
+          heading: "本ツールの位置づけ",
+          body: "本ツールは請求書・領収書などの書類整理を補助するためのツールであり、法律、税務、会計上の助言を構成するものではありません。",
+        },
+        {
+          heading: "OCRと入力内容の確認",
+          body: "OCRや自動抽出には誤認識の可能性があります。出力内容は必ず元の書類と照合し、利用者の責任において確認してください。",
+        },
+        {
+          heading: "登録番号の確認",
+          body: "適格請求書発行事業者登録番号のチェックは形式上のものであり、登録の有効性を保証するものではありません。国税庁の公表情報で必ず確認してください。",
+        },
+        {
+          heading: "電子帳簿保存法",
+          body: "電子帳簿保存法対応パックは書類整理の補助として提供されます。保存形式、保存期間、検索要件などは法定要件を満たすか専門家または税務署に確認してください。",
+        },
+        {
+          heading: "会計ソフトとの連携",
+          body: "freee、マネーフォワード等へのCSV取り込みは各ソフトウェアの最新仕様に依存します。取り込み前に必ずテストし、科目や税区分を確認してください。",
+        },
+        {
+          heading: "最終的な責任",
+          body: "本ツールの利用により生じたいかなる損害についても、当方は法律で認められる範囲で責任を負いません。最終的な申告責任は利用者が負います。",
+        },
+      ],
+    },
+  },
+  en: {
+    spec: {
+      title: "Information under the Specified Commercial Transactions Act",
+      sections: [
+        {
+          heading: "Operator, address, and contact",
+          body: `Operator: ${BUSINESS_NAME}. Address: ${BUSINESS_ADDRESS}. Phone: ${BUSINESS_PHONE}. Email: ${contactPhrase}. This page is a template and must be replaced with real business details before launch.`,
+        },
+        {
+          heading: "Prices",
+          body: "Prices shown on the pricing page are reference prices. The final price, consumption tax, and fees are confirmed on the Creem checkout screen and may change without notice.",
+        },
+        {
+          heading: "Payment methods",
+          body: "Payments are processed by Creem through its supported methods. Card details are handled by Creem and never pass through this site.",
+        },
+        {
+          heading: "Delivery of digital goods",
+          body: "License keys are delivered to the email address used at checkout immediately after payment. Contact support if the email does not arrive.",
+        },
+        {
+          heading: "Returns and refunds",
+          body: "Digital products are eligible for refund consideration within 30 days of purchase under the Refund Policy.",
+        },
+        {
+          heading: "Support",
+          body: `For product, license, or refund inquiries, contact ${contactPhrase}.`,
+        },
+      ],
+    },
+    disclaimer: {
+      title: "Disclaimer",
+      sections: [
+        {
+          heading: "Purpose of this tool",
+          body: "This tool helps organize invoices and receipts and does not constitute legal, tax, or accounting advice.",
+        },
+        {
+          heading: "OCR accuracy",
+          body: "OCR and automatic extraction may contain errors. Always compare output with the original document and verify it under your own responsibility.",
+        },
+        {
+          heading: "Registration numbers",
+          body: "The qualified invoice registration number check is format-only and does not guarantee registration validity. Always verify against the NTA public list.",
+        },
+        {
+          heading: "Electronic bookkeeping law",
+          body: "The electronic bookkeeping pack is an organization aid. Confirm storage formats, retention periods, and search requirements with a professional or tax office.",
+        },
+        {
+          heading: "Accounting software integration",
+          body: "CSV imports for freee, Money Forward, and similar services depend on each product's latest specifications. Test before use and confirm accounts and tax categories.",
+        },
+        {
+          heading: "Final responsibility",
+          body: "To the maximum extent permitted by law, we are not liable for damages arising from use of this tool. The user is responsible for final filing.",
+        },
+      ],
+    },
+  },
+  zh: {
+    spec: {
+      title: "特定商取引法标识",
+      sections: [
+        {
+          heading: "经营者、地址与联系方式",
+          body: `经营者：${BUSINESS_NAME}。地址：${BUSINESS_ADDRESS}。电话：${BUSINESS_PHONE}。邮箱：${contactPhrase}。本页为模板，上线前请替换为真实信息。`,
+        },
+        {
+          heading: "销售价格",
+          body: "定价页面显示的价格为参考价格。实际价格、消费税和手续费以 Creem 结账页面为准，并可能随时变更。",
+        },
+        {
+          heading: "支付方式",
+          body: "通过 Creem 支持的支付方式结算。卡号信息由 Creem 直接处理，不经过本网站。",
+        },
+        {
+          heading: "交付时间",
+          body: "数字商品将在支付完成后，将 License Key 发送至购买时使用的邮箱。未收到请联系客服。",
+        },
+        {
+          heading: "退货与退款",
+          body: "数字商品可在购买后 30 天内按退款政策申请退款。",
+        },
+        {
+          heading: "客服窗口",
+          body: `产品、License 或退款咨询请联系 ${contactPhrase}。`,
+        },
+      ],
+    },
+    disclaimer: {
+      title: "免责声明",
+      sections: [
+        {
+          heading: "工具定位",
+          body: "本工具用于辅助整理请求书、收据等文件，不构成法律、税务或会计意见。",
+        },
+        {
+          heading: "OCR 与输入内容确认",
+          body: "OCR 和自动提取存在误识别可能。请务必与原始文件核对，并在使用者责任下确认输出。",
+        },
+        {
+          heading: "注册编号",
+          body: "合格请求书注册编号检查仅针对格式，不保证登记有效性。请务必以国税厅公开信息为准。",
+        },
+        {
+          heading: "电子账簿保存法",
+          body: "电子账簿支持包仅用于整理辅助。保存形式、保存年限和检索要件请向专业人士或税务署确认。",
+        },
+        {
+          heading: "会计软件对接",
+          body: "freee、Money Forward 等 CSV 导入依赖各软件最新规格，导入前请测试并确认科目与税区分。",
+        },
+        {
+          heading: "最终责任",
+          body: "在法律允许范围内，我们不承担因使用本工具造成的损失。最终申报责任由使用者承担。",
+        },
+      ],
+    },
+  },
+};
+
 export default function LegalPage() {
   const [policy, setPolicy] = useState<PolicyId>("privacy");
-  const [lang, setLang] = useState<Lang>("en");
-  const content = CONTENT[lang][policy];
+  const lang: Lang = "ja";
+  const content = { ...CONTENT[lang], ...LEGAL_EXTRA[lang] }[policy];
+
+  const isUnset = (value: string): boolean =>
+    !value.trim() || /^\[.*\]$/.test(value.trim()) || /example\.|your-domain|YOUR_/i.test(value);
+  const configChecks = [
+    { label: "事業者名", value: BUSINESS_NAME },
+    { label: "所在地", value: BUSINESS_ADDRESS },
+    { label: "電話番号", value: BUSINESS_PHONE },
+    { label: "サポートメール", value: CONTACT_EMAIL },
+  ];
+  const missingConfig = configChecks.filter((item) => isUnset(item.value)).map((item) => item.label);
+  const configReady = missingConfig.length === 0;
+
+  const updatedLabel = "最終更新: 2026-08-14";
+  const contactLabel = "連絡先";
 
   return (
     <div className="legal-page">
-      <div className="legal-tabs">
-        {LANG_TABS.map((t) => (
-          <button key={t.id} className={lang === t.id ? "active" : ""} onClick={() => setLang(t.id)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
       <div className="legal-tabs">
         {POLICY_TABS.map((t) => (
           <button key={t.id} className={policy === t.id ? "active" : ""} onClick={() => setPolicy(t.id)}>
@@ -537,10 +761,16 @@ export default function LegalPage() {
         ))}
       </div>
       <h2>{content.title}</h2>
-      <p className="legal-updated">Last updated: 2026-08-09</p>
+      <p className="legal-updated">{updatedLabel}</p>
+      {policy === "spec" &&
+        (configReady ? (
+          <p className="legal-config-ok">公開設定：完了。この情報を特定商取引法に基づく表記として表示しています。</p>
+        ) : (
+          <p className="legal-config-missing">公開設定：未完了。公開前に設定してください：{missingConfig.join("、")}。</p>
+        ))}
       {CONTACT_EMAIL && (
         <p className="legal-contact">
-          Contact: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+          {contactLabel}: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </p>
       )}
       {content.sections.map((s) => (

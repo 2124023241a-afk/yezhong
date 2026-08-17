@@ -1,14 +1,11 @@
-﻿import { useState, useEffect, createContext, useContext } from "react";
-
-type Theme = "dark" | "light";
-
-const ThemeCtx = createContext<{ theme: Theme; toggle: () => void }>({ theme: "dark", toggle: () => {} });
-export const useTheme = () => useContext(ThemeCtx);
+import { useState, useEffect } from "react";
+import { ThemeCtx } from "./useTheme";
+import type { Theme } from "./useTheme";
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem("ft-theme");
-    return (saved === "light" ? "light" : "dark") as Theme;
+    return (saved === "dark" ? "dark" : "light") as Theme;
   });
 
   useEffect(() => {

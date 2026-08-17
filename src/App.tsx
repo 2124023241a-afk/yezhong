@@ -1,15 +1,18 @@
 ﻿import { useState, useCallback, lazy, Suspense, useEffect } from 'react';
 import type { JSX } from 'react';
 import {
-  ArrowLeft, ChevronLeft, ChevronRight, Crown, Diff, Droplets, FileCode2, FileImage, FileOutput, FileText,
-  Files, Home, ImageDown, ImagePlus, Images, Layers, Lock, Minimize2, Moon, ScanText, Scissors, Sheet, Sun, Table2,
+  ArrowLeft, Crown, Diff, Droplets, FileCode2, FileImage, FileOutput, FileText,
+  Files, ImageDown, ImagePlus, Images, Lock, MessageSquareText, Minimize2, ScanText, Scissors, Sheet, Table2, Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { BillingContext } from './components/BillingContext';
-import { ThemeProvider, useTheme } from './components/ThemeProvider';
+import { trackEvent } from './lib/analytics';
+import { AppLocaleProvider } from './components/AppLocaleProvider';
+import { useAppLocale } from './components/useAppLocale';
 import { useProTrial } from './components/useProTrial';
 import { useCommandPalette } from './components/CommandPalette';
-import Dashboard from './components/Dashboard';
+import Home from './components/Home';
+import FeedbackModal from './components/FeedbackModal';
 import PricingPage from './components/PricingPage';
 import PricingModal from './components/PricingModal';
 import LegalPage from './components/LegalPage';
@@ -23,11 +26,13 @@ import {
   getStoredInstanceId,
   getStoredLicensePlan,
   getStoredTokenBalance,
+  getStoredInvoiceTokenBalance,
   hasLicenseGrace,
   storeLicense,
   storeLicenseGrace,
   storeLicensePlan,
   storeTokenBalance,
+  storeInvoiceTokenBalance,
 } from './lib/license';
 import './App.css';
 
@@ -47,6 +52,8 @@ const DocDiff = lazy(() =>import('./tools/DocDiff'));
 const ImageCompress = lazy(() =>import('./tools/ImageCompress'));
 const PdfEncryptDecrypt = lazy(() =>import('./tools/PdfEncryptDecrypt'));
 const WebImageExtractor = lazy(() =>import('./tools/WebImageExtractor'));
+const InvoiceWorkspace = lazy(() =>import('./app/invoice/InvoiceWorkspace'));
+const InvoiceCreator = lazy(() =>import('./app/create/InvoiceCreator'));
 
 interface ToolDef {
   id: string; name: string; icon: LucideIcon; desc: string; section: string;
@@ -54,25 +61,25 @@ interface ToolDef {
 }
 
 const FREE_TOOLS: ToolDef[] = [
-  { id: 'docx2pdf', name: 'Word to PDF', icon: FileText, desc: 'Convert Word documents to PDF with full formatting', section: 'Free', component: DocxToPdf },
-  { id: 'pdf2docx', name: 'PDF to Word', icon: FileOutput, desc: 'Extract text from PDF into editable Word document', section: 'Free', component: PdfToDocx },
-  { id: 'docx2html', name: 'Word to HTML/TXT', icon: FileCode2, desc: 'Export Word as web page or plain text', section: 'Free', component: DocxToHtml },
-  { id: 'merge', name: 'Merge PDFs', icon: Files, desc: 'Combine multiple PDF files into one document', section: 'Free', component: PdfMerge },
-  { id: 'split', name: 'Split PDF', icon: Scissors, desc: 'Split PDF into individual pages', section: 'Free', component: PdfSplit },
-  { id: 'pdf2img', name: 'PDF to Images', icon: FileImage, desc: 'Render PDF pages as high-res PNG images', section: 'Free', component: PdfToImage },
-  { id: 'img2pdf', name: 'Images to PDF', icon: Images, desc: 'Combine images into a single PDF document', section: 'Free', component: ImageToPdf },
-  { id: 'imgconvert', name: 'Image Convert', icon: ImagePlus, desc: 'Convert between PNG, JPEG, WebP, BMP', section: 'Free', component: ImageConvert },
-  { id: 'webimages', name: 'Web Image Extractor', icon: ImageDown, desc: 'Extract all images from the current page', section: 'Free', component: WebImageExtractor },
+  { id: 'docx2pdf', name: 'WordをPDFに変換', icon: FileText, desc: '書式を保ったままWord文書をPDFへ', section: 'Free', component: DocxToPdf },
+  { id: 'pdf2docx', name: 'PDFをWordに変換', icon: FileOutput, desc: 'PDFのテキストを編集可能なWordへ', section: 'Free', component: PdfToDocx },
+  { id: 'docx2html', name: 'WordをHTML/TXTに', icon: FileCode2, desc: 'WordをWebページまたはテキストに書き出し', section: 'Free', component: DocxToHtml },
+  { id: 'merge', name: 'PDFを結合', icon: Files, desc: '複数のPDFを1つにまとめる', section: 'Free', component: PdfMerge },
+  { id: 'split', name: 'PDFを分割', icon: Scissors, desc: 'PDFをページ単位で分割', section: 'Free', component: PdfSplit },
+  { id: 'pdf2img', name: 'PDFを画像に変換', icon: FileImage, desc: 'PDFページを高解像度PNGに', section: 'Free', component: PdfToImage },
+  { id: 'img2pdf', name: '画像をPDFに変換', icon: Images, desc: 'PNG/JPEG/WebP/BMPをPDFに', section: 'Free', component: ImageToPdf },
+  { id: 'imgconvert', name: '画像形式を変換', icon: ImagePlus, desc: 'PNG/JPEG/WebP/BMPを一括変換', section: 'Free', component: ImageConvert },
+  { id: 'webimages', name: 'Web画像抽出', icon: ImageDown, desc: 'ページ内の画像をまとめて取得', section: 'Free', component: WebImageExtractor },
 ];
 
 const PRO_TOOLS: ToolDef[] = [
-  { id: 'ocr', name: 'OCR Recognition', icon: ScanText, desc: 'Extract text from scanned images (CN+EN)', section: 'Pro', component: OcrTool },
-  { id: 'watermark', name: 'PDF Watermark', icon: Droplets, desc: 'Add diagonal text watermarks to PDFs', section: 'Pro', component: PdfWatermark },
-  { id: 'tableextract', name: 'PDF Table Extract', icon: Table2, desc: 'Extract tables from PDF to Excel', section: 'Pro', component: PdfTableExtract },
-  { id: 'excel', name: 'Excel Tools', icon: Sheet, desc: 'Convert XLSX to CSV to JSON', section: 'Pro', component: ExcelTools },
-  { id: 'diff', name: 'Document Diff', icon: Diff, desc: 'Compare docs side-by-side with highlights', section: 'Pro', component: DocDiff },
-  { id: 'compress', name: 'Image Compress', icon: Minimize2, desc: 'Reduce image file size, preserve quality', section: 'Pro', component: ImageCompress },
-  { id: 'pdfencrypt', name: 'PDF Encrypt / Decrypt', icon: Lock, desc: 'Password-protect PDFs or remove passwords', section: 'Pro', component: PdfEncryptDecrypt },
+  { id: 'ocr', name: 'OCR文字認識', icon: ScanText, desc: 'スキャン画像からテキストを抽出', section: 'Pro', component: OcrTool },
+  { id: 'watermark', name: 'PDF透かし', icon: Droplets, desc: 'PDFに斜めの透かしを追加', section: 'Pro', component: PdfWatermark },
+  { id: 'tableextract', name: 'PDF表抽出', icon: Table2, desc: 'PDFの表をExcelに抽出', section: 'Pro', component: PdfTableExtract },
+  { id: 'excel', name: 'Excelツール', icon: Sheet, desc: 'XLSX/CSV/JSONを相互変換', section: 'Pro', component: ExcelTools },
+  { id: 'diff', name: '文書差分', icon: Diff, desc: '文書を並べて差分をハイライト', section: 'Pro', component: DocDiff },
+  { id: 'compress', name: '画像圧縮', icon: Minimize2, desc: '画質を保ってファイルサイズを削減', section: 'Pro', component: ImageCompress },
+  { id: 'pdfencrypt', name: 'PDF暗号化・解除', icon: Lock, desc: 'パスワードを付与または解除', section: 'Pro', component: PdfEncryptDecrypt },
 ];
 
 const allTools = [...FREE_TOOLS, ...PRO_TOOLS];
@@ -81,6 +88,8 @@ const cardTools = allTools.map((t) =>({ id: t.id, name: t.name, icon: t.icon, de
 const STATIC_ROUTES: Record<string, string | null> = {
   "/pricing": "pricing",
   "/legal": "legal",
+  "/invoice": "invoice",
+  "/create": "create",
 };
 
 function parseHash(): string | null {
@@ -96,30 +105,56 @@ function parseHash(): string | null {
 
 function activeToHash(active: string | null): string {
   if (!active) return "#/";
-  if (active === "pricing" || active === "legal") return "#/" + active;
+  if (active === "pricing" || active === "legal" || active === "invoice" || active === "create") return "#/" + active;
   return "#/tool/" + active;
 }
 
-const DEFAULT_DESCRIPTION = "FormatToolkit - All-in-one file format converter. Convert DOCX, PDF, images and more. 100% client-side, private and fast.";
+const DEFAULT_DESCRIPTION = "書類AI - 請求書・領収書やファイルを端末内で処理する変換ツール。アップロード不要・プライベート・高速。";
+const RECENT_TOOLS_KEY = "ft-recent-tools";
 
-function Loading() { return <div className='tool-loading'><div className='spinner' /><p>Loading...</p></div>; }
+function readRecentTools(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_TOOLS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string").slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+function Loading() {
+  return (
+    <div className="app-loading">
+      <span className="logo-mark">書</span>
+      <div className="spinner" />
+      <p>読み込み中...</p>
+    </div>
+  );
+}
 
 function AppInner() {
-  const { theme, toggle: toggleTheme } = useTheme();
-  const { remaining, checkAndUse, limit, isTrial, trialEndsAt } = useProTrial();
+  const { t } = useAppLocale();
+  const { remaining, recordUse, limit, isTrial, trialEndsAt } = useProTrial();
   const [active, setActive] = useState<string | null>(() => parseHash());
-  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [isPro, setIsPro] = useState(() => DEMO_PRO_ENABLED && localStorage.getItem('ft-pro-active') === '1');
   const [licenseKey, setLicenseKey] = useState<string | null>(() => getStoredLicenseKey());
   const [licenseBusy, setLicenseBusy] = useState(false);
-  const [licensePlan, setLicensePlan] = useState<"pro" | "tokens" | null>(() => getStoredLicensePlan());
+  const [licensePlan, setLicensePlan] = useState<"pro" | "tokens" | "invoice_pro" | "invoice_tokens" | null>(() => getStoredLicensePlan());
   const [tokenBalance, setTokenBalance] = useState(() => getStoredTokenBalance());
+  const [invoiceTokenBalance, setInvoiceTokenBalance] = useState(() => getStoredInvoiceTokenBalance());
+  const [recentTools, setRecentTools] = useState<string[]>(readRecentTools);
   const [checkoutSuccess] = useState(
     () => new URLSearchParams(window.location.search).get("checkout") === "success"
   );
   const hasPaidTokenPlan = licensePlan === "tokens";
   const isTokenUser = hasPaidTokenPlan;
+
+  useEffect(() => {
+    localStorage.removeItem("ft-theme");
+    document.documentElement.removeAttribute("data-theme");
+  }, []);
 
   const navigate = useCallback((id: string | null) => {
     setActive(id);
@@ -137,6 +172,7 @@ function AppInner() {
 
   useEffect(() => {
     if (!checkoutSuccess) return;
+    trackEvent("checkout_success");
     navigate("pricing");
     const url = new URL(window.location.href);
     url.searchParams.delete("checkout");
@@ -148,13 +184,12 @@ function AppInner() {
     const storedKey = getStoredLicenseKey();
     if (!storedKey) return;
     if (hasLicenseGrace()) {
-      const plan = getStoredLicensePlan() === "tokens" ? "tokens" : "pro";
+      const storedPlan = getStoredLicensePlan();
+      const plan = storedPlan === "tokens" ? "tokens"
+        : storedPlan === "invoice_pro" || storedPlan === "invoice_tokens" ? storedPlan
+          : "pro";
       setLicensePlan(plan);
-      if (plan === "tokens") {
-        setIsPro(false);
-      } else {
-        setIsPro(true);
-      }
+      setIsPro(plan === "pro");
       return;
     }
     setLicenseBusy(true);
@@ -162,20 +197,31 @@ function AppInner() {
       .then((result) => {
         if (result.valid) {
           storeLicenseGrace();
-          const plan = result.plan === "tokens" ? "tokens" : "pro";
+          const plan = result.plan === "tokens" ? "tokens"
+            : result.plan === "invoice_pro" || result.plan === "invoice_tokens" ? result.plan
+              : "pro";
           setLicensePlan(plan);
           storeLicensePlan(plan);
-          if (plan === "tokens") {
-            setIsPro(false);
-          } else {
-            setIsPro(true);
-          }
+          setIsPro(plan === "pro");
         }
       })
       .finally(() => setLicenseBusy(false));
   }, []);
 
-  const openUpgrade = useCallback(() => setUpgradeOpen(true), []);
+  const openUpgrade = useCallback(() => {
+    trackEvent("upgrade_opened");
+    setUpgradeOpen(true);
+  }, []);
+
+  const recordRecentTool = useCallback((id: string) => {
+    setRecentTools((prev) => {
+      const next = [id, ...prev.filter((tool) => tool !== id)].slice(0, 5);
+      try {
+        localStorage.setItem(RECENT_TOOLS_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
   const activatePro = useCallback(() => {
     if (!DEMO_PRO_ENABLED) {
       openUpgrade();
@@ -186,23 +232,62 @@ function AppInner() {
     setUpgradeOpen(false);
   }, [openUpgrade]);
 
+  const consumeInvoiceToken = useCallback(() => {
+    const next = Math.max(0, getStoredInvoiceTokenBalance() - 1);
+    storeInvoiceTokenBalance(next);
+    setInvoiceTokenBalance(next);
+    return next;
+  }, []);
+
+  const consumeProUse = useCallback(() => {
+    if (isPro || isTrial) return true;
+    if (hasPaidTokenPlan) {
+      const before = getStoredTokenBalance();
+      if (before <= 0) return false;
+      const next = before - 1;
+      storeTokenBalance(next);
+      setTokenBalance(next);
+      return true;
+    }
+    return recordUse();
+  }, [hasPaidTokenPlan, isPro, isTrial, recordUse]);
+
   const activateLicense = useCallback(async (key: string) => {
     setLicenseBusy(true);
     const result = await activateLicenseApi(key);
     if (result.valid) {
+      trackEvent("license_activated", { plan: result.plan || "pro" });
       storeLicense(key, result.instanceId || "");
       storeLicenseGrace();
-      const plan = result.plan === "tokens" ? "tokens" : "pro";
+      const plan = result.plan === "tokens" ? "tokens"
+        : result.plan === "invoice_pro" || result.plan === "invoice_tokens" ? result.plan
+          : "pro";
       storeLicensePlan(plan);
       setLicensePlan(plan);
       setLicenseKey(key);
       if (plan === "tokens") {
         setTokenBalance(TOKEN_PACK_CONVERSIONS);
         storeTokenBalance(TOKEN_PACK_CONVERSIONS);
+        setInvoiceTokenBalance(0);
+        storeInvoiceTokenBalance(0);
+        setIsPro(false);
+      } else if (plan === "invoice_pro") {
+        setTokenBalance(0);
+        storeTokenBalance(0);
+        setInvoiceTokenBalance(0);
+        storeInvoiceTokenBalance(0);
+        setIsPro(false);
+      } else if (plan === "invoice_tokens") {
+        setTokenBalance(0);
+        storeTokenBalance(0);
+        setInvoiceTokenBalance(TOKEN_PACK_CONVERSIONS);
+        storeInvoiceTokenBalance(TOKEN_PACK_CONVERSIONS);
         setIsPro(false);
       } else {
         setTokenBalance(0);
         storeTokenBalance(0);
+        setInvoiceTokenBalance(0);
+        storeInvoiceTokenBalance(0);
         setIsPro(true);
       }
       setUpgradeOpen(false);
@@ -222,6 +307,7 @@ function AppInner() {
     setLicenseKey(null);
     setLicensePlan(null);
     setTokenBalance(0);
+    setInvoiceTokenBalance(0);
     setIsPro(false);
     setLicenseBusy(false);
   }, []);
@@ -231,54 +317,52 @@ function AppInner() {
     setLicenseKey(null);
     setLicensePlan(null);
     setTokenBalance(0);
+    setInvoiceTokenBalance(0);
     setIsPro(false);
   }, []);
 
   const cmdItems = allTools.map((t) =>({ id: t.id, name: t.name, icon: t.icon, desc: t.desc, section: t.section }));
-  const { modal: cmdModal, hint: cmdHint } = useCommandPalette(cmdItems, (id) =>handleToolClick(id));
+  const { modal: cmdModal, hint: cmdHint } = useCommandPalette(cmdItems, (id) =>handleToolClick(id), recentTools);
 
   const handleToolClick = useCallback((id: string) =>{
     if (id === 'pricing') { navigate('pricing'); return; }
     if (active === id) { navigate(id); return; }
+    trackEvent("tool_opened", { tool: id });
     const isProTool = PRO_TOOLS.some((t) =>t.id === id);
     if (isProTool && !isPro && !isTrial) {
-      if (hasPaidTokenPlan) {
-        if (tokenBalance > 0) {
-          const next = Math.max(0, tokenBalance - 1);
-          setTokenBalance(next);
-          storeTokenBalance(next);
-          navigate(id);
-        } else {
-          openUpgrade();
-        }
-      } else if (checkAndUse(id)) {
-        navigate(id);
-      } else {
+      const hasUse = hasPaidTokenPlan ? tokenBalance > 0 : remaining > 0;
+      if (!hasUse) {
         openUpgrade();
+        return;
       }
-      return;
     }
+    if (allTools.some((tool) => tool.id === id)) recordRecentTool(id);
     navigate(id);
-  }, [active, checkAndUse, hasPaidTokenPlan, isPro, isTrial, navigate, openUpgrade, tokenBalance]);
+  }, [active, hasPaidTokenPlan, isPro, isTrial, navigate, openUpgrade, recordRecentTool, remaining, tokenBalance]);
 
   const goHome = () =>navigate(null);
   const activeTool = allTools.find((t) =>t.id === active);
+  const activeIsProTool = active !== null && PRO_TOOLS.some((t) =>t.id === active);
+  const canOpenProTool = isPro || isTrial || (hasPaidTokenPlan ? tokenBalance > 0 : remaining > 0);
 
   useEffect(() => {
     const tool = activeTool;
     const title = tool
-      ? tool.name + " - FormatToolkit"
+      ? tool.name + " - " + t("appName")
       : active === "pricing"
-        ? "Pro Plans - FormatToolkit"
+        ? t("plans") + " - " + t("appName")
         : active === "legal"
-          ? "Privacy, Terms & Refunds - FormatToolkit"
-          : "FormatToolkit - File Format Converter";
+          ? t("terms") + " / " + t("privacy") + " - " + t("appName")
+          : active === "create"
+            ? t("createDoc") + " - " + t("appName")
+          : active === "invoice"
+            ? "請求書・領収書AI - " + t("appName")
+          : t("appName") + " - " + t("appSubtitle");
     document.title = title;
     const meta = document.querySelector('meta[name="description"]');
     if (meta) meta.setAttribute("content", tool?.desc || DEFAULT_DESCRIPTION);
-  }, [active, activeTool]);
+  }, [active, activeTool, t]);
 
-  const themeIcon = theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />;
   const billing = {
     isPro,
     isTrial,
@@ -295,14 +379,19 @@ function AppInner() {
     activateLicense,
     deactivateLicense,
     removeLicense,
+    invoicePlan: licensePlan === "invoice_pro" || licensePlan === "invoice_tokens" ? licensePlan : null,
+    invoiceTokenBalance,
+    consumeInvoiceToken,
+    consumeProUse,
   };
 
   return (
     <BillingContext.Provider value={billing}>
       <div className='app'>
-        <button className='theme-toggle' onClick={toggleTheme} title='Toggle theme'>{themeIcon}</button>
+        <a className="skip-link" href="#main-content">{t("skipToContent")}</a>
         {cmdModal}
         {cmdHint}
+        <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
         <PricingModal
           open={upgradeOpen}
           isPro={isPro}
@@ -314,63 +403,35 @@ function AppInner() {
           onClose={() =>setUpgradeOpen(false)}
           onActivatePro={activatePro}
         />
-
-        <aside className={'sidebar ' + (sidebarOpen ? 'open' : 'closed')}>
-          <div className='logo' onClick={goHome} style={{ cursor: 'pointer' }}>
-            <span className='logo-mark'><Layers size={17} /></span>
-            <span className='logo-text'>
-              <h1>FormatToolkit</h1>
-              <p>File Converter</p>
+        <header className='topnav'>
+          <div className='topnav-brand' role="button" tabIndex={0} onClick={goHome} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") goHome(); }}>
+            <span className='logo-mark'>書</span>
+            <span className='topnav-brand-text'>
+              <strong>{t("appName")}</strong>
+              <small>{t("appSubtitle")}</small>
             </span>
           </div>
-          <nav>
-            <button className={'nav-item home-btn ' + (active === null ? 'active' : '')} onClick={goHome}>
-              <span className='nav-icon'><Home size={16} /></span> Home
-            </button>
-            <button className={'nav-item pricing-nav ' + (active === 'pricing' ? 'active' : '')} onClick={() =>navigate('pricing')}>
-              <span className='nav-icon'><Crown size={16} /></span> Pro Plan
-              {isPro ? <span className='pro-badge active'>ACTIVE</span> : <span className='pro-badge'>PLANS</span>}
-            </button>
-            <div className='nav-section-title'>Free</div>
-            {FREE_TOOLS.map((t) =>(
-              <button key={t.id} className={'nav-item ' + (active === t.id ? 'active' : '')} onClick={() =>navigate(t.id)}>
-                <span className='nav-icon'><t.icon size={16} /></span>{t.name}
-              </button>
-            ))}
-            <div className='nav-section-title'>Pro <span className='nav-count'>{isPro || isTrial ? 'UNL' : hasPaidTokenPlan ? tokenBalance + ' left' : remaining + '/' + limit}</span></div>
-            {PRO_TOOLS.map((t) =>{
-              const isUnlocked = isPro || isTrial || (isTokenUser && tokenBalance > 0);
-              return (
-                <button key={t.id} className={'nav-item ' + (active === t.id ? 'active' : '')} onClick={() =>handleToolClick(t.id)}>
-                  <span className='nav-icon'><t.icon size={16} /></span>{t.name}
-                  {!isUnlocked && <span className='pro-badge'>PRO</span>}
-                </button>
-              );
-            })}
+          <nav className='topnav-links' aria-label={t("mainNav")}>
+            <button className={'topnav-link ' + (active === null ? 'active' : '')} aria-current={active === null ? 'page' : undefined} onClick={goHome}>{t("home")}</button>
+            <button className={'topnav-link ' + (active === 'create' ? 'active' : '')} aria-current={active === 'create' ? 'page' : undefined} onClick={() =>navigate('create')}>{t("createDoc")}</button>
+            <button className={'topnav-link ' + (active === 'invoice' ? 'active' : '')} aria-current={active === 'invoice' ? 'page' : undefined} onClick={() =>navigate('invoice')}>{t("invoice")}</button>
+            <button className={'topnav-link ' + (active === 'pricing' ? 'active' : '')} aria-current={active === 'pricing' ? 'page' : undefined} onClick={() =>navigate('pricing')}>{t("plans")}{isPro && <span className='topnav-pro'>{t("active")}</span>}</button>
+            <button className={'topnav-link ' + (active === 'legal' ? 'active' : '')} aria-current={active === 'legal' ? 'page' : undefined} onClick={() =>navigate('legal')}>{t("terms")}</button>
           </nav>
-          <footer className='sidebar-footer'>
-            <p>100% client-side</p>
-            <p>No upload - Private - Fast</p>
-            <div className='legal-links'>
-              <button onClick={() =>navigate('legal')}>Terms</button>
-              <button onClick={() =>navigate('legal')}>Privacy</button>
-              <button onClick={() =>navigate('legal')}>Refunds</button>
-            </div>
-          </footer>
-        </aside>
+          <div className='topnav-actions'>
+            <span className='topnav-plan' title={isPro || isTrial ? t("proActiveDevice") : isTokenUser ? t("tokenPackActive") : t("freeLeftToday", { done: remaining, limit })}>
+              {isPro || isTrial ? <><Crown size={13} /> Pro</> : isTokenUser ? <><Zap size={13} /> {tokenBalance}</> : <><Zap size={13} /> {remaining}/{limit}</>}
+            </span>
+            <button className='topnav-feedback' onClick={() => setFeedbackOpen(true)} title="フィードバック">
+              <MessageSquareText size={15} />
+            </button>
+          </div>
+        </header>
 
-        <button
-          className={'sidebar-toggle ' + (sidebarOpen ? '' : 'collapsed')}
-          onClick={() =>setSidebarOpen(!sidebarOpen)}
-          title={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-        >
-          {sidebarOpen ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
-        </button>
-
-        <main className='main'>
+        <main id="main-content" className='main'>
           <Suspense fallback={<Loading />}>
             {active === null ? (
-              <Dashboard
+              <Home
                 tools={cardTools}
                 onSelect={handleToolClick}
                 onUpgrade={() =>navigate('pricing')}
@@ -381,10 +442,18 @@ function AppInner() {
                 trialEndsAt={trialEndsAt}
                 isTokenUser={isTokenUser}
                 tokenBalance={tokenBalance}
+                onInvoice={() =>navigate('invoice')}
+                onCreate={() =>navigate('create')}
+                recentIds={recentTools}
               />
+            ) : active === 'create' ? (
+              <div>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <InvoiceCreator />
+              </div>
             ) : active === 'pricing' ? (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> Back to home</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
                 <PricingPage
                   isPro={isPro}
                   isTrial={isTrial}
@@ -397,24 +466,48 @@ function AppInner() {
                   checkoutSuccess={checkoutSuccess}
                 />
               </div>
+            ) : active === 'invoice' ? (
+              <div>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <InvoiceWorkspace />
+              </div>
             ) : active === 'legal' ? (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> Back to home</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
                 <LegalPage />
               </div>
             ) : (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> Back to home</button>
-                {activeTool && <activeTool.component />}
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                {activeTool && (activeIsProTool && !canOpenProTool ? (
+                  <div className="tool-page pro-gate">
+                    <h2>{activeTool.name}</h2>
+                    <p>{t("proToolLocked")}</p>
+                    <p style={{ fontSize: 13, color: "var(--text-muted)" }}>{t("proToolLockedDesc")}</p>
+                    <button onClick={openUpgrade}>{t("upgradeToPro")}</button>
+                  </div>
+                ) : (
+                  <activeTool.component />
+                ))}
               </div>
             )}
           </Suspense>
         </main>
+        <footer className="app-footer">
+          <div className="app-footer-inner">
+            <a href="#/legal">利用規約・プライバシー・特定商取引法・返金ポリシー・免責事項</a>
+            <span>{t("filesStayLocal")}</span>
+          </div>
+        </footer>
       </div>
     </BillingContext.Provider>
   );
 }
 
 export default function App() {
-  return <ThemeProvider><AppInner /></ThemeProvider>;
+  return (
+    <AppLocaleProvider>
+      <AppInner />
+    </AppLocaleProvider>
+  );
 }

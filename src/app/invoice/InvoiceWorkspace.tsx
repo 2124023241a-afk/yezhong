@@ -1,0 +1,1022 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useBilling } from "../../components/BillingContext";
+import { useToast } from "../../components/useToast";
+import { useAppLocale } from "../../components/useAppLocale";
+import { DEMO_PRO_ENABLED } from "../../config/billing";
+import { ocrFileDetailed } from "../../utils/converters";
+import { translate } from "../../lib/invoice/i18n";
+import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
+import {
+  buildFingerprint,
+  EMPTY_INVOICE_FIELDS,
+  extractFields,
+  matchTemplate,
+  requiredFieldKeys,
+  type TemplateMatchReason,
+} from "../../lib/invoice/extractors";
+import {
+  clearMetadataQueue,
+  consumeInvoiceUsage,
+  DEFAULT_CLIENT_ID,
+  getMetadataConsent,
+  getMetadataSentCount,
+  INVOICE_FREE_MONTHLY_LIMIT,
+  loadInvoiceUsage,
+  setMetadataConsent as storeMetadataConsent,
+  setMetadataSentCount as storeMetadataSentCount,
+  uid,
+} from "../../lib/invoice/localDb";
+import type { CorrectionLogEntry } from "../../lib/invoice/localDb";
+import {
+  clearInvoiceDatabase,
+  loadCorrectionsAsync,
+  loadInvoiceBatchesAsync,
+  loadInvoiceClientsAsync,
+  loadInvoiceItemsAsync,
+  loadInvoiceTemplatesAsync,
+  saveCorrectionsAsync,
+  saveInvoiceBatchesAsync,
+  saveInvoiceClientsAsync,
+  saveInvoiceItemsAsync,
+  saveInvoiceTemplatesAsync,
+} from "../../lib/invoice/localDbAsync";
+import type {
+  InvoiceBatch,
+  InvoiceClient,
+  InvoiceFieldKey,
+  InvoiceItem,
+  InvoiceTemplate,
+} from "../../lib/invoice/types";
+import {
+  exportInvoiceCsv,
+  exportInvoiceExcel,
+  exportInvoiceFreeeCsv,
+  exportInvoiceKintoneCsv,
+  exportInvoiceMoneyForwardCsv,
+  exportInvoiceYayoiCsv,
+} from "../../lib/invoice/exporters";
+import { exportEbunshoPackage } from "../../lib/invoice/ebunsho";
+import { buildInvoiceSummary, invoiceSummaryCsv } from "../../lib/invoice/summary";
+import {
+  downloadBackupFile,
+  parseBackup,
+  sanitizeBackup,
+  type InvoiceBackup,
+} from "../../lib/invoice/backup";
+import {
+  deleteSharedMetadata,
+  flushMetadataQueue,
+  queueMetadata,
+} from "../../lib/invoice/metadata";
+import {
+  matchRegistrationNumbers,
+  parseRegistrationList,
+  type RegistrationLookupResult,
+} from "../../lib/invoice/registrationLookup";
+import { invoiceQuotaBlocked, invoiceQuotaMode } from "../../lib/invoice/quota";
+import {
+  invoiceBatchSizeLimit,
+  isInvoiceFileSupported,
+  isInvoiceFileWithinLimit,
+} from "../../lib/invoice/upload";
+import { DEFAULT_OCR_LANGS } from "../../lib/ocr";
+import { getStoredInvoiceTokenBalance } from "../../lib/license";
+import { saveAs } from "file-saver";
+import { trackEvent } from "../../lib/analytics";
+import InvoiceHeader from "../../components/invoice/InvoiceHeader";
+import type { InvoiceT } from "../../components/invoice/InvoiceHeader";
+import UploadPanel from "../../components/invoice/UploadPanel";
+import ReviewPanel from "../../components/invoice/ReviewPanel";
+import TemplatePanel from "../../components/invoice/TemplatePanel";
+import ExportPanel from "../../components/invoice/ExportPanel";
+import ClientPanel from "../../components/invoice/ClientPanel";
+import type { ClientDraft } from "../../components/invoice/ClientPanel";
+import CompliancePanel from "../../components/invoice/CompliancePanel";
+
+function emptyConfidence(): Record<InvoiceFieldKey, number> {
+  return Object.fromEntries(
+    Object.keys(EMPTY_INVOICE_FIELDS).map((key) => [key, 0])
+  ) as Record<InvoiceFieldKey, number>;
+}
+
+export default function InvoiceWorkspace() {
+  const { isPro, isTrial, invoicePlan, invoiceTokenBalance, consumeInvoiceToken, openUpgrade, activatePro, fileSizeMB } = useBilling();
+  const { toast } = useToast();
+  const { locale } = useAppLocale();
+  const t: InvoiceT = useCallback((key: InvoiceI18nKey, vars?: Record<string, string | number>) => {
+    return translate(locale, key, vars);
+  }, [locale]);
+
+  const [clients, setClients] = useState<InvoiceClient[]>([]);
+  const [activeClientId, setActiveClientId] = useState(DEFAULT_CLIENT_ID);
+  const [batches, setBatches] = useState<InvoiceBatch[]>([]);
+  const [activeBatchId, setActiveBatchId] = useState("");
+  const [batchName, setBatchName] = useState("");
+  const [items, setItems] = useState<InvoiceItem[]>([]);
+  const [templates, setTemplates] = useState<InvoiceTemplate[]>([]);
+  const [corrections, setCorrections] = useState<CorrectionLogEntry[]>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [dataReady, setDataReady] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [threshold, setThreshold] = useState(85);
+  const [lowOnly, setLowOnly] = useState(false);
+  const [matchScores, setMatchScores] = useState<Record<string, number>>({});
+  const [metadataConsent, setMetadataConsent] = useState(() => getMetadataConsent());
+  const [metadataSentCount, setMetadataSentCount] = useState(() => getMetadataSentCount());
+  const [exporting, setExporting] = useState(false);
+  const [registrationMatches, setRegistrationMatches] = useState<RegistrationLookupResult | null>(null);
+  const [registrationLookupBusy, setRegistrationLookupBusy] = useState(false);
+  const [matchReasons, setMatchReasons] = useState<Record<string, TemplateMatchReason[]>>({});
+  const [closestScores, setClosestScores] = useState<Record<string, number>>({});
+
+  const fileMapRef = useRef(new Map<string, File>());
+  const pausedRef = useRef(false);
+  const templatesRef = useRef(templates);
+
+  const scheduleMetadataCountRefresh = useCallback(() => {
+    window.setTimeout(() => {
+      const count = getMetadataSentCount();
+      storeMetadataSentCount(count);
+      setMetadataSentCount(count);
+    }, 800);
+  }, []);
+
+  const activeClient = clients.find((client) => client.id === activeClientId);
+  const multiClientAllowed = isPro || isTrial || invoicePlan === "invoice_pro";
+  const activeBatch = batches.find((batch) => batch.id === activeBatchId);
+  const clientBatches = useMemo(
+    () => batches.filter((batch) => batch.clientId === activeClientId),
+    [batches, activeClientId]
+  );
+  const clientItems = useMemo(
+    () => items.filter((item) =>
+      item.clientId === activeClientId && (!activeBatchId || item.batchId === activeBatchId)
+    ),
+    [activeBatchId, activeClientId, items]
+  );
+  const clientTemplates = useMemo(
+    () => templates.filter((template) => template.clientId === activeClientId),
+    [activeClientId, templates]
+  );
+  const clientCorrections = useMemo(
+    () => corrections.filter((entry) => entry.clientId === activeClientId),
+    [activeClientId, corrections]
+  );
+  const batchCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of items) {
+      if (item.batchId) counts[item.batchId] = (counts[item.batchId] || 0) + 1;
+    }
+    return counts;
+  }, [items]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([
+      loadInvoiceItemsAsync(),
+      loadInvoiceBatchesAsync(),
+      loadInvoiceTemplatesAsync(),
+      loadInvoiceClientsAsync(),
+      loadCorrectionsAsync(),
+    ]).then(([loadedItems, loadedBatches, loadedTemplates, loadedClients, loadedCorrections]) => {
+      if (cancelled) return;
+      setItems(loadedItems);
+      setBatches(loadedBatches);
+      setTemplates(loadedTemplates);
+      setClients(loadedClients);
+      setCorrections(loadedCorrections);
+      setActiveClientId(loadedClients[0]?.id || DEFAULT_CLIENT_ID);
+      setDataReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    templatesRef.current = templates;
+    if (dataReady) void saveInvoiceTemplatesAsync(templates);
+  }, [dataReady, templates]);
+
+  useEffect(() => {
+    if (dataReady) void saveInvoiceItemsAsync(items);
+  }, [dataReady, items]);
+
+  useEffect(() => {
+    if (dataReady) void saveInvoiceBatchesAsync(batches);
+  }, [batches, dataReady]);
+
+  useEffect(() => {
+    if (dataReady) void saveInvoiceClientsAsync(clients);
+  }, [clients, dataReady]);
+
+  useEffect(() => {
+    if (activeIndex >= clientItems.length) setActiveIndex(Math.max(0, clientItems.length - 1));
+  }, [activeIndex, clientItems.length]);
+
+  const createBatch = useCallback((name?: string, clientId = activeClientId): string => {
+    const now = new Date().toISOString();
+    const batch: InvoiceBatch = {
+      id: uid("batch"),
+      name: name?.trim() || `${now.slice(0, 10)} ${translate(locale, "batch")}`,
+      clientId,
+      status: "processing",
+      createdAt: now,
+      updatedAt: now,
+      itemIds: [],
+    };
+    setBatches((prev) => [...prev, batch]);
+    setActiveBatchId(batch.id);
+    return batch.id;
+  }, [activeClientId, locale]);
+
+  const selectClient = useCallback((id: string) => {
+    setActiveClientId(id);
+    setActiveBatchId("");
+    setActiveIndex(0);
+    setMatchScores({});
+    setMatchReasons({});
+    setClosestScores({});
+  }, []);
+
+  const selectBatch = useCallback((id: string) => {
+    setActiveBatchId(id);
+    setActiveIndex(0);
+    setMatchScores({});
+    setMatchReasons({});
+    setClosestScores({});
+  }, []);
+
+  const createClient = useCallback((draft: ClientDraft) => {
+    if (!multiClientAllowed && clients.length >= 1) {
+      toast("error", t("multiClientPro"));
+      openUpgrade();
+      return;
+    }
+    const now = new Date().toISOString();
+    const client: InvoiceClient = {
+      id: uid("cli"),
+      name: draft.name,
+      industry: draft.industry,
+      accountingSoftware: draft.accountingSoftware,
+      defaultExportFormat: draft.defaultExportFormat,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setClients((prev) => [...prev, client]);
+    setActiveClientId(client.id);
+    setActiveBatchId("");
+    setActiveIndex(0);
+    setMatchScores({});
+    setMatchReasons({});
+    setClosestScores({});
+    toast("success", t("clientSaved"));
+  }, [clients.length, multiClientAllowed, openUpgrade, t, toast]);
+
+  const updateClient = useCallback((client: InvoiceClient, draft: ClientDraft) => {
+    setClients((prev) => prev.map((entry) =>
+      entry.id === client.id
+        ? { ...entry, ...draft, updatedAt: new Date().toISOString() }
+        : entry
+    ));
+    toast("success", t("clientSaved"));
+  }, [t, toast]);
+
+  const deleteClient = useCallback((id: string) => {
+    if (clients.length <= 1) {
+      toast("error", t("clientDeleteLast"));
+      return;
+    }
+    setClients((prev) => prev.filter((client) => client.id !== id));
+    setItems((prev) => prev.filter((item) => item.clientId !== id));
+    setBatches((prev) => prev.filter((batch) => batch.clientId !== id));
+    setTemplates((prev) => prev.filter((template) => template.clientId !== id));
+    const nextCorrections = corrections.filter((entry) => entry.clientId !== id);
+    setCorrections(nextCorrections);
+    void saveCorrectionsAsync(nextCorrections);
+    if (activeClientId === id) {
+      const fallback = clients.find((client) => client.id !== id);
+      setActiveClientId(fallback?.id || DEFAULT_CLIENT_ID);
+    }
+    setActiveBatchId("");
+    setActiveIndex(0);
+    setMatchScores({});
+    setMatchReasons({});
+    setClosestScores({});
+    toast("success", t("clientDeleted"));
+  }, [activeClientId, clients, corrections, t, toast]);
+
+  const addFiles = useCallback((files: File[]) => {
+    const supported = files.filter(isInvoiceFileSupported);
+    if (!supported.length) {
+      toast("error", t("invalidFileType"));
+      return;
+    }
+    const limitBytes = fileSizeMB * 1024 * 1024;
+    const tooLarge = supported.filter((file) => !isInvoiceFileWithinLimit(file, limitBytes));
+    const acceptedFiles = supported.filter((file) => isInvoiceFileWithinLimit(file, limitBytes));
+    if (tooLarge.length) {
+      toast("error", t("fileTooLarge", { count: tooLarge.length, limit: fileSizeMB }));
+    }
+    if (!acceptedFiles.length) return;
+    const invoiceUnlimited = isPro || isTrial || invoicePlan === "invoice_pro" || (invoicePlan === "invoice_tokens" && invoiceTokenBalance > 0);
+    const maxBatch = invoiceBatchSizeLimit(invoiceUnlimited);
+    const batchItemCount = activeBatchId && batches.some((batch) => batch.id === activeBatchId)
+      ? items.filter((item) => item.batchId === activeBatchId).length
+      : 0;
+    const room = Math.max(0, maxBatch - batchItemCount);
+    const accepted = acceptedFiles.slice(0, room);
+    if (!accepted.length) {
+      toast("error", t("batchLimit", { count: maxBatch }));
+      return;
+    }
+    if (accepted.length < supported.length) {
+      toast("error", t("batchLimit", { count: maxBatch }));
+    }
+    const now = new Date().toISOString();
+    const batchId = activeBatchId && batches.some((batch) => batch.id === activeBatchId)
+      ? activeBatchId
+      : createBatch(batchName, activeClientId);
+    const created: InvoiceItem[] = accepted.map((file) => {
+      const id = uid("inv");
+      fileMapRef.current.set(id, file);
+      return {
+        id,
+        batchId,
+        clientId: activeClientId,
+        fileName: file.name,
+        fileType: file.type === "application/pdf" || /\.pdf$/i.test(file.name) ? "pdf" : "image",
+        status: "queued",
+        ocrText: "",
+        fields: { ...EMPTY_INVOICE_FIELDS },
+        confidence: emptyConfidence(),
+        previewDataUrl: URL.createObjectURL(file),
+      };
+    });
+    setItems((prev) => [...prev, ...created]);
+    setBatches((prev) => prev.map((batch) =>
+      batch.id === batchId
+        ? { ...batch, itemIds: [...batch.itemIds, ...created.map((item) => item.id)], status: "processing", updatedAt: now }
+        : batch
+    ));
+    toast("success", t("fileCount", { count: created.length }));
+  }, [activeBatchId, activeClientId, batchName, batches, createBatch, fileSizeMB, invoicePlan, invoiceTokenBalance, isPro, isTrial, items, t, toast]);
+
+  const processOne = useCallback(async (itemId: string): Promise<boolean> => {
+    const file = fileMapRef.current.get(itemId);
+    if (!file) {
+      setItems((prev) => prev.map((item) => item.id === itemId ? { ...item, status: "error", error: t("fileUnavailable") } : item));
+      return false;
+    }
+    setItems((prev) => prev.map((item) => item.id === itemId ? { ...item, status: "ocr", error: undefined } : item));
+    try {
+      const result = await ocrFileDetailed(file, DEFAULT_OCR_LANGS, (m) => {
+        if (m.status === "recognizing text") {
+          setProgress((prev) => ({ ...prev }));
+        }
+      });
+      const pageWidth = result.pageWidth || 1240;
+      const pageHeight = result.pageHeight || 1754;
+      const fingerprint = buildFingerprint(result.lines, pageWidth, pageHeight);
+      const clientTemplates = templatesRef.current.filter((template) => template.clientId === activeClientId);
+      const matchResult = matchTemplate(fingerprint, clientTemplates);
+      const matched = matchResult.match;
+      const extracted = extractFields(result.lines, pageWidth, pageHeight, matched?.template);
+      setItems((prev) => prev.map((item) =>
+        item.id === itemId
+          ? {
+              ...item,
+              status: "review",
+              ocrText: result.text,
+              fields: extracted.fields,
+              confidence: extracted.confidence,
+              templateId: matched?.template.id,
+              fingerprint,
+              sourcePositions: extracted.sourcePositions,
+              error: undefined,
+            }
+          : item
+      ));
+      setMatchReasons((prev) => ({ ...prev, [itemId]: matchResult.reasons }));
+      setClosestScores((prev) => ({ ...prev, [itemId]: matchResult.closestScore }));
+      if (matched) setMatchScores((prev) => ({ ...prev, [itemId]: matched!.score }));
+      if (getMetadataConsent()) {
+        const industry = clients.find((client) => client.id === activeClientId)?.industry || "";
+        queueMetadata({ fingerprint, industry: industry || undefined });
+        scheduleMetadataCountRefresh();
+      }
+      return true;
+    } catch (e: any) {
+      setItems((prev) => prev.map((item) =>
+        item.id === itemId ? { ...item, status: "error", error: e.message || "OCR failed" } : item
+      ));
+      return false;
+    }
+  }, [activeClientId, clients, scheduleMetadataCountRefresh, t]);
+
+  const retryItem = useCallback(async (itemId: string) => {
+    const unlimited = isPro || isTrial || invoicePlan === "invoice_pro";
+    const tokenPackEnabled = invoicePlan === "invoice_tokens";
+    if (!unlimited) {
+      const mode = invoiceQuotaMode(unlimited, tokenPackEnabled);
+      const freeRemaining = INVOICE_FREE_MONTHLY_LIMIT - loadInvoiceUsage().count;
+      if (invoiceQuotaBlocked(mode, freeRemaining, getStoredInvoiceTokenBalance())) {
+        toast("error", tokenPackEnabled
+          ? t("tokenPackUsed")
+          : t("monthlyLimit", { count: INVOICE_FREE_MONTHLY_LIMIT }));
+        openUpgrade();
+        return;
+      }
+    }
+    const ok = await processOne(itemId);
+    if (ok && !unlimited) {
+      if (tokenPackEnabled) {
+        consumeInvoiceToken();
+      } else {
+        consumeInvoiceUsage();
+      }
+    }
+  }, [consumeInvoiceToken, invoicePlan, isPro, isTrial, openUpgrade, processOne, t, toast]);
+
+  const replaceItemFile = useCallback((itemId: string, file: File) => {
+    if (!isInvoiceFileSupported(file)) {
+      toast("error", t("invalidFileType"));
+      return;
+    }
+    const limitBytes = fileSizeMB * 1024 * 1024;
+    if (!isInvoiceFileWithinLimit(file, limitBytes)) {
+      toast("error", t("fileTooLarge", { count: 1, limit: fileSizeMB }));
+      return;
+    }
+    fileMapRef.current.set(itemId, file);
+    setItems((prev) => prev.map((item) =>
+      item.id === itemId
+        ? {
+            ...item,
+            fileName: file.name,
+            fileType: file.type === "application/pdf" || /\.pdf$/i.test(file.name) ? "pdf" : "image",
+            previewDataUrl: URL.createObjectURL(file),
+            status: "queued",
+            error: undefined,
+            ocrText: "",
+            fields: { ...EMPTY_INVOICE_FIELDS },
+            confidence: emptyConfidence(),
+            fingerprint: undefined,
+            sourcePositions: undefined,
+            templateId: undefined,
+          }
+        : item
+    ));
+    toast("success", t("fileReplaced"));
+  }, [fileSizeMB, t, toast]);
+
+  const processAll = useCallback(async () => {
+    const unlimited = isPro || isTrial || invoicePlan === "invoice_pro";
+    const tokenPackEnabled = invoicePlan === "invoice_tokens";
+    const mode = invoiceQuotaMode(unlimited, tokenPackEnabled);
+    const queue = clientItems.filter((item) => item.status === "queued" || item.status === "error");
+    if (!queue.length) {
+      setProcessing(false);
+      setPaused(false);
+      return;
+    }
+
+    let freeRemaining = INVOICE_FREE_MONTHLY_LIMIT - loadInvoiceUsage().count;
+    let tokenRemaining = tokenPackEnabled ? getStoredInvoiceTokenBalance() : 0;
+    if (invoiceQuotaBlocked(mode, freeRemaining, tokenRemaining)) {
+      toast("error", tokenPackEnabled
+        ? t("tokenPackUsed")
+        : t("monthlyLimit", { count: INVOICE_FREE_MONTHLY_LIMIT }));
+      openUpgrade();
+      return;
+    }
+
+    pausedRef.current = false;
+    setPaused(false);
+    setProcessing(true);
+    let done = 0;
+    let stoppedForQuota = false;
+    for (const item of queue) {
+      if (pausedRef.current) break;
+      if (invoiceQuotaBlocked(mode, freeRemaining, tokenRemaining)) {
+        stoppedForQuota = true;
+        toast("error", tokenPackEnabled
+          ? t("tokenPackUsed")
+          : t("monthlyLimit", { count: INVOICE_FREE_MONTHLY_LIMIT }));
+        break;
+      }
+      const ok = await processOne(item.id);
+      if (ok) {
+        done++;
+        if (mode === "free" && freeRemaining > 0) {
+          consumeInvoiceUsage();
+          freeRemaining--;
+        } else if (mode === "tokens" && tokenRemaining > 0) {
+          tokenRemaining = consumeInvoiceToken();
+        }
+      }
+      setProgress({ done, total: queue.length });
+    }
+    const now = new Date().toISOString();
+    if (!pausedRef.current) {
+      setBatches((prev) => prev.map((batch) =>
+        batch.clientId === activeClientId
+          ? { ...batch, status: stoppedForQuota ? "processing" : "review", updatedAt: now }
+          : batch
+      ));
+    }
+    setProcessing(pausedRef.current);
+    setPaused(pausedRef.current);
+  }, [activeClientId, clientItems, consumeInvoiceToken, invoicePlan, isPro, isTrial, openUpgrade, processOne, t, toast]);
+
+  const togglePause = useCallback(() => {
+    pausedRef.current = !pausedRef.current;
+    setPaused(pausedRef.current);
+  }, []);
+
+  const syncBatchStatuses = useCallback((nextItems: InvoiceItem[]) => {
+    setBatches((prev) => prev.map((batch) => {
+      const batchItems = nextItems.filter((item) => item.batchId === batch.id);
+      const allConfirmed = batchItems.length > 0 && batchItems.every((item) => item.status === "confirmed");
+      return allConfirmed
+        ? { ...batch, status: "done", updatedAt: new Date().toISOString() }
+        : batch;
+    }));
+  }, []);
+
+  const confirmItem = useCallback((itemId: string) => {
+    const nextItems: InvoiceItem[] = items.map((item) =>
+      item.id === itemId ? { ...item, status: "confirmed", correctedAt: new Date().toISOString() } : item
+    );
+    setItems(nextItems);
+    syncBatchStatuses(nextItems);
+  }, [items, syncBatchStatuses]);
+
+  const confirmHighConfidence = useCallback(() => {
+    const targetIds = new Set(clientItems.map((item) => item.id));
+    const nextItems: InvoiceItem[] = items.map((item) => {
+      if (!targetIds.has(item.id) || item.status !== "review") return item;
+      const required = requiredFieldKeys(item.fields.docType);
+      const ok = required.every((key) => (item.confidence[key] ?? 0) >= threshold);
+      return ok ? { ...item, status: "confirmed", correctedAt: new Date().toISOString() } : item;
+    });
+    const count = nextItems.filter((item, index) => items[index]?.status === "review" && item.status === "confirmed").length;
+    setItems(nextItems);
+    syncBatchStatuses(nextItems);
+    if (count) toast("success", t("fileCount", { count }));
+  }, [clientItems, items, syncBatchStatuses, threshold, t, toast]);
+
+  const updateField = useCallback((itemId: string, field: InvoiceFieldKey, value: string) => {
+    const current = items.find((item) => item.id === itemId);
+    if (!current) return;
+    const old = current.fields[field];
+    if (old === value) return;
+    const entry: CorrectionLogEntry = {
+      id: uid("fix"),
+      itemId,
+      clientId: current.clientId,
+      field,
+      from: old,
+      to: value,
+      at: new Date().toISOString(),
+    };
+    const nextCorrections = [entry, ...corrections].slice(0, 200);
+    setCorrections(nextCorrections);
+    void saveCorrectionsAsync(nextCorrections);
+    if (getMetadataConsent()) {
+      const industry = clients.find((client) => client.id === current.clientId)?.industry || "";
+      queueMetadata({ correctionFields: [field], industry: industry || undefined });
+      scheduleMetadataCountRefresh();
+    }
+    setItems((prev) => prev.map((item) =>
+      item.id === itemId
+        ? {
+            ...item,
+            fields: { ...item.fields, [field]: value },
+            confidence: { ...item.confidence, [field]: 100 },
+            status: item.status === "confirmed" ? "confirmed" : "review",
+            correctedAt: new Date().toISOString(),
+          }
+        : item
+    ));
+  }, [clients, corrections, items, scheduleMetadataCountRefresh]);
+
+  const saveTemplate = useCallback((name: string) => {
+    const current = clientItems[activeIndex];
+    if (!current || !current.fingerprint) {
+      toast("error", t("templateRequiresOcr"));
+      return;
+    }
+    const now = new Date().toISOString();
+    const template: InvoiceTemplate = {
+      id: uid("tpl"),
+      name,
+      clientId: current.clientId || activeClientId,
+      createdAt: now,
+      updatedAt: now,
+      fingerprint: current.fingerprint,
+      fieldMapping: current.sourcePositions || {},
+    };
+    setTemplates((prev) => [...prev, template]);
+    toast("success", t("saved"));
+    trackEvent("template_saved");
+  }, [activeClientId, activeIndex, clientItems, t, toast]);
+
+  const deleteTemplate = useCallback((id: string) => {
+    setTemplates((prev) => prev.filter((template) => template.id !== id));
+    toast("info", t("deleted"));
+  }, [t, toast]);
+
+  const copyTemplate = useCallback((templateId: string, targetClientId: string) => {
+    const source = templates.find((template) => template.id === templateId);
+    if (!source) return;
+    const now = new Date().toISOString();
+    const copy: InvoiceTemplate = {
+      ...source,
+      id: uid("tpl"),
+      name: `${source.name}${t("templateCopySuffix")}`,
+      clientId: targetClientId,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setTemplates((prev) => [...prev, copy]);
+    toast("success", t("templateCopied"));
+  }, [t, templates, toast]);
+
+  const clearAll = useCallback(() => {
+    setItems((prev) => prev.filter((item) => item.clientId !== activeClientId));
+    setBatches((prev) => prev.filter((batch) => batch.clientId !== activeClientId));
+    setActiveBatchId("");
+    setActiveIndex(0);
+    setMatchScores({});
+    setMatchReasons({});
+    setClosestScores({});
+    setProgress({ done: 0, total: 0 });
+  }, [activeClientId]);
+
+  const exportBaseName = useMemo(() => {
+    const parts = [activeClient?.name, activeBatch?.name].filter(Boolean);
+    return parts.join("-") || "invoice-ai";
+  }, [activeBatch, activeClient]);
+
+  const exportable = useMemo(
+    () => clientItems.filter((item) => item.status === "review" || item.status === "confirmed"),
+    [clientItems]
+  );
+  const summaryAllowed =
+    isPro ||
+    isTrial ||
+    invoicePlan === "invoice_pro" ||
+    (invoicePlan === "invoice_tokens" && invoiceTokenBalance > 0);
+
+  const exportCsv = useCallback(() => {
+    if (!exportable.length) {
+      toast("error", t("noItems"));
+      return;
+    }
+    exportInvoiceCsv(exportable, `${exportBaseName}.csv`);
+    toast("success", t("exported"));
+    trackEvent("invoice_export", { format: "csv" });
+  }, [exportBaseName, exportable, t, toast]);
+
+  const exportExcel = useCallback(async () => {
+    if (!exportable.length) {
+      toast("error", t("noItems"));
+      return;
+    }
+    try {
+      await exportInvoiceExcel(exportable, `${exportBaseName}.xlsx`);
+      toast("success", t("exported"));
+      trackEvent("invoice_export", { format: "excel" });
+    } catch (e: any) {
+      toast("error", e.message || t("exportFailed"));
+    }
+  }, [exportBaseName, exportable, t, toast]);
+
+  const exportFreee = useCallback(() => {
+    if (!exportable.length) {
+      toast("error", t("noItems"));
+      return;
+    }
+    exportInvoiceFreeeCsv(exportable, `${exportBaseName}-freee.csv`);
+    toast("success", t("exported"));
+    trackEvent("invoice_export", { format: "freee" });
+  }, [exportBaseName, exportable, t, toast]);
+
+  const exportMoneyForward = useCallback(() => {
+    if (!exportable.length) {
+      toast("error", t("noItems"));
+      return;
+    }
+    exportInvoiceMoneyForwardCsv(exportable, `${exportBaseName}-moneyforward.csv`);
+    toast("success", t("exported"));
+    trackEvent("invoice_export", { format: "moneyforward" });
+  }, [exportBaseName, exportable, t, toast]);
+
+  const exportKintone = useCallback(() => {
+    if (!exportable.length) {
+      toast("error", t("noItems"));
+      return;
+    }
+    exportInvoiceKintoneCsv(exportable, `${exportBaseName}-kintone.csv`);
+    toast("success", t("exported"));
+    trackEvent("invoice_export", { format: "kintone" });
+  }, [exportBaseName, exportable, t, toast]);
+
+  const exportYayoi = useCallback(() => {
+    if (!exportable.length) {
+      toast("error", t("noItems"));
+      return;
+    }
+    exportInvoiceYayoiCsv(exportable, `${exportBaseName}-yayoi.csv`);
+    toast("success", t("exported"));
+    trackEvent("invoice_export", { format: "yayoi" });
+  }, [exportBaseName, exportable, t, toast]);
+
+  const exportSummary = useCallback(() => {
+    if (!exportable.length) {
+      toast("error", t("noItems"));
+      return;
+    }
+    if (!summaryAllowed) {
+      openUpgrade();
+      return;
+    }
+    const csv = invoiceSummaryCsv(buildInvoiceSummary(exportable));
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    saveAs(blob, `${exportBaseName}-summary.csv`);
+    toast("success", t("exported"));
+    trackEvent("invoice_export", { format: "summary" });
+  }, [exportBaseName, exportable, openUpgrade, summaryAllowed, t, toast]);
+
+  const exportEbunsho = useCallback(async () => {
+    if (!exportable.length) {
+      toast("error", t("noItems"));
+      return;
+    }
+    setExporting(true);
+    try {
+      await exportEbunshoPackage({
+        items: exportable,
+        client: activeClient,
+        batch: activeBatch,
+        generatedAt: new Date().toISOString(),
+      });
+      toast("success", t("exported"));
+      trackEvent("invoice_export", { format: "ebunsho" });
+    } catch (e: any) {
+      toast("error", e.message || t("exportFailed"));
+    } finally {
+      setExporting(false);
+    }
+  }, [activeBatch, activeClient, exportable, t, toast]);
+
+  const toggleMetadata = useCallback((enabled: boolean) => {
+    storeMetadataConsent(enabled);
+    setMetadataConsent(enabled);
+    if (enabled) {
+      void flushMetadataQueue().then(() => {
+        const count = getMetadataSentCount();
+        storeMetadataSentCount(count);
+        setMetadataSentCount(count);
+      });
+    }
+  }, []);
+
+  const deleteMetadataData = useCallback(() => {
+    clearMetadataQueue();
+    storeMetadataSentCount(0);
+    setMetadataSentCount(0);
+    void deleteSharedMetadata().then(() => toast("success", t("metadataDeleted")));
+  }, [t, toast]);
+
+  const clearCorrections = useCallback(() => {
+    const next = corrections.filter((entry) => entry.clientId !== activeClientId);
+    setCorrections(next);
+    void saveCorrectionsAsync(next);
+    toast("success", t("dataCleared"));
+  }, [activeClientId, corrections, t, toast]);
+
+  const clearAllData = useCallback(() => {
+    if (!window.confirm(t("clearAllDataConfirm"))) return;
+    const keys = [
+      "ft-invoice-items-v1",
+      "ft-invoice-batches-v1",
+      "ft-invoice-templates-v1",
+      "ft-invoice-clients-v1",
+      "ft-invoice-corrections-v1",
+      "ft-invoice-usage-v1",
+      "ft-invoice-metadata-consent",
+      "ft-invoice-metadata-queue-v1",
+      "ft-invoice-metadata-sent-v1",
+      "ft-invoice-install-id",
+    ];
+    for (const key of keys) localStorage.removeItem(key);
+    void clearInvoiceDatabase().finally(() => window.location.reload());
+  }, [t]);
+
+  const backupData = useCallback(() => {
+    const payload: InvoiceBackup = {
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      clients,
+      batches,
+      items: items.map(({ previewDataUrl: _preview, ...item }) => item),
+      templates,
+      corrections,
+    };
+    const date = new Date().toISOString().slice(0, 10);
+    downloadBackupFile(payload, `invoice-ai-backup-${date}.json`);
+    toast("success", t("backupCreated"));
+    trackEvent("invoice_backup");
+  }, [batches, clients, corrections, items, t, templates, toast]);
+
+  const restoreData = useCallback(async (file: File) => {
+    const text = await file.text();
+    const backup = parseBackup(text);
+    if (!backup) {
+      toast("error", t("restoreInvalid"));
+      return;
+    }
+    if (!window.confirm(t("restoreConfirm"))) return;
+    const sanitized = sanitizeBackup(backup);
+    const restoredClients = sanitized.clients as InvoiceClient[];
+    const restoredBatches = sanitized.batches as InvoiceBatch[];
+    const restoredItems = sanitized.items as InvoiceItem[];
+    const restoredTemplates = sanitized.templates as InvoiceTemplate[];
+    const restoredCorrections = sanitized.corrections as CorrectionLogEntry[];
+    fileMapRef.current.clear();
+    setClients(restoredClients);
+    setBatches(restoredBatches);
+    setItems(restoredItems);
+    setTemplates(restoredTemplates);
+    setCorrections(restoredCorrections);
+    await Promise.all([
+      saveInvoiceClientsAsync(restoredClients),
+      saveInvoiceBatchesAsync(restoredBatches),
+      saveInvoiceItemsAsync(restoredItems),
+      saveInvoiceTemplatesAsync(restoredTemplates),
+      saveCorrectionsAsync(restoredCorrections),
+    ]);
+    setActiveClientId(restoredClients[0]?.id || DEFAULT_CLIENT_ID);
+    setActiveBatchId("");
+    setActiveIndex(0);
+    toast("success", t("restoreComplete"));
+  }, [t, toast]);
+
+  const lookupRegistration = useCallback(async (file: File) => {
+    if (file.size > 10 * 1024 * 1024) {
+      toast("error", t("registrationLookupFileTooLarge"));
+      return;
+    }
+    setRegistrationLookupBusy(true);
+    try {
+      const text = await file.text();
+      const list = parseRegistrationList(text);
+      const result = matchRegistrationNumbers(
+        clientItems.map((item) => ({ id: item.id, registrationNumber: item.fields.registrationNumber })),
+        list
+      );
+      setRegistrationMatches(result);
+      toast("success", t("registrationLookupLoaded", { count: list.size }));
+    } catch (e: any) {
+      toast("error", e.message || t("registrationLookupError"));
+    } finally {
+      setRegistrationLookupBusy(false);
+    }
+  }, [clientItems, t, toast]);
+
+  const usage = loadInvoiceUsage();
+  const freeRemaining = Math.max(0, INVOICE_FREE_MONTHLY_LIMIT - usage.count);
+  const quotaLabel = isPro || isTrial || invoicePlan === "invoice_pro"
+    ? t("proUnlimited")
+    : invoicePlan === "invoice_tokens"
+      ? (invoiceTokenBalance > 0 ? t("fileCount", { count: invoiceTokenBalance }) : t("tokenPackUsed"))
+      : `${t("freeQuota")}: ${freeRemaining}/${INVOICE_FREE_MONTHLY_LIMIT}`;
+  const planLabel = isPro
+    ? t("planLabelPro")
+    : isTrial
+      ? t("planLabelTrial")
+      : invoicePlan === "invoice_pro"
+        ? t("planLabelInvoicePro")
+        : invoicePlan === "invoice_tokens"
+          ? t("planLabelTokens")
+          : t("planLabelFree");
+  const clientName = activeClient?.name || t("clients");
+
+  if (!dataReady) {
+    return (
+      <div className="tool-loading">
+        <div className="spinner" />
+        <p>{t("loading")}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="invoice-workspace">
+      <InvoiceHeader t={t} clientName={clientName} planLabel={planLabel} quotaLabel={quotaLabel} />
+      <ClientPanel
+        t={t}
+        clients={clients}
+        multiClientAllowed={multiClientAllowed}
+        activeClientId={activeClientId}
+        onSelect={selectClient}
+        onCreate={createClient}
+        onUpdate={updateClient}
+        onDelete={deleteClient}
+        onError={(message) => toast("error", message)}
+      />
+      <UploadPanel
+        t={t}
+        filesCount={items.filter((item) => item.clientId === activeClientId).length}
+        batchName={batchName}
+        batches={clientBatches}
+        batchCounts={batchCounts}
+        activeBatchId={activeBatchId}
+        onBatchNameChange={setBatchName}
+        onSelectBatch={selectBatch}
+        onCreateBatch={() => { createBatch(batchName, activeClientId); toast("success", t("batchCreated")); }}
+        onFiles={addFiles}
+        onPaste={addFiles}
+        onProcess={processAll}
+        onTogglePause={togglePause}
+        onClear={clearAll}
+        onUpgrade={openUpgrade}
+        onDemo={() => { if (DEMO_PRO_ENABLED) activatePro(); else openUpgrade(); }}
+        processing={processing}
+        paused={paused}
+        quotaLabel={quotaLabel}
+        progress={progress}
+      />
+      <ReviewPanel
+        t={t}
+        items={clientItems}
+        activeIndex={activeIndex}
+        matchScores={matchScores}
+        threshold={threshold}
+        lowOnly={lowOnly}
+        onThresholdChange={setThreshold}
+        onLowOnlyChange={setLowOnly}
+        onSelect={setActiveIndex}
+        onFieldChange={updateField}
+        onConfirm={confirmItem}
+        onConfirmAll={confirmHighConfidence}
+        onRetry={retryItem}
+        onReplaceFile={replaceItemFile}
+      />
+      <TemplatePanel
+        t={t}
+        templates={clientTemplates}
+        clients={clients}
+        currentItem={clientItems[activeIndex] || null}
+        matchScores={matchScores}
+        matchReasons={matchReasons}
+        closestScores={closestScores}
+        onSaveTemplate={saveTemplate}
+        onDeleteTemplate={deleteTemplate}
+        onCopyTemplate={copyTemplate}
+      />
+      <ExportPanel
+        t={t}
+        items={clientItems}
+        defaultExportFormat={activeClient?.defaultExportFormat ?? "csv"}
+        accountingSoftware={activeClient?.accountingSoftware ?? "none"}
+        onExportCsv={exportCsv}
+        onExportExcel={exportExcel}
+        onExportFreee={exportFreee}
+        onExportMoneyForward={exportMoneyForward}
+        onExportKintone={exportKintone}
+        onExportYayoi={exportYayoi}
+        onExportEbunsho={exportEbunsho}
+        onExportSummary={exportSummary}
+        summaryAllowed={summaryAllowed}
+        exporting={exporting}
+      />
+      <CompliancePanel
+        t={t}
+        items={clientItems}
+        corrections={clientCorrections}
+        metadataConsent={metadataConsent}
+        metadataSentCount={metadataSentCount}
+        exporting={exporting}
+        registrationMatches={registrationMatches}
+        registrationLookupBusy={registrationLookupBusy}
+        onToggleMetadata={toggleMetadata}
+        onDeleteMetadataData={deleteMetadataData}
+        onClearCorrections={clearCorrections}
+        onClearAllData={clearAllData}
+        onBackupData={backupData}
+        onRestoreData={(file) => void restoreData(file)}
+        onLookupRegistration={(file) => void lookupRegistration(file)}
+        onExportEbunsho={() => void exportEbunsho()}
+      />
+      <footer className="invoice-disclaimer">
+        <p>{t("disclaimer")}</p>
+        <p>{t("privacyNote")}</p>
+      </footer>
+    </div>
+  );
+}

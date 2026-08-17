@@ -1,0 +1,97 @@
+export type InvoiceDocType = "invoice" | "receipt" | "unknown";
+export type InvoiceItemStatus = "queued" | "ocr" | "review" | "confirmed" | "error";
+export type InvoiceAccountingSoftware = "none" | "freee" | "moneyforward" | "yayoi" | "other";
+export type InvoiceExportFormat = "csv" | "excel" | "freee" | "moneyforward" | "kintone" | "yayoi";
+export type InvoiceBatchStatus = "processing" | "review" | "done";
+
+export interface InvoiceFields {
+  docType: InvoiceDocType;
+  issuer: string;
+  invoiceNumber: string;
+  issueDate: string;
+  dueDate: string;
+  subtotal: string;
+  tax: string;
+  total: string;
+  registrationNumber: string;
+  paymentMethod: string;
+  bankInfo: string;
+  notes: string;
+  receiptNumber: string;
+  amount: string;
+  taxIncluded: string;
+  itemName: string;
+}
+
+export type InvoiceFieldKey = keyof InvoiceFields;
+
+export interface OcrLineData {
+  text: string;
+  confidence: number;
+  bbox: { x0: number; y0: number; x1: number; y1: number };
+  page: number;
+}
+
+export interface LayoutFingerprint {
+  pageWidth: number;
+  pageHeight: number;
+  pageCount?: number;
+  blockCount: number;
+  cells: number[];
+  hasStamp: boolean;
+}
+
+export interface FieldPosition {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface InvoiceTemplate {
+  id: string;
+  name: string;
+  clientId?: string;
+  createdAt: string;
+  updatedAt: string;
+  fingerprint: LayoutFingerprint;
+  fieldMapping: Partial<Record<InvoiceFieldKey, FieldPosition>>;
+}
+
+export interface InvoiceItem {
+  id: string;
+  batchId: string;
+  clientId?: string;
+  fileName: string;
+  fileType: "pdf" | "image";
+  status: InvoiceItemStatus;
+  ocrText: string;
+  fields: InvoiceFields;
+  confidence: Record<InvoiceFieldKey, number>;
+  templateId?: string;
+  error?: string;
+  previewDataUrl?: string;
+  correctedAt?: string;
+  fingerprint?: LayoutFingerprint;
+  sourcePositions?: Partial<Record<InvoiceFieldKey, FieldPosition>>;
+}
+
+export interface InvoiceBatch {
+  id: string;
+  name: string;
+  clientId?: string;
+  status: InvoiceBatchStatus;
+  createdAt: string;
+  updatedAt: string;
+  itemIds: string[];
+}
+
+export interface InvoiceClient {
+  id: string;
+  name: string;
+  industry: string;
+  accountingSoftware: InvoiceAccountingSoftware;
+  defaultExportFormat: InvoiceExportFormat;
+  createdAt: string;
+  updatedAt: string;
+}

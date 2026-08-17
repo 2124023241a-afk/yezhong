@@ -10,6 +10,7 @@ const FORBIDDEN = [
   /prod_{2,}x/i,
   /support@example\.[a-z]{2,}/i,
   /formattoolkit\.app/i,
+  /FormatToolkit/i,
   /%SITE_URL%/,
   /%SUPPORT_EMAIL%/,
 ];
@@ -24,11 +25,21 @@ const REQUIRED = [
   "ocr/worker.min.js",
   "ocr/lang/eng.traineddata.gz",
   "ocr/lang/chi_sim.traineddata.gz",
+  "ocr/lang/jpn.traineddata.gz",
+  "ocr/lang/jpn_vert.traineddata.gz",
   "seo/convert-pdf-to-word-without-uploading.html",
   "seo/free-image-compressor-online.html",
   "seo/merge-pdf-files-without-uploading.html",
   "seo/pdf-to-images-without-uploading.html",
   "seo/ocr-scanned-pdf-to-text.html",
+  "seo/invoice-ocr-free.html",
+  "seo/receipt-scan-freee-csv.html",
+  "seo/pdf-split-free-online.html",
+  "seo/pdf-encrypt-free-online.html",
+  "seo/excel-csv-convert-free.html",
+  "seo/image-convert-free-online.html",
+  "seo/word-html-convert-free.html",
+  "seo/pdf-table-extract-excel.html",
 ];
 
 function collectFiles(dir) {

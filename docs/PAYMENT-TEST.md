@@ -1,11 +1,12 @@
-# FormatToolkit Payment Test
+# 書類AI Payment Test
 
 Status: TODO - requires a Creem account, test API key, test products, and the
 four checkout links in `.env`.
 
 This document is a reproducible walkthrough for the purchase, license
 activation, Pro unlock, cancellation, and refund loop. It uses Creem Test Mode
-only. No real card is charged.
+only. No real card is charged. 部署前请同时参照
+[JAPANESE-LAUNCH-CHECKLIST.md](JAPANESE-LAUNCH-CHECKLIST.md)。
 
 ## Preconditions
 
@@ -39,14 +40,14 @@ Run this once per paid product. The table below keeps the results.
 
 1. Open the app at the deployed local URL (or `http://localhost:5173`).
 2. Clear site data/localStorage so trial and license state start fresh.
-3. Open **Pro Plan** and click the plan's checkout button.
+3. Open **Proプラン** and click the plan's checkout button.
 4. Confirm you land on a Creem-hosted checkout page in Test Mode.
 5. Pay with `4111 1111 1111 1111`, future expiry, any CVV.
 6. Confirm the browser returns to `/?checkout=success` and the app shows
-   **Payment successful**.
+   **お支払いが完了しました**.
 7. Open the purchase email or order page and copy the license key.
 8. On the pricing page, paste the key into the license field and activate.
-9. Confirm **Pro is active** appears and a Pro tool is unlocked.
+9. Confirm **Proが有効です** appears and a Pro tool is unlocked.
 10. Reload the page; the app validates the stored key and keeps Pro active.
 
 ## Negative path
@@ -93,5 +94,5 @@ Fill in the actual outcome and date after each test.
 - If activation is rejected: check product IDs in `CREEM_PRODUCT_IDS` and
   `CREEM_TOKEN_PRODUCT_IDS`, and confirm License Key Management is enabled on
   the product.
-- If the return URL does not show "Payment successful": check the product's
+- If the return URL does not show "お支払いが完了しました": check the product's
   default success URL in Creem.

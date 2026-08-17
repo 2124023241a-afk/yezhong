@@ -29,3 +29,5 @@ dist-ssr
 .backup-template/
 
 .npm-cache/
+
+.artifacts/

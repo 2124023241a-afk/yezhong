@@ -1,11 +1,6 @@
-﻿import { createContext, useContext, useState, useCallback } from 'react';
-
-type ToastType = 'success' | 'error' | 'info';
-
-interface ToastItem { id: number; type: ToastType; message: string; }
-
-const ToastCtx = createContext<{ toast: (type: ToastType, msg: string) =>void }>({ toast: () =>{} });
-export const useToast = () =>useContext(ToastCtx);
+import { useState, useCallback } from 'react';
+import { ToastCtx } from './useToast';
+import type { ToastItem, ToastType } from './useToast';
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -18,7 +13,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastCtx.Provider value={{ toast }}>
       {children}
-      <div className='toast-container'>
+      <div className='toast-container' role="status" aria-live="polite">
         {items.map((i) =><div key={i.id} className={'toast toast-'+i.type}>{icons[i.type]} {i.message}</div>)}
       </div>
     </ToastCtx.Provider>

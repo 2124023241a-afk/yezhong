@@ -1,4 +1,8 @@
-# FormatToolkit 30 天欧美上线计划
+# 書類AI 30 天上线计划（旧版：欧美市场）
+
+> 日本市场请以 [JAPANESE-LAUNCH-CHECKLIST.md](JAPANESE-LAUNCH-CHECKLIST.md)
+> 和 [REMAINING-EXTERNAL-TASKS.md](REMAINING-EXTERNAL-TASKS.md) 为准。
+> 本文档保留为历史欧美计划，产品名、价格与渠道可能已过期。
 
 目标：面向欧美（EU/UK/US）用户，在 30 天内完成上线、种子用户、首轮营销和定价验证。
 执行者：独立开发者 1 人，人在中国。默认每天投入 2-4 小时，优先做能带来真实用户和真实反馈的事。

@@ -2,11 +2,16 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>%SITE_URL%/</loc>
-    <changefreq>weekly</changefreq>
+    <changefreq>monthly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>%SITE_URL%/seo/convert-pdf-to-word-without-uploading.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/excel-csv-convert-free.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -16,7 +21,37 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>%SITE_URL%/seo/image-convert-free-online.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/invoice-ocr-free.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>%SITE_URL%/seo/merge-pdf-files-without-uploading.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/ocr-scanned-pdf-to-text.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/pdf-encrypt-free-online.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/pdf-split-free-online.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/pdf-table-extract-excel.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -26,7 +61,12 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>%SITE_URL%/seo/ocr-scanned-pdf-to-text.html</loc>
+    <loc>%SITE_URL%/seo/receipt-scan-freee-csv.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/word-html-convert-free.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>

@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/useToast";
 import FileDropZone from "../components/FileDropZone";
 import { excelConvert, downloadBlob, downloadText } from "../utils/converters";
+import { useProConsumption } from "../components/useProConsumption";
+import { trackEvent } from "../lib/analytics";
 
 const T = [
   { id: "csv", label: "CSV" },
@@ -11,6 +13,7 @@ const T = [
 
 export default function ExcelTools() {
   const { toast } = useToast();
+  const consumePro = useProConsumption();
   const [f, setF] = useState<File | null>(null);
   const [t, setT] = useState<"csv" | "json" | "xlsx">("csv");
   const [p, setP] = useState(false);
@@ -25,7 +28,10 @@ export default function ExcelTools() {
       } else {
         downloadBlob(r.data, r.filename, r.mime);
       }
+      consumePro();
+      trackEvent("conversion_success", { tool: "excel" });
     } catch (e: any) {
+      trackEvent("conversion_error", { tool: "excel" });
       toast("error", e.message);
     }
     setP(false);
@@ -33,12 +39,12 @@ export default function ExcelTools() {
 
   return (
     <div className="tool-page">
-      <h2>Excel Tools</h2>
-      <p>Convert between XLSX, CSV, and JSON formats.</p>
-      <FileDropZone accept=".xlsx,.xls,.csv" onFiles={(fs) => setF(fs[0])} label="Drop spreadsheet here" hint="XLSX, XLS, CSV" />
+      <h2>Excelツール</h2>
+      <p>XLSX、CSV、JSON形式を相互変換します。</p>
+      <FileDropZone accept=".xlsx,.xls,.csv" onFiles={(fs) => setF(fs[0])} label="スプレッドシートをここにドロップ" hint="XLSX, XLS, CSV" />
       {f && (
         <div style={{ marginTop: 14 }}>
-          <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>Selected: {f.name}</p>
+          <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>選択中: {f.name}</p>
           <div style={{ display: "flex", gap: 6 }}>
             {T.map((x) => (
               <button
@@ -51,7 +57,7 @@ export default function ExcelTools() {
             ))}
           </div>
           <button onClick={h} disabled={p} style={{ marginTop: 12 }}>
-            {p ? "Converting..." : "Convert to " + t.toUpperCase()}
+            {p ? "変換中..." : t.toUpperCase() + "に変換"}
           </button>
         </div>
       )}

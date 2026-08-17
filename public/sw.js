@@ -1,4 +1,4 @@
-const CACHE = "ft-v3";
+const CACHE = "ft-v5";
 const PRECACHE = ["/", "/index.html", "/manifest.json", "/icons/icon-512.svg"];
 
 self.addEventListener("install", (e) => {

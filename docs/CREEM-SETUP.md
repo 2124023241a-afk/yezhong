@@ -4,7 +4,8 @@ Status: TODO - requires a real Creem account and a real deployed domain.
 
 This checklist mirrors the app's billing config in
 `src/config/billing.ts` and the license API in `api/license.mjs`. Fill in the
-values below, then `npm run check:config` should pass.
+values below, then `npm run check:config` should pass. 面向日本市场的完整验收
+请同时参照 [JAPANESE-LAUNCH-CHECKLIST.md](JAPANESE-LAUNCH-CHECKLIST.md)。
 
 ## 1. Account and test mode
 
@@ -17,14 +18,14 @@ values below, then `npm run check:config` should pass.
 ## 2. Products
 
 Create these four products in **Products > Create New Product**. Prices are the
-same values the app displays on the pricing page.
+same values the app displays on the pricing page（日元）。
 
 | App plan | Creem product name | Billing type | Price | Billing period | License keys |
 | --- | --- | --- | --- | --- | --- |
-| Pro Monthly | FormatToolkit Pro Monthly | Recurring | $6.99 | Every month | Enabled |
-| Pro Annual | FormatToolkit Pro Annual | Recurring | $59.88 | Every year | Enabled |
-| 50 Conversions | FormatToolkit 50 Conversions | One-time | $9.99 | - | Enabled |
-| Lifetime | FormatToolkit Lifetime | One-time | $99.00 | - | Enabled |
+| Pro Monthly | 書類AI Pro 月額 | Recurring | ¥980 | Every month | Enabled |
+| Pro Annual | 書類AI Pro 年額 | Recurring | ¥9,800 | Every year | Enabled |
+| 50 Conversions | 書類AI 50回パック | One-time | ¥1,980 | - | Enabled |
+| Lifetime | 書類AI Lifetime | One-time | ¥9,800 | - | Enabled |
 
 For every product:
 

@@ -1,8 +1,9 @@
 ﻿import { useState } from "react";
 import { Code2, Crown, Download, FolderArchive, Globe, ImageDown } from "lucide-react";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/useToast";
 import { useBilling } from "../components/BillingContext";
 import { downloadBlob, downloadDataUrl, downloadZip } from "../utils/converters";
+import { trackEvent } from "../lib/analytics";
 
 interface ExtractedImage {
   src: string;
@@ -85,18 +86,20 @@ export default function WebImageExtractor() {
   const visible = images.filter((img) => !min || (img.width || 0) >= min);
 
   const extractFromTab = async () => {
-    if (!isExtension) { toast("error", "This feature requires Chrome extension mode"); return; }
+    if (!isExtension) { toast("error", "この機能にはChrome拡張モードが必要です"); return; }
     setBusy(true);
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!tab || typeof tab.id !== "number") throw new Error("No active tab found");
+      if (!tab || typeof tab.id !== "number") throw new Error("アクティブなタブが見つかりません");
       const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPageImages });
       const list = (results?.[0]?.result || []) as ExtractedImage[];
       setImages(list);
-      setSourceLabel(tab.title || "Current page");
-      toast("success", list.length ? `Extracted ${list.length} image(s)` : "No images found on this page");
+      setSourceLabel(tab.title || "現在のページ");
+      toast("success", list.length ? `${list.length} 枚の画像を抽出しました` : "ページに画像が見つかりません");
+      trackEvent("conversion_success", { tool: "webimages" });
     } catch (e: any) {
-      toast("error", e.message || "Extraction failed");
+      trackEvent("conversion_error", { tool: "webimages" });
+      toast("error", e.message || "抽出に失敗しました");
     }
     setBusy(false);
   };
@@ -108,10 +111,12 @@ export default function WebImageExtractor() {
       const doc = new DOMParser().parseFromString(htmlText, "text/html");
       const list = collectPageImages(doc, false);
       setImages(list);
-      setSourceLabel("HTML source");
-      toast("success", list.length ? `Parsed ${list.length} image(s)` : "No images found in HTML");
+      setSourceLabel("HTMLソース");
+      toast("success", list.length ? `HTMLから ${list.length} 枚の画像を解析しました` : "HTMLに画像が見つかりません");
+      trackEvent("conversion_success", { tool: "webimages" });
     } catch (e: any) {
-      toast("error", e.message || "Parse failed");
+      trackEvent("conversion_error", { tool: "webimages" });
+      toast("error", e.message || "解析に失敗しました");
     }
     setBusy(false);
   };
@@ -123,9 +128,9 @@ export default function WebImageExtractor() {
       } else {
         downloadBlob(await fetchImage(img.src), img.name, guessMime(img.src));
       }
-      toast("success", "Download started: " + img.name);
+      toast("success", "ダウンロードを開始: " + img.name);
     } catch (e: any) {
-      toast("error", "Download failed: " + (e.message || img.name));
+      toast("error", "ダウンロードに失敗: " + (e.message || img.name));
     }
   };
 
@@ -151,32 +156,32 @@ export default function WebImageExtractor() {
     setBusy(false);
     if (files.length) {
       await downloadZip(files, "web-images.zip");
-      toast("success", `ZIP ready with ${files.length} image(s)` + (failed ? ` (${failed} failed)` : ""));
+      toast("success", `ZIPに ${files.length} 枚の画像を保存しました` + (failed ? `（${failed} 枚失敗）` : ""));
     } else {
-      toast("error", "Nothing to download. Cross-origin images may be blocked.");
+      toast("error", "ダウンロードできる画像がありません。別オリジンの画像はブロックされている可能性があります。");
     }
   };
 
   return (
     <div className="tool-page">
-      <h2>Web Image Extractor</h2>
-      <p>Extract every image on the current page, prefer the highest-resolution srcset candidate, and download them individually or as a Pro ZIP archive.</p>
+      <h2>Web画像抽出</h2>
+      <p>ページ内の画像をまとめて取得し、最高解像度のsrcset候補を優先。個別またはProのZIPでダウンロード。</p>
 
       <div className="tool-actions">
         <button onClick={extractFromTab} disabled={busy || !isExtension}>
-          <Globe size={15} /> {busy ? "Working..." : "Extract from current page"}
+          <Globe size={15} /> {busy ? "処理中..." : "現在のページから抽出"}
         </button>
         <button className="btn-secondary" onClick={() => setHtmlMode(!htmlMode)}>
-          <Code2 size={15} /> Paste HTML
+          <Code2 size={15} /> HTMLを貼り付け
         </button>
         {images.length > 0 && (
           hasZip ? (
             <button className="btn-secondary" onClick={downloadAll} disabled={busy}>
-              <FolderArchive size={15} /> Download all as ZIP
+              <FolderArchive size={15} /> すべてZIPでダウンロード
             </button>
           ) : (
             <button className="btn-secondary" onClick={openUpgrade}>
-              <Crown size={15} /> ZIP batch download is Pro
+              <Crown size={15} /> ZIP一括ダウンロードはPro
             </button>
           )
         )}
@@ -184,7 +189,7 @@ export default function WebImageExtractor() {
 
       {!isExtension && (
         <div className="notice">
-          Not in Chrome extension mode. Paste webpage HTML to parse images; extension mode can read the active tab directly.
+          Chrome拡張モードではありません。ウェブページのHTMLを貼り付けて画像を解析できます。拡張モードではアクティブなタブを直接読み取れます。
         </div>
       )}
 
@@ -193,11 +198,11 @@ export default function WebImageExtractor() {
           <textarea
             value={htmlText}
             onChange={(e) => setHtmlText(e.target.value)}
-            placeholder="Paste webpage HTML source..."
+            placeholder="ウェブページのHTMLを貼り付け..."
             rows={8}
           />
           <button onClick={parseHtml} disabled={busy || !htmlText.trim()}>
-            <ImageDown size={15} /> Parse HTML images
+            <ImageDown size={15} /> HTMLから画像を解析
           </button>
         </div>
       )}
@@ -205,9 +210,9 @@ export default function WebImageExtractor() {
       {images.length > 0 && (
         <div className="extract-results">
           <div className="extract-bar">
-            <span className="extract-count">{sourceLabel} - {images.length} image(s)</span>
+            <span className="extract-count">{sourceLabel} - {images.length} 枚</span>
             <label className="filter-control">
-              Min width
+              最小幅
               <input type="number" min="0" value={minWidth} onChange={(e) => setMinWidth(+e.target.value)} />
             </label>
           </div>
@@ -218,10 +223,10 @@ export default function WebImageExtractor() {
                 <figcaption>
                   <span className="tile-name" title={img.src}>{img.name}</span>
                   <span className="tile-meta">
-                    {img.width && img.height ? `${img.width} x ${img.height}` : "Unknown size"}
+                    {img.width && img.height ? `${img.width} x ${img.height}` : "サイズ不明"}
                   </span>
                   <button onClick={() => downloadOne(img)}>
-                    <Download size={13} /> Download
+                    <Download size={13} /> ダウンロード
                   </button>
                 </figcaption>
               </figure>

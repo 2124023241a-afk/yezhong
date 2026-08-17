@@ -1,0 +1,125 @@
+export interface InvoiceBackup {
+  schemaVersion: 1;
+  exportedAt: string;
+  clients: unknown[];
+  batches: unknown[];
+  items: unknown[];
+  templates: unknown[];
+  corrections: unknown[];
+}
+
+export function serializeBackup(data: InvoiceBackup): string {
+  return JSON.stringify(data, null, 2);
+}
+
+export function parseBackup(text: string): InvoiceBackup | null {
+  try {
+    const parsed = JSON.parse(text) as Partial<InvoiceBackup>;
+    if (parsed?.schemaVersion !== 1) return null;
+    if (!Array.isArray(parsed.clients) || !Array.isArray(parsed.batches)) return null;
+    if (!Array.isArray(parsed.items) || !Array.isArray(parsed.templates)) return null;
+    if (!Array.isArray(parsed.corrections)) return null;
+    return {
+      schemaVersion: 1,
+      exportedAt: typeof parsed.exportedAt === "string" ? parsed.exportedAt : new Date().toISOString(),
+      clients: parsed.clients,
+      batches: parsed.batches,
+      items: parsed.items,
+      templates: parsed.templates,
+      corrections: parsed.corrections,
+    };
+  } catch {
+    return null;
+  }
+}
+
+const ITEM_STATUSES = new Set(["queued", "ocr", "review", "confirmed", "error"]);
+const FILE_TYPES = new Set(["pdf", "image"]);
+const BATCH_STATUSES = new Set(["processing", "review", "done"]);
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function sanitizeClients(value: unknown[]): unknown[] {
+  return value.filter((entry) => {
+    const record = asRecord(entry);
+    return !!record && asString(record.id) !== "" && asString(record.name) !== "";
+  });
+}
+
+function sanitizeBatches(value: unknown[]): unknown[] {
+  return value.filter((entry) => {
+    const record = asRecord(entry);
+    return !!record
+      && asString(record.id) !== ""
+      && asString(record.clientId) !== ""
+      && asString(record.name) !== ""
+      && BATCH_STATUSES.has(asString(record.status));
+  });
+}
+
+function sanitizeItems(value: unknown[]): unknown[] {
+  return value.filter((entry) => {
+    const record = asRecord(entry);
+    if (!record) return false;
+    if (asString(record.id) === "" || asString(record.clientId) === "") return false;
+    if (asString(record.fileName) === "") return false;
+    if (!FILE_TYPES.has(asString(record.fileType))) return false;
+    if (!ITEM_STATUSES.has(asString(record.status))) return false;
+    return !!asRecord(record.fields) && !!asRecord(record.confidence);
+  });
+}
+
+function sanitizeTemplates(value: unknown[]): unknown[] {
+  return value.filter((entry) => {
+    const record = asRecord(entry);
+    return !!record
+      && asString(record.id) !== ""
+      && asString(record.clientId) !== ""
+      && asString(record.name) !== ""
+      && !!asRecord(record.fingerprint)
+      && !!asRecord(record.fieldMapping);
+  });
+}
+
+function sanitizeCorrections(value: unknown[]): unknown[] {
+  return value.filter((entry) => {
+    const record = asRecord(entry);
+    return !!record
+      && asString(record.id) !== ""
+      && asString(record.itemId) !== ""
+      && typeof record.field === "string"
+      && typeof record.from === "string"
+      && typeof record.to === "string"
+      && typeof record.at === "string";
+  });
+}
+
+export function sanitizeBackup(backup: InvoiceBackup): InvoiceBackup {
+  return {
+    schemaVersion: 1,
+    exportedAt: typeof backup.exportedAt === "string" ? backup.exportedAt : new Date().toISOString(),
+    clients: sanitizeClients(backup.clients),
+    batches: sanitizeBatches(backup.batches),
+    items: sanitizeItems(backup.items),
+    templates: sanitizeTemplates(backup.templates),
+    corrections: sanitizeCorrections(backup.corrections),
+  };
+}
+
+export function downloadBackupFile(data: InvoiceBackup, filename: string): void {
+  const blob = new Blob([serializeBackup(data)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}

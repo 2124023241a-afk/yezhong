@@ -19,6 +19,7 @@ const MIME = {
   ".avif": "image/avif",
   ".ico": "image/x-icon",
   ".wasm": "application/wasm",
+  ".gz": "application/gzip",
 };
 
 const SECURITY_HEADERS = {
@@ -29,12 +30,16 @@ const SECURITY_HEADERS = {
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Resource-Policy": "same-origin",
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
-  "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' https: http: data: blob:; worker-src 'self' blob:; child-src blob:; object-src 'none'; base-uri 'self'; form-action 'self' https: http:; frame-ancestors 'self'; manifest-src 'self'",
+  "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-eval' blob: data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' https: http: data: blob:; worker-src 'self' blob:; child-src blob:; object-src 'none'; base-uri 'self'; form-action 'self' https: http:; frame-ancestors 'self'; manifest-src 'self'",
 };
+
+// Used only by npm run ocr-audit to measure actual bytes served to the OCR
+// worker. Off by default; each served /ocr/ file is logged as path + bytes.
+const ocrByteLog = process.env.OCR_BYTE_LOG || "";
 
 const licenseRate = new Map();
 
-function isRateLimited(ip) {
+function isRateLimited(ip, limit = 30) {
   const now = Date.now();
   if (licenseRate.size > 10000) {
     for (const [key, value] of licenseRate) {
@@ -48,7 +53,7 @@ function isRateLimited(ip) {
   }
   current.count++;
   licenseRate.set(ip, current);
-  return current.count > 30;
+  return current.count > limit;
 }
 
 function sendJson(res, status, body) {
@@ -62,37 +67,10 @@ function sendJson(res, status, body) {
   res.end(data);
 }
 
-function splitEnvList(value) {
-  return (value || "")
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
-}
-
-function isAllowedProduct(data) {
-  const allowed = [
-    ...splitEnvList(process.env.CREEM_PRODUCT_IDS),
-    ...splitEnvList(process.env.CREEM_TOKEN_PRODUCT_IDS),
-  ];
-  if (!allowed.length) return true;
-  return allowed.includes(String(data?.product_id));
-}
-
-function resolvePlan(data) {
-  const tokenProductIds = splitEnvList(process.env.CREEM_TOKEN_PRODUCT_IDS);
-  if (tokenProductIds.length && tokenProductIds.includes(String(data?.product_id))) {
-    return "tokens";
-  }
-  return "pro";
-}
-
-function extractInstance(data) {
-  const instance = Array.isArray(data?.instance) ? data.instance[0] : data?.instance;
-  return instance?.id || "";
-}
-
-function providerError(data, fallback) {
-  return data?.error?.message || data?.message || data?.error || fallback;
+let licenseCorePromise;
+function getLicenseCore() {
+  licenseCorePromise ||= import("./server/core/license-core.mjs");
+  return licenseCorePromise;
 }
 
 async function handleLicense(req, res) {
@@ -100,101 +78,65 @@ async function handleLicense(req, res) {
     sendJson(res, 405, { valid: false, error: "Method not allowed" });
     return;
   }
-  if (isRateLimited(req.socket.remoteAddress || "unknown")) {
-    sendJson(res, 429, { valid: false, error: "Too many license requests. Try again later." });
-    return;
-  }
-  const apiKey = process.env.CREEM_API_KEY;
-  if (!apiKey) {
-    sendJson(res, 503, { valid: false, error: "License service is not configured" });
-    return;
-  }
+  const core = await getLicenseCore();
   let raw = "";
   for await (const chunk of req) {
     raw += chunk;
-    if (raw.length > 65536) {
+    if (Buffer.byteLength(raw, "utf8") > core.LICENSE_MAX_BODY_BYTES) {
       sendJson(res, 413, { valid: false, error: "Request body is too large" });
       return;
     }
   }
-  let body;
-  try {
-    body = JSON.parse(raw);
-  } catch {
-    sendJson(res, 400, { valid: false, error: "Invalid request body" });
+  const parsed = core.parseJsonBody(raw, core.LICENSE_MAX_BODY_BYTES);
+  if (!parsed.ok) {
+    sendJson(res, parsed.status, { valid: false, error: parsed.error });
     return;
   }
-  let { action, key, instance, instanceId } = body || {};
-  if (!["activate", "validate", "deactivate"].includes(action)) {
-    sendJson(res, 400, { valid: false, error: "Unsupported action" });
+  if (isRateLimited(req.socket.remoteAddress || "unknown")) {
+    sendJson(res, 429, { valid: false, error: "Too many license requests. Try again later." });
     return;
   }
-  if (typeof key !== "string" || !key.trim()) {
-    sendJson(res, 400, { valid: false, error: "License key is required" });
+  const result = await core.processLicense(parsed.body);
+  sendJson(res, result.status, result.json);
+}
+
+let metadataCorePromise;
+function getMetadataCore() {
+  metadataCorePromise ||= import("./server/core/metadata-core.mjs");
+  return metadataCorePromise;
+}
+
+async function handleMetadata(req, res) {
+  if (!["POST", "DELETE"].includes(req.method)) {
+    sendJson(res, 405, { ok: false, error: "Method not allowed" });
     return;
   }
-  const payload = { key: key.trim() };
-  if (action === "activate") {
-    payload.instance_name = typeof instance === "string" && instance.trim()
-      ? instance.trim()
-      : "format-toolkit-web";
+  if (isRateLimited("meta:" + (req.socket.remoteAddress || "unknown"), 120)) {
+    sendJson(res, 429, { ok: false, error: "Too many metadata requests. Try again later." });
+    return;
   }
-  if (action === "validate") {
-    if (typeof instanceId === "string" && instanceId) {
-      payload.instance_id = instanceId;
-    } else {
-      // Without a stored instance, establish one so the key keeps working.
-      action = "activate";
-      payload.instance_name = typeof instance === "string" && instance.trim()
-        ? instance.trim()
-        : "format-toolkit-web";
+  const core = await getMetadataCore();
+  let body = null;
+  if (req.method === "POST") {
+    let raw = "";
+    for await (const chunk of req) {
+      raw += chunk;
+      if (Buffer.byteLength(raw, "utf8") > core.METADATA_MAX_BODY_BYTES) {
+        sendJson(res, 413, { ok: false, error: "Request body is too large" });
+        return;
+      }
     }
-  }
-  if (action === "deactivate") {
-    if (typeof instanceId !== "string" || !instanceId) {
-      sendJson(res, 400, { valid: false, error: "Instance ID is required" });
+    const parsed = core.parseJsonBody(raw, core.METADATA_MAX_BODY_BYTES);
+    if (!parsed.ok) {
+      sendJson(res, parsed.status, { ok: false, error: parsed.error });
       return;
     }
-    payload.instance_id = instanceId;
+    body = parsed.body;
   }
-
-  let data;
-  try {
-    const apiBase = process.env.CREEM_API_BASE || "https://api.creem.io/v1";
-    const lsRes = await fetch(`${apiBase}/licenses/${action}`, {
-      method: "POST",
-      headers: {
-        "x-api-key": apiKey,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-    data = await lsRes.json().catch(() => ({}));
-    if (!lsRes.ok) {
-      sendJson(res, lsRes.status >= 500 ? 502 : 400, {
-        valid: false,
-        error: providerError(data, "License provider error"),
-      });
-      return;
-    }
-  } catch {
-    sendJson(res, 502, { valid: false, error: "License provider is unreachable" });
-    return;
-  }
-
-  if (action !== "deactivate" && !isAllowedProduct(data)) {
-    sendJson(res, 403, { valid: false, error: "License does not belong to this product" });
-    return;
-  }
-  sendJson(res, 200, {
-    activated: action === "activate" && data.status === "active",
-    deactivated: action === "deactivate",
-    valid: action !== "deactivate" && data.status === "active",
-    instanceId: extractInstance(data) || instanceId || "",
-    plan: action === "deactivate" ? "pro" : resolvePlan(data),
-    error: providerError(data, ""),
-  });
+  const url = new URL(req.url, "http://localhost");
+  const installId = url.searchParams.get("installId") || "";
+  const result = await core.processMetadataRequest({ method: req.method, body, installId });
+  sendJson(res, result.status, result.json);
 }
 
 function cacheHeaders(filePath) {
@@ -228,6 +170,16 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (pathname === "/api/metadata") {
+    handleMetadata(req, res).catch((err) => {
+      sendJson(res, 500, { ok: false, error: err.message || "Metadata server error" });
+    });
+    return;
+  }
+  if (pathname.startsWith("/api/")) {
+    sendJson(res, 404, { ok: false, error: "Not found" });
+    return;
+  }
   let url = pathname;
   if (url === "/") url = "/index.html";
   const filePath = resolveStaticPath(url);
@@ -238,6 +190,11 @@ const server = http.createServer((req, res) => {
   }
   try {
     const data = fs.readFileSync(filePath);
+    if (ocrByteLog && pathname.startsWith("/ocr/")) {
+      try {
+        fs.appendFileSync(ocrByteLog, `${pathname}\t${data.length}\n`);
+      } catch {}
+    }
     const ext = path.extname(filePath);
     res.writeHead(200, {
       ...SECURITY_HEADERS,
@@ -259,6 +216,7 @@ const server = http.createServer((req, res) => {
 });
 
 const PORT = Number(process.env.PORT || 5173);
-server.listen(PORT, "0.0.0.0", () => {
+const HOST = process.env.HOST || "127.0.0.1";
+server.listen(PORT, HOST, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });

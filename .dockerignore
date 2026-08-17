@@ -6,5 +6,7 @@ dist
 !.env.example
 *.log
 .ui-shot.png
+.ui-*.png
+.artifacts
 .backup-template
 .npm-cache

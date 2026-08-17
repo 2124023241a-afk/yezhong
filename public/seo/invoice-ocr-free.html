@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="index,follow" />
+    <title>請求書OCR無料｜ブラウザ内で請求書をデータ化（アップロード不要）</title>
+    <meta name="description" content="請求書・領収書をブラウザ内のOCRで無料データ化。発行元、番号、日付、金額を抽出し、Excel/CSV/freee/Money Forward用CSVに書き出し。ファイルは端末から出ません。" />
+    <link rel="canonical" href="%SITE_URL%/seo/invoice-ocr-free.html" />
+    <meta property="og:title" content="請求書OCR無料｜ブラウザ内で請求書をデータ化（アップロード不要）" />
+    <meta property="og:description" content="請求書・領収書をブラウザ内のOCRで無料データ化。Excel/CSV/freee/Money Forward用CSVに書き出し。ファイルは端末から出ません。" />
+    <meta property="og:url" content="%SITE_URL%/seo/invoice-ocr-free.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="%SITE_URL%/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="請求書OCR無料｜ブラウザ内で請求書をデータ化（アップロード不要）" />
+    <meta name="twitter:description" content="請求書・領収書をブラウザ内のOCRで無料データ化。Excel/CSV/freee/Money Forward用CSVに書き出し。ファイルは端末から出ません。" />
+    <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "請求書のOCRは本当に無料ですか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "請求書AIは無料で月3回まで利用できます。初回の成功変換から7日間のフルProトライアルも利用でき、その間は回数制限なく試せます。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "請求書の画像はサーバーに送信されますか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "いいえ。OCRはブラウザ内で動作し、画像と抽出テキストは端末内に留まります。アップロード先は存在しません。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "どんな形式に書き出せますか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Excel、CSV（UTF-8 BOM）、freee用CSV、Money Forward用CSV、kintone用CSVに対応しています。電子帳簿保存法対応パックも用意しています。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "対応しているファイル形式は？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "PDF、JPEG、PNG、WebP、BMPに対応しています。スマホで撮影した請求書や領収書もそのまま取り込めます。"
+          }
+        }
+      ]
+    }
+    </script>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body { font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: #f4f7f5; color: #14201b; line-height: 1.65; }
+      .wrap { max-width: 860px; margin: 0 auto; padding: 40px 22px 72px; }
+      .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 34px; flex-wrap: wrap; }
+      .brand { font-weight: 700; font-size: 17px; letter-spacing: 0; }
+      .brand span { color: #155f45; }
+      .nav a { color: #46534d; text-decoration: none; font-size: 14px; margin-left: 16px; }
+      h1 { font-size: 34px; line-height: 1.15; letter-spacing: 0; margin-bottom: 14px; }
+      .lead { font-size: 17px; color: #46534d; margin-bottom: 28px; }
+      .cta { display: inline-block; background: #155f45; color: #fff; border-radius: 8px; padding: 12px 18px; font-weight: 600; text-decoration: none; margin-bottom: 34px; }
+      section { background: #fff; border: 1px solid #d8dfdc; border-radius: 8px; padding: 22px 24px; margin-bottom: 18px; }
+      h2 { font-size: 21px; letter-spacing: 0; margin-bottom: 12px; }
+      p { color: #374151; margin-bottom: 10px; }
+      ol, ul { margin: 10px 0 12px 22px; color: #374151; }
+      li { margin-bottom: 6px; }
+      code { background: #e6efe9; color: #173c2e; border-radius: 4px; padding: 1px 6px; font-size: 13px; }
+      .note { background: #eaf3ee; border-left: 3px solid #155f45; padding: 12px 14px; border-radius: 4px; margin-top: 12px; }
+      .faq-item { margin-bottom: 14px; }
+      .faq-item strong { display: block; margin-bottom: 4px; }
+      footer { margin-top: 28px; color: #6b7280; font-size: 13px; }
+      footer a { color: #155f45; text-decoration: none; margin-right: 12px; }
+      @media (max-width: 640px) { h1 { font-size: 27px; } .wrap { padding: 24px 16px 56px; } }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div class="brand">書類<span>AI</span></div>
+        <nav class="nav">
+          <a href="%SITE_URL%/">すべてのツール</a>
+          <a href="%SITE_URL%/#/pricing">料金</a>
+        </nav>
+      </header>
+
+      <h1>請求書OCRを無料で、ブラウザ内で</h1>
+      <p class="lead">請求書・領収書を撮影またはPDFのまま取り込み、発行元、番号、日付、支払期限、金額を自動抽出。Excel/CSVや会計ソフト用データに整理できます。ファイルは端末から出ません。</p>
+      <a class="cta" href="%SITE_URL%/#/invoice">請求書AIを無料で試す</a>
+
+      <section>
+        <h2>無料でできること</h2>
+        <ul>
+          <li>PDF / JPEG / PNG / WebP / BMP をドラッグ＆ドロップ、またはスマホ撮影で取込。</li>
+          <li>日本語OCRで請求書・領収書の主要項目を抽出し、人間による確認画面で修正。</li>
+          <li>版式テンプレートを保存すると、次回から同じレイアウトを自動で読み取り。</li>
+          <li>Excel、CSV、freee用CSV、Money Forward用CSV、kintone用CSVに書き出し。</li>
+          <li>無料枠は月3回。初回の成功変換から7日間のフルProトライアル付き。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>請求書をOCRする手順</h2>
+        <ol>
+          <li><a href="%SITE_URL%/#/invoice">請求書AI</a>を開き、請求書をドロップまたは撮影。</li>
+          <li>必要に応じて顧客と作業バッチを作成。</li>
+          <li>処理を開始し、OCRと項目抽出が完了するまで待つ。</li>
+          <li>抽出結果を確認し、低信頼度の項目を修正。</li>
+          <li>Excel/CSVまたは会計ソフト用CSVを書き出す。</li>
+        </ol>
+        <div class="note">OCRは誤認識の可能性があります。最終確認は元の請求書と照らし合わせてください。</div>
+      </section>
+
+      <section>
+        <h2>プライバシーとファイルの取り扱い</h2>
+        <p>OCRエンジンと言語データは書類AIの静的アセットから読み込まれ、画像と抽出テキストはブラウザ内で処理されます。サーバーにアップロードされるファイルはありません。</p>
+      </section>
+
+      <section>
+        <h2>よくある質問</h2>
+        <div class="faq-item">
+          <strong>請求書のOCRは本当に無料ですか？</strong>
+          <p>請求書AIは無料で月3回まで利用できます。初回の成功変換から7日間のフルProトライアルも利用でき、その間は回数制限なく試せます。</p>
+        </div>
+        <div class="faq-item">
+          <strong>請求書の画像はサーバーに送信されますか？</strong>
+          <p>いいえ。OCRはブラウザ内で動作し、画像と抽出テキストは端末内に留まります。アップロード先は存在しません。</p>
+        </div>
+        <div class="faq-item">
+          <strong>どんな形式に書き出せますか？</strong>
+          <p>Excel、CSV（UTF-8 BOM）、freee用CSV、Money Forward用CSV、kintone用CSVに対応しています。電子帳簿保存法対応パックも用意しています。</p>
+        </div>
+        <div class="faq-item">
+          <strong>対応しているファイル形式は？</strong>
+          <p>PDF、JPEG、PNG、WebP、BMPに対応しています。スマホで撮影した請求書や領収書もそのまま取り込めます。</p>
+        </div>
+      </section>
+
+      <footer>
+        <a href="%SITE_URL%/">書類AI</a>
+        <a href="%SITE_URL%/#/legal">利用規約・プライバシー・特定商取引法</a>
+        <a href="%SITE_URL%/#/pricing">料金</a>
+      </footer>
+    </div>
+  </body>
+</html>

@@ -1,7 +1,8 @@
 ﻿import { useState } from "react";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/useToast";
 import FileDropZone from "../components/FileDropZone";
 import { imagesToPdf, downloadBlob } from "../utils/converters";
+import { trackEvent } from "../lib/analytics";
 
 export default function ImageToPdf() {
   const { toast } = useToast();
@@ -11,7 +12,9 @@ export default function ImageToPdf() {
     setP(true);
     try {
       downloadBlob(await imagesToPdf(fs), "images.pdf", "application/pdf");
+      trackEvent("conversion_success", { tool: "img2pdf" });
     } catch (e) {
+      trackEvent("conversion_error", { tool: "img2pdf" });
       toast("error", e.message);
     }
     setP(false);
@@ -19,10 +22,10 @@ export default function ImageToPdf() {
 
   return (
     <div className="tool-page">
-      <h2>Images to PDF</h2>
-      <p>Combine multiple images into a single PDF document.</p>
-      <FileDropZone accept=".png,.jpg,.jpeg,.webp,.bmp" multiple onFiles={h} label="Drop images here" hint="Multiple images supported" />
-      {p && <div className="status"><div className="spinner" />Creating PDF...</div>}
+      <h2>画像をPDFに変換</h2>
+      <p>複数の画像を1つのPDF文書にまとめます。</p>
+      <FileDropZone accept=".png,.jpg,.jpeg,.webp,.bmp" multiple onFiles={h} label="画像をここにドロップ" hint="複数の画像に対応" />
+      {p && <div className="status"><div className="spinner" />PDFを作成中...</div>}
     </div>
   );
 }

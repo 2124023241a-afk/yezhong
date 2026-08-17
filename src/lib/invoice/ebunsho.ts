@@ -1,0 +1,202 @@
+import { saveAs } from "file-saver";
+import {
+  invoiceCsv,
+  invoiceIssuerSummaryCsv,
+  invoiceMonthSummaryCsv,
+} from "./csv";
+import type { InvoiceBatch, InvoiceClient, InvoiceItem } from "./types";
+
+const DISCLAIMER = [
+  "【免責事項】",
+  "本ツールは書類整理の補助ツールであり、法律・税務・会計上の助言を構成するものではありません。",
+  "最終的な申告責任は利用者が負います。",
+  "登録番号の確認は形式上のものであり、国税庁の公表情報を必ず確認してください。",
+  "freee / Money Forward 等への取り込みは、各ソフトウェアの最新の取り込み仕様に合わせて確認してください。",
+].join("\r\n");
+
+const README = [
+  "【電子帳簿保存法対応パック 読込・検索方法】",
+  "",
+  "1. このZIPを任意のフォルダに展開し、元の請求書・領収書ファイル（PDF/画像）を",
+  "   同じフォルダ内の documents/ に保存してください。",
+  "2. detail.csv に明細、summary-by-issuer.csv に発行元別、summary-by-month.csv に月別集計があります。",
+  "3. 各書類には 請求書番号 または ファイル名 が記載されています。",
+  "   Excelや検索ツールで detail.csv を開き、番号や発行日で対象書類を探してください。",
+  "4. summary.pdf は印刷・目視確認用の概要です。",
+  "5. SHA256SUMS.txt でパッケージ内ファイルの完全性を確認できます。",
+  "   Windows PowerShell: Get-FileHash <ファイル名> -Algorithm SHA256",
+  "   macOS/Linux: sha256sum -c SHA256SUMS.txt",
+  "",
+  "【保存期間】",
+  "原則として保存期間は7年です。法人税法・所得税法などの法定要件により、",
+  "一部の書類は異なる保存期間が定められています。必ず専門家または税務署に確認してください。",
+].join("\r\n");
+
+function asciiFilename(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/[^a-zA-Z0-9._-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 80) || "export";
+}
+
+async function sha256Hex(data: string | ArrayBuffer): Promise<string> {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function truncate(text: string, max: number): string {
+  const value = String(text || "");
+  return value.length > max ? value.slice(0, max - 1) + "…" : value;
+}
+
+interface SummaryRow {
+  docType: string;
+  issuer: string;
+  number: string;
+  date: string;
+  amount: string;
+  registration: string;
+  fileName: string;
+}
+
+function summaryRows(items: InvoiceItem[]): SummaryRow[] {
+  return items.map((item) => ({
+    docType: item.fields.docType === "receipt" ? "領収書" : item.fields.docType === "invoice" ? "請求書" : "未判定",
+    issuer: item.fields.issuer,
+    number: item.fields.invoiceNumber || item.fields.receiptNumber || "-",
+    date: item.fields.issueDate,
+    amount: item.fields.total || item.fields.amount || item.fields.subtotal || "",
+    registration: item.fields.registrationNumber || "",
+    fileName: item.fileName,
+  }));
+}
+
+function drawPage(ctx: CanvasRenderingContext2D, width: number, height: number, rows: SummaryRow[], header: string): void {
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = "#111827";
+  ctx.font = "bold 44px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  ctx.textBaseline = "top";
+  ctx.fillText("書類AI 電子帳簿保存用概要", 40, 34);
+  ctx.font = "24px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  ctx.fillStyle = "#4b5563";
+  ctx.fillText(header, 40, 98);
+
+  const colWidths = [110, 300, 210, 170, 160, 250, 390];
+  const x0 = 40;
+  let y = 158;
+  ctx.fillStyle = "#f3f4f6";
+  ctx.fillRect(x0, y, colWidths.reduce((a, b) => a + b, 0), 52);
+  ctx.fillStyle = "#111827";
+  ctx.font = "bold 24px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  const labels = ["種別", "発行元", "番号", "発行日", "金額", "登録番号", "ファイル名"];
+  let x = x0;
+  for (let i = 0; i < labels.length; i++) {
+    ctx.fillText(labels[i], x + 8, y + 12);
+    x += colWidths[i];
+  }
+  y += 60;
+  ctx.font = "22px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  for (let index = 0; index < rows.length; index++) {
+    if (index % 2 === 1) {
+      ctx.fillStyle = "#f9fafb";
+      ctx.fillRect(x0, y, colWidths.reduce((a, b) => a + b, 0), 58);
+    }
+    ctx.fillStyle = "#111827";
+    x = x0;
+    const values = [
+      rows[index].docType,
+      truncate(rows[index].issuer, 16),
+      truncate(rows[index].number, 14),
+      rows[index].date,
+      rows[index].amount,
+      truncate(rows[index].registration, 17),
+      truncate(rows[index].fileName, 26),
+    ];
+    for (let column = 0; column < values.length; column++) {
+      ctx.fillText(values[column], x + 8, y + 6);
+      x += colWidths[column];
+    }
+    y += 58;
+  }
+
+  ctx.fillStyle = "#6b7280";
+  ctx.font = "18px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  ctx.fillText("本パッケージは書類整理の補助として作成されたものです。法律・税務・会計上の助言を構成しません。", 40, height - 62);
+}
+
+async function renderSummaryPdf(items: InvoiceItem[], header: string): Promise<ArrayBuffer> {
+  const { PDFDocument } = await import("pdf-lib");
+  const pdf = await PDFDocument.create();
+  const rows = summaryRows(items);
+  const perPage = 12;
+  if (!rows.length) rows.push({ docType: "-", issuer: "-", number: "-", date: "-", amount: "-", registration: "-", fileName: "-" });
+  for (let start = 0; start < rows.length; start += perPage) {
+    const pageRows = rows.slice(start, start + perPage);
+    const canvas = document.createElement("canvas");
+    canvas.width = 1680;
+    canvas.height = 1190;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas is not available");
+    drawPage(ctx, canvas.width, canvas.height, pageRows, header);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((value) => value ? resolve(value) : reject(new Error("PDF render failed")), "image/png");
+    });
+    const image = await pdf.embedPng(new Uint8Array(await blob.arrayBuffer()));
+    const page = pdf.addPage([842, 595]);
+    page.drawImage(image, { x: 0, y: 0, width: 842, height: 595 });
+  }
+  const saved = await pdf.save();
+  const buffer = new ArrayBuffer(saved.byteLength);
+  new Uint8Array(buffer).set(saved);
+  return buffer;
+}
+
+export interface EbunshoExportOptions {
+  items: InvoiceItem[];
+  client?: InvoiceClient;
+  batch?: InvoiceBatch;
+  generatedAt?: string;
+}
+
+export async function exportEbunshoPackage(options: EbunshoExportOptions): Promise<void> {
+  const { default: JSZip } = await import("jszip");
+  const generatedAt = options.generatedAt || new Date().toISOString();
+  const clientName = options.client?.name || "client";
+  const batchName = options.batch?.name || "batch";
+  const header = `${clientName} / ${batchName} / ${generatedAt.slice(0, 10)}`;
+
+  const files: Record<string, string> = {
+    "detail.csv": invoiceCsv(options.items),
+    "summary-by-issuer.csv": invoiceIssuerSummaryCsv(options.items),
+    "summary-by-month.csv": invoiceMonthSummaryCsv(options.items),
+    "disclaimer.txt": DISCLAIMER,
+    "readme.txt": README,
+  };
+  const pdf = await renderSummaryPdf(options.items, header);
+  const pdfBlob = new Blob([pdf], { type: "application/pdf" });
+
+  const zip = new JSZip();
+  const documents = zip.folder("documents");
+  for (const [name, content] of Object.entries(files)) {
+    zip.file(name, content);
+  }
+  zip.file("summary.pdf", pdfBlob);
+  documents?.file("README.txt", "元の請求書・領収書ファイル（PDF/画像）をこのフォルダに保存してください。");
+
+  const manifest: string[] = [];
+  for (const name of Object.keys(files)) {
+    manifest.push(`${await sha256Hex(files[name])}  ${name}`);
+  }
+  manifest.push(`${await sha256Hex(pdf)}  summary.pdf`);
+  manifest.push(`${await sha256Hex(await documents?.file("README.txt")?.async("string") || "")}  documents/README.txt`);
+  zip.file("SHA256SUMS.txt", manifest.join("\r\n") + "\r\n");
+
+  const output = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+  const stamp = generatedAt.slice(0, 10).replace(/-/g, "");
+  const filename = `invoice-ebunsho-${asciiFilename(clientName)}-${stamp}.zip`;
+  saveAs(output, filename);
+}

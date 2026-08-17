@@ -1,11 +1,11 @@
 ﻿{
-  "name": "FormatToolkit - File Converter",
-  "short_name": "FormatToolkit",
-  "description": "Convert DOCX, PDF, images and more. 100% client-side, private and fast.",
+  "name": "書類AI",
+  "short_name": "書類AI",
+  "description": "請求書・領収書やファイルを端末内で処理するファイル変換ツール。",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0f1117",
-  "theme_color": "#2563eb",
+  "background_color": "#0f1318",
+  "theme_color": "#1f4e8c",
   "orientation": "any",
   "categories": ["utilities", "productivity"],
   "icons": [

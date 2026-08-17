@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/useToast";
 import FileDropZone from "../components/FileDropZone";
 import { pdfToDocx, downloadBlob } from "../utils/converters";
+import { trackEvent } from "../lib/analytics";
 
 export default function PdfToDocx() {
   const { toast } = useToast();
@@ -17,7 +18,9 @@ export default function PdfToDocx() {
         fs[0].name.replace(/\.pdf$/i, ".docx"),
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
       );
+      trackEvent("conversion_success", { tool: "pdf2docx" });
     } catch (e: any) {
+      trackEvent("conversion_error", { tool: "pdf2docx" });
       toast("error", e.message);
     }
     setP(false);
@@ -25,10 +28,10 @@ export default function PdfToDocx() {
 
   return (
     <div className="tool-page">
-      <h2>PDF to Word</h2>
-      <p>Extract text from PDF into editable Word documents.</p>
-      <FileDropZone accept=".pdf" onFiles={h} label="Drop PDF here" hint="Text to .docx" />
-      {p && <div className="status"><div className="spinner" />Converting {f}...</div>}
+      <h2>PDFをWordに変換</h2>
+      <p>PDFのテキストを編集可能なWord文書に抽出します。</p>
+      <FileDropZone accept=".pdf" onFiles={h} label="PDFをここにドロップ" hint="テキストを .docx へ" />
+      {p && <div className="status"><div className="spinner" />{f} を変換中...</div>}
     </div>
   );
 }

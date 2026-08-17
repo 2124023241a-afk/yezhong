@@ -1,0 +1,529 @@
+import { validateRegistrationNumber } from "./validators.ts";
+
+export interface InvoiceDraftRow {
+  itemName: string;
+  quantity: number;
+  unitPrice: number;
+  taxRate: number;
+}
+
+export interface InvoiceDraft {
+  docType: "invoice" | "receipt";
+  issuer: string;
+  clientName: string;
+  clientAddress: string;
+  invoiceNumber: string;
+  issueDate: string;
+  dueDate: string;
+  paymentTerm: string;
+  paymentMethod: string;
+  bankInfo: string;
+  registrationNumber: string;
+  notes: string;
+  taxIncluded: boolean;
+  rows: InvoiceDraftRow[];
+}
+
+export interface DraftAmounts {
+  subtotal: number;
+  tax: number;
+  total: number;
+}
+
+function today(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+export function emptyDraft(): InvoiceDraft {
+  return {
+    docType: "invoice",
+    issuer: "",
+    clientName: "",
+    clientAddress: "",
+    invoiceNumber: "",
+    issueDate: today(),
+    dueDate: "",
+    paymentTerm: "",
+    paymentMethod: "銀行振込",
+    bankInfo: "",
+    registrationNumber: "",
+    notes: "",
+    taxIncluded: true,
+    rows: [
+      { itemName: "", quantity: 1, unitPrice: 0, taxRate: 10 },
+    ],
+  };
+}
+
+export function rowAmounts(row: InvoiceDraftRow): DraftAmounts {
+  const quantity = Math.max(0, Number(row.quantity) || 0);
+  const unitPrice = Math.max(0, Number(row.unitPrice) || 0);
+  const rate = Math.max(0, Number(row.taxRate) || 0);
+  const subtotal = Math.round(quantity * unitPrice);
+  const tax = Math.round((subtotal * rate) / 100);
+  return { subtotal, tax, total: subtotal + tax };
+}
+
+export function draftTotals(draft: InvoiceDraft): DraftAmounts {
+  return draft.rows.reduce(
+    (sum, row) => {
+      const amounts = rowAmounts(row);
+      sum.subtotal += amounts.subtotal;
+      sum.tax += amounts.tax;
+      sum.total += amounts.total;
+      return sum;
+    },
+    { subtotal: 0, tax: 0, total: 0 }
+  );
+}
+
+export interface TaxBucket {
+  rate: number;
+  subtotal: number;
+  tax: number;
+}
+
+export function draftTaxBreakdown(draft: InvoiceDraft): TaxBucket[] {
+  const buckets = new Map<number, TaxBucket>();
+  for (const row of draft.rows) {
+    const amounts = rowAmounts(row);
+    const rate = Math.max(0, Number(row.taxRate) || 0);
+    const bucket = buckets.get(rate) || { rate, subtotal: 0, tax: 0 };
+    bucket.subtotal += amounts.subtotal;
+    bucket.tax += amounts.tax;
+    buckets.set(rate, bucket);
+  }
+  return [...buckets.values()].sort((a, b) => b.rate - a.rate);
+}
+
+export function formatYen(value: number): string {
+  return `${Math.round(value).toLocaleString("ja-JP")} 円`;
+}
+
+export function serializeDraft(draft: InvoiceDraft): string {
+  return JSON.stringify(draft);
+}
+
+export function parseDraft(raw: string | null): InvoiceDraft | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<InvoiceDraft>;
+    if (!parsed || !Array.isArray(parsed.rows)) return null;
+    return {
+      docType: parsed.docType === "receipt" ? "receipt" : "invoice",
+      issuer: String(parsed.issuer || ""),
+      clientName: String(parsed.clientName || ""),
+      clientAddress: String(parsed.clientAddress || ""),
+      invoiceNumber: String(parsed.invoiceNumber || ""),
+      issueDate: String(parsed.issueDate || today()),
+      dueDate: String(parsed.dueDate || ""),
+      paymentTerm: String(parsed.paymentTerm || ""),
+      paymentMethod: String(parsed.paymentMethod || ""),
+      bankInfo: String(parsed.bankInfo || ""),
+      registrationNumber: String(parsed.registrationNumber || ""),
+      notes: String(parsed.notes || ""),
+      taxIncluded: parsed.taxIncluded !== false,
+      rows: parsed.rows.slice(0, 200).map((row) => ({
+        itemName: String(row.itemName || ""),
+        quantity: Number(row.quantity) || 0,
+        unitPrice: Number(row.unitPrice) || 0,
+        taxRate: Number(row.taxRate) || 0,
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface StoredDraft {
+  id: string;
+  name: string;
+  updatedAt: string;
+  draft: InvoiceDraft;
+}
+
+export function newDraftId(): string {
+  return `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function loadStoredDrafts(raw: string | null): StoredDraft[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const drafts: StoredDraft[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== "object") continue;
+      const candidate = entry as Partial<StoredDraft>;
+      const draft = parseDraft(candidate.draft ? JSON.stringify(candidate.draft) : null);
+      if (!draft) continue;
+      drafts.push({
+        id: String(candidate.id || newDraftId()),
+        name: String(candidate.name || "新規請求書"),
+        updatedAt: String(candidate.updatedAt || ""),
+        draft,
+      });
+    }
+    return drafts.slice(0, 50);
+  } catch {
+    return [];
+  }
+}
+
+export function upsertStoredDraft(
+  list: StoredDraft[],
+  id: string,
+  draft: InvoiceDraft,
+  name?: string
+): StoredDraft[] {
+  const now = new Date().toISOString();
+  const existing = list.find((entry) => entry.id === id);
+  if (existing) {
+    return list.map((entry) =>
+      entry.id === id
+        ? { ...entry, name: name ?? entry.name, updatedAt: now, draft }
+        : entry
+    );
+  }
+  return [...list, { id, name: name || "新規請求書", updatedAt: now, draft }];
+}
+
+export function removeStoredDraft(list: StoredDraft[], id: string): StoredDraft[] {
+  return list.filter((entry) => entry.id !== id);
+}
+
+export function duplicateDraft(draft: InvoiceDraft): InvoiceDraft {
+  return {
+    ...draft,
+    invoiceNumber: draft.invoiceNumber ? `${draft.invoiceNumber}（コピー）` : "",
+    rows: draft.rows.map((row) => ({ ...row })),
+  };
+}
+
+export interface InvoiceCompanyProfile {
+  issuer: string;
+  registrationNumber: string;
+  bankInfo: string;
+  paymentMethod: string;
+  notes: string;
+}
+
+export function companyProfileFromDraft(draft: InvoiceDraft): InvoiceCompanyProfile {
+  return {
+    issuer: draft.issuer,
+    registrationNumber: draft.registrationNumber,
+    bankInfo: draft.bankInfo,
+    paymentMethod: draft.paymentMethod,
+    notes: draft.notes,
+  };
+}
+
+export function applyCompanyProfile(
+  draft: InvoiceDraft,
+  profile: InvoiceCompanyProfile | null
+): InvoiceDraft {
+  if (!profile) return draft;
+  return {
+    ...draft,
+    issuer: profile.issuer,
+    registrationNumber: profile.registrationNumber,
+    bankInfo: profile.bankInfo,
+    paymentMethod: profile.paymentMethod,
+    notes: profile.notes,
+  };
+}
+
+export function loadCompanyProfile(raw: string | null): InvoiceCompanyProfile | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<InvoiceCompanyProfile>;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      issuer: String(parsed.issuer || ""),
+      registrationNumber: String(parsed.registrationNumber || ""),
+      bankInfo: String(parsed.bankInfo || ""),
+      paymentMethod: String(parsed.paymentMethod || ""),
+      notes: String(parsed.notes || ""),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function serializeCompanyProfile(profile: InvoiceCompanyProfile): string {
+  return JSON.stringify(profile);
+}
+
+export interface InvoiceClientEntry {
+  id: string;
+  name: string;
+  address: string;
+  updatedAt: string;
+}
+
+export function loadClientEntries(raw: string | null): InvoiceClientEntry[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const list: InvoiceClientEntry[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== "object") continue;
+      const candidate = entry as Partial<InvoiceClientEntry>;
+      const name = String(candidate.name || "").trim();
+      if (!name) continue;
+      list.push({
+        id: String(candidate.id || newDraftId()),
+        name,
+        address: String(candidate.address || ""),
+        updatedAt: String(candidate.updatedAt || ""),
+      });
+    }
+    return list.slice(0, 200);
+  } catch {
+    return [];
+  }
+}
+
+export function serializeClientEntries(list: InvoiceClientEntry[]): string {
+  return JSON.stringify(list);
+}
+
+export function upsertClientEntry(
+  list: InvoiceClientEntry[],
+  entry: InvoiceClientEntry
+): InvoiceClientEntry[] {
+  const now = new Date().toISOString();
+  const existing = list.find((item) => item.id === entry.id);
+  if (existing) {
+    return list.map((item) =>
+      item.id === entry.id
+        ? { ...item, name: entry.name, address: entry.address, updatedAt: now }
+        : item
+    );
+  }
+  return [...list, { ...entry, updatedAt: now }];
+}
+
+export function removeClientEntry(
+  list: InvoiceClientEntry[],
+  id: string
+): InvoiceClientEntry[] {
+  return list.filter((item) => item.id !== id);
+}
+
+export function applyClientEntry(
+  draft: InvoiceDraft,
+  entry: InvoiceClientEntry
+): InvoiceDraft {
+  return {
+    ...draft,
+    clientName: entry.name,
+    clientAddress: entry.address,
+  };
+}
+
+export type InvoicePaymentTermKey =
+  | "custom"
+  | "end_next_month"
+  | "15th_next_month"
+  | "same_month_end";
+
+export const PAYMENT_TERM_OPTIONS: {
+  value: InvoicePaymentTermKey;
+  label: string;
+}[] = [
+  { value: "custom", label: "任意（手入力）" },
+  { value: "end_next_month", label: "翌月末払い" },
+  { value: "15th_next_month", label: "15日締め翌月15日払い" },
+  { value: "same_month_end", label: "月末締め当月月末払い" },
+];
+
+export const PAYMENT_TERM_LABELS: Record<InvoicePaymentTermKey, string> = {
+  custom: "任意（手入力）",
+  end_next_month: "翌月末払い",
+  "15th_next_month": "15日締め翌月15日払い",
+  same_month_end: "月末締め当月月末払い",
+};
+
+function isoDate(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+    date.getDate()
+  ).padStart(2, "0")}`;
+}
+
+function parseIsoDate(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || "").trim());
+  if (!match) return null;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+export function dueDateForPaymentTerm(
+  issueDate: string,
+  term: string
+): string {
+  const date = parseIsoDate(issueDate);
+  if (!date) return "";
+  if (term === "end_next_month") {
+    return isoDate(new Date(date.getFullYear(), date.getMonth() + 2, 0));
+  }
+  if (term === "15th_next_month") {
+    return isoDate(new Date(date.getFullYear(), date.getMonth() + 1, 15));
+  }
+  if (term === "same_month_end") {
+    return isoDate(new Date(date.getFullYear(), date.getMonth() + 1, 0));
+  }
+  return "";
+}
+
+export function draftsConsolidatedCsv(drafts: StoredDraft[]): string {
+  const rows: (string | number)[][] = [
+    [
+      "請求書名",
+      "請求先",
+      "番号",
+      "発行日",
+      "支払期限",
+      "品名",
+      "数量",
+      "単価",
+      "税率(%)",
+      "税抜金額",
+      "消費税",
+      "金額",
+    ],
+  ];
+  for (const entry of drafts) {
+    const draft = entry.draft;
+    if (!draft.rows.length) {
+      const totals = draftTotals(draft);
+      rows.push([
+        entry.name,
+        draft.clientName,
+        draft.invoiceNumber,
+        draft.issueDate,
+        draft.dueDate,
+        "",
+        "",
+        "",
+        "",
+        totals.subtotal,
+        totals.tax,
+        totals.total,
+      ]);
+      continue;
+    }
+    for (const row of draft.rows) {
+      const amounts = rowAmounts(row);
+      rows.push([
+        entry.name,
+        draft.clientName,
+        draft.invoiceNumber,
+        draft.issueDate,
+        draft.dueDate,
+        row.itemName,
+        row.quantity,
+        row.unitPrice,
+        row.taxRate,
+        amounts.subtotal,
+        amounts.tax,
+        amounts.total,
+      ]);
+    }
+  }
+  return rows
+    .map((row) => row.map((cell) => csvCell(cell)).join(","))
+    .join("\r\n");
+}
+
+export function nextInvoiceNumber(drafts: StoredDraft[], now = new Date()): string {
+  const year = now.getFullYear();
+  let maxSequence = 0;
+  for (const entry of drafts) {
+    const match = String(entry.draft.invoiceNumber || "").match(
+      /(?:^|[^0-9])(20\d{2})[^0-9]*(\d{1,6})(?!\d)/
+    );
+    if (!match) continue;
+    if (Number(match[1]) !== year) continue;
+    maxSequence = Math.max(maxSequence, Number(match[2]));
+  }
+  return `INV-${year}-${String(maxSequence + 1).padStart(4, "0")}`;
+}
+
+function csvCell(value: string | number): string {
+  const text = String(value ?? "");
+  const neutralized = /^[=+@]/.test(text) || /^-(?![0-9])/.test(text) ? `'${text}` : text;
+  return /[",\n\r]/.test(neutralized) ? `"${neutralized.replace(/"/g, '""')}"` : neutralized;
+}
+
+export function draftCsv(draft: InvoiceDraft): string {
+  const totals = draftTotals(draft);
+  const rows: (string | number)[][] = [
+    ["品名", "数量", "単価", "税率(%)", "税抜金額", "消費税", "金額"],
+  ];
+  for (const row of draft.rows) {
+    const amounts = rowAmounts(row);
+    rows.push([
+      row.itemName,
+      row.quantity,
+      row.unitPrice,
+      row.taxRate,
+      amounts.subtotal,
+      amounts.tax,
+      amounts.total,
+    ]);
+  }
+  rows.push(["合計", "", "", "", totals.subtotal, totals.tax, totals.total]);
+  return rows.map((row) => row.map((cell) => csvCell(cell)).join(",")).join("\r\n");
+}
+
+export function parseDraftCsv(text: string): InvoiceDraftRow[] {
+  const rows: InvoiceDraftRow[] = [];
+  const lines = String(text || "").split(/\r?\n/);
+  for (const line of lines) {
+    const cells = line.split(",").map((cell) => cell.trim());
+    if (cells.length < 3) continue;
+    const itemName = cells[0].replace(/^"|"$/g, "");
+    const quantity = Number(cells[1].replace(/,/g, ""));
+    const unitPrice = Number(cells[2].replace(/,/g, ""));
+    if (!itemName || !Number.isFinite(quantity) || !Number.isFinite(unitPrice)) continue;
+    const taxRate = Number(cells[3]?.replace(/%/g, "") || 10);
+    rows.push({
+      itemName,
+      quantity: Math.max(0, quantity),
+      unitPrice: Math.max(0, unitPrice),
+      taxRate: Number.isFinite(taxRate) ? Math.max(0, taxRate) : 10,
+    });
+  }
+  return rows.slice(0, 200);
+}
+
+export type InvoiceCheckItemKey =
+  | "issuer"
+  | "registrationNumber"
+  | "clientName"
+  | "issueDate"
+  | "rows"
+  | "taxRate"
+  | "total";
+
+export interface InvoiceCheckItem {
+  key: InvoiceCheckItemKey;
+  ok: boolean;
+}
+
+export function invoiceChecklist(draft: InvoiceDraft): InvoiceCheckItem[] {
+  const totals = draftTotals(draft);
+  const hasItem = draft.rows.some((row) => row.itemName.trim() !== "" && row.unitPrice > 0);
+  const hasTaxRate = draft.rows.some((row) => row.taxRate > 0);
+  return [
+    { key: "issuer", ok: draft.issuer.trim() !== "" },
+    { key: "registrationNumber", ok: validateRegistrationNumber(draft.registrationNumber).status === "valid" },
+    { key: "clientName", ok: draft.clientName.trim() !== "" },
+    { key: "issueDate", ok: draft.issueDate.trim() !== "" },
+    { key: "rows", ok: hasItem },
+    { key: "taxRate", ok: hasTaxRate },
+    { key: "total", ok: totals.total > 0 },
+  ];
+}

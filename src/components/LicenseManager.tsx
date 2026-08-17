@@ -3,7 +3,8 @@ import type { FormEvent } from "react";
 import { ExternalLink, KeyRound, LogOut, ShieldCheck, Sparkles } from "lucide-react";
 import { CUSTOMER_PORTAL_URL, DEMO_PRO_ENABLED } from "../config/billing";
 import { useBilling } from "./BillingContext";
-import { useToast } from "./Toast";
+import { useToast } from "./useToast";
+import { useAppLocale } from "./useAppLocale";
 
 function maskKey(key: string | null): string {
   if (!key) return "";
@@ -12,8 +13,9 @@ function maskKey(key: string | null): string {
 }
 
 export default function LicenseManager({ compact = false }: { compact?: boolean }) {
-  const { isPro, isTokenUser, tokenBalance, isTrial, trialEndsAt, licenseKey, licenseBusy, activateLicense, deactivateLicense, removeLicense } = useBilling();
+  const { isPro, isTokenUser, tokenBalance, isTrial, trialEndsAt, licenseKey, licenseBusy, invoicePlan, invoiceTokenBalance, activateLicense, deactivateLicense, removeLicense } = useBilling();
   const { toast } = useToast();
+  const { locale, t } = useAppLocale();
   const [key, setKey] = useState("");
 
   const submit = async (e: FormEvent) => {
@@ -23,34 +25,47 @@ export default function LicenseManager({ compact = false }: { compact?: boolean 
     const ok = await activateLicense(trimmed);
     if (ok) {
       setKey("");
-      toast("success", "License activated.");
+      toast("success", t("licenseActivated"));
     } else {
-      toast("error", "License activation failed. Check the key and try again.");
+      toast("error", t("licenseActivationFailed"));
     }
   };
 
   const handleRemove = async () => {
     await deactivateLicense();
-    toast("info", "License removed from this device.");
+    toast("info", t("licenseRemoved"));
   };
 
   return (
     <div className={"license-manager" + (compact ? " compact" : "")}>
-      {isTokenUser ? (
+      {invoicePlan ? (
         <div className="license-active">
           <span className="license-icon"><ShieldCheck size={16} /></span>
           <div className="license-copy">
-            <strong>{tokenBalance > 0 ? "Token pack active" : "Token pack used up"}</strong>
-            <small>{tokenBalance > 0 ? tokenBalance + " Pro conversion" + (tokenBalance === 1 ? "" : "s") + " left" : "Buy another pack or switch to Pro."}{licenseKey ? " - License " + maskKey(licenseKey) : ""}</small>
+            <strong>{invoicePlan === "invoice_pro" ? t("invoiceProActive") : invoiceTokenBalance > 0 ? t("invoiceTokenActive") : t("invoiceTokenUsed")}</strong>
+            <small>{invoicePlan === "invoice_pro" ? t("invoiceProDesc") : invoiceTokenBalance > 0 ? t("invoiceTokenLeft", { count: invoiceTokenBalance }) : t("invoiceTokenUsedDesc")}{licenseKey ? " - " + t("license") + " " + maskKey(licenseKey) : ""}</small>
+          </div>
+          <div className="license-actions">
+            <button className="btn-secondary" type="button" onClick={handleRemove} disabled={licenseBusy}>
+              <LogOut size={13} /> {licenseBusy ? t("removing") : t("removeLicense")}
+            </button>
+          </div>
+        </div>
+      ) : isTokenUser ? (
+        <div className="license-active">
+          <span className="license-icon"><ShieldCheck size={16} /></span>
+          <div className="license-copy">
+            <strong>{tokenBalance > 0 ? t("tokenPackActive") : t("tokenPackUsed")}</strong>
+            <small>{tokenBalance > 0 ? t("proConversionsLeft", { count: tokenBalance }) : t("buyAnotherOrPro")}{licenseKey ? " - " + t("license") + " " + maskKey(licenseKey) : ""}</small>
           </div>
           <div className="license-actions">
             {CUSTOMER_PORTAL_URL && (
               <a className="license-portal-link" href={CUSTOMER_PORTAL_URL} target="_blank" rel="noreferrer">
-                <ExternalLink size={13} /> Manage subscription
+                <ExternalLink size={13} /> {t("manageSubscription")}
               </a>
             )}
             <button className="btn-secondary" type="button" onClick={handleRemove} disabled={licenseBusy}>
-              <LogOut size={13} /> {licenseBusy ? "Removing..." : "Remove license"}
+              <LogOut size={13} /> {licenseBusy ? t("removing") : t("removeLicense")}
             </button>
           </div>
         </div>
@@ -58,12 +73,12 @@ export default function LicenseManager({ compact = false }: { compact?: boolean 
         <div className="license-active">
           <span className="license-icon"><ShieldCheck size={16} /></span>
           <div className="license-copy">
-            <strong>Pro is active</strong>
-            <small>{licenseKey ? "License " + maskKey(licenseKey) : DEMO_PRO_ENABLED ? "Demo access" : "Paid access"}</small>
+            <strong>{t("proActive")}</strong>
+            <small>{licenseKey ? t("license") + " " + maskKey(licenseKey) : DEMO_PRO_ENABLED ? t("demoAccess") : t("paidAccess")}</small>
           </div>
           <div className="license-actions">
             <button className="btn-secondary" type="button" onClick={handleRemove} disabled={licenseBusy}>
-              <LogOut size={13} /> {licenseBusy ? "Removing..." : "Remove license"}
+              <LogOut size={13} /> {licenseBusy ? t("removing") : t("removeLicense")}
             </button>
           </div>
         </div>
@@ -72,25 +87,25 @@ export default function LicenseManager({ compact = false }: { compact?: boolean 
           {isTrial && (
             <div className="license-trial-note">
               <Sparkles size={13} />
-              Full Pro trial active until {trialEndsAt ? new Date(trialEndsAt).toLocaleDateString() : "soon"}.
+              {trialEndsAt ? t("trialNote", { date: new Date(trialEndsAt).toLocaleDateString(locale === "en" ? "en-US" : locale === "zh" ? "zh-CN" : "ja-JP") }) : t("trialNoteSoon")}
             </div>
           )}
           <form className="license-form" onSubmit={submit}>
             <div className="license-copy">
               <span className="license-icon"><KeyRound size={16} /></span>
-              <p>Already paid? Paste the license key from your checkout email to unlock Pro.</p>
+              <p>{t("alreadyPaid")}</p>
             </div>
             <div className="license-input-row">
               <input
                 type="text"
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
-                placeholder="FormatToolkit license key"
+                placeholder={t("licensePlaceholder")}
                 autoComplete="off"
                 spellCheck={false}
               />
               <button type="submit" disabled={licenseBusy || !key.trim()}>
-                {licenseBusy ? "Checking..." : "Activate"}
+                {licenseBusy ? t("checking") : t("activate")}
               </button>
             </div>
           </form>
@@ -100,10 +115,10 @@ export default function LicenseManager({ compact = false }: { compact?: boolean 
               type="button"
               onClick={() => {
                 removeLicense();
-                toast("info", "Saved license removed from this device.");
+                toast("info", t("savedLicenseRemoved"));
               }}
             >
-              Forget saved key
+              {t("forgetKey")}
             </button>
           )}
         </div>

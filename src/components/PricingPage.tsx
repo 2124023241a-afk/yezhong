@@ -1,8 +1,12 @@
-import { Check, CheckCircle2, Crown, Sparkles, Zap } from "lucide-react";
-import { DEMO_PRO_ENABLED, PLANS, PAYMENT_LINKS, isConfiguredCheckout } from "../config/billing";
+import { Check, CheckCircle2, Crown, Globe, ShieldCheck, Sparkles, Table2, Zap } from "lucide-react";
+import { DEMO_PRO_ENABLED, PLANS, PAYMENT_LINKS, SUPPORT_EMAIL, isConfiguredCheckout } from "../config/billing";
 import type { Plan } from "../config/billing";
-import { useToast } from "./Toast";
+import { OFFICE_MODULES } from "../config/modules";
+import { useToast } from "./useToast";
 import LicenseManager from "./LicenseManager";
+import { useAppLocale } from "./useAppLocale";
+import type { AppLocale } from "../lib/i18n";
+import { trackEvent } from "../lib/analytics";
 
 interface Props {
   isPro: boolean;
@@ -16,7 +20,16 @@ interface Props {
   checkoutSuccess?: boolean;
 }
 
-const COMPARISON: [string, string, string][] = [
+const COMPARISON_JA: [string, string, string][] = [
+  ["1日の変換回数", "3回", "無制限"],
+  ["最大ファイルサイズ", "20MB", "200MB"],
+  ["複数ファイル操作", "一部ツール", "全バッチツール"],
+  ["ZIP一括ダウンロード", "なし", "あり"],
+  ["OCR言語", "基本", "全言語"],
+  ["優先サポート", "なし", "あり"],
+];
+
+const COMPARISON_EN: [string, string, string][] = [
   ["Daily conversions", "3", "Unlimited"],
   ["Max file size", "20 MB", "200 MB"],
   ["Multi-file workflows", "Selected tools", "All batch tools"],
@@ -25,19 +38,39 @@ const COMPARISON: [string, string, string][] = [
   ["Priority support", "No", "Yes"],
 ];
 
+const COMPARISON_ZH: [string, string, string][] = [
+  ["每日转换次数", "3次", "无限"],
+  ["最大文件大小", "20MB", "200MB"],
+  ["多文件操作", "部分工具", "全部批处理工具"],
+  ["ZIP 批量下载", "无", "有"],
+  ["OCR 语言", "基础", "全部语言"],
+  ["优先支持", "无", "有"],
+];
+
+function comparisonFor(locale: AppLocale): [string, string, string][] {
+  if (locale === "en") return COMPARISON_EN;
+  if (locale === "zh") return COMPARISON_ZH;
+  return COMPARISON_JA;
+}
+
 export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance, trialEndsAt, remaining, limit, onActivatePro, checkoutSuccess }: Props) {
   const { toast } = useToast();
+  const { locale, t } = useAppLocale();
+  const COMPARISON = comparisonFor(locale);
 
   const checkout = (plan: Plan) => {
     const url = PAYMENT_LINKS[plan.linkKey];
     if (isConfiguredCheckout(url)) {
       window.open(url, "_blank", "noopener,noreferrer");
+      trackEvent("checkout_clicked", { plan: plan.id });
       return;
     }
-    toast("info", "Checkout is not configured yet. Set VITE_PAYMENT_* variables before going live.");
+    toast("info", t("plans") + " チェックアウトが未設定です。公開前に VITE_PAYMENT_* を設定してください。");
   };
 
-  const dateLabel = trialEndsAt ? new Date(trialEndsAt).toLocaleDateString() : "";
+  const dateLabel = trialEndsAt
+    ? new Date(trialEndsAt).toLocaleDateString(locale === "en" ? "en-US" : locale === "zh" ? "zh-CN" : "ja-JP")
+    : "";
 
   return (
     <div className="pricing-page">
@@ -46,31 +79,46 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
           <div className="checkout-success">
             <CheckCircle2 size={17} />
             <div>
-              <strong>Payment successful</strong>
-              <span>Your license key was sent by email. Paste it below to activate Pro.</span>
+              <strong>{t("checkoutSuccessTitle")}</strong>
+              <span>{t("checkoutSuccessDesc")}</span>
             </div>
           </div>
         )}
-        <span className="pricing-kicker"><Crown size={15} /> FORMATTOOLKIT PRO</span>
-        <h2>Unlimited conversions, batch mode, bigger files</h2>
-        <p>Free tools stay free. Pro removes the daily limit and unlocks the power features that save you real time.</p>
-        <div className="pricing-status">
-          {isPro
-            ? <span><Check size={14} /> Pro is active on this device</span>
-            : isTrial
-              ? <span><Sparkles size={14} /> Full Pro trial active until {dateLabel}</span>
-              : isTokenUser
-                ? <span><Zap size={14} /> {tokenBalance > 0 ? tokenBalance + " Pro conversions left" : "Token pack used up"}</span>
-                : <span><Zap size={14} /> {remaining}/{limit} free Pro conversions left today</span>}
-          {!isPro && DEMO_PRO_ENABLED && <button className="btn-demo" onClick={onActivatePro}>Activate Pro (demo)</button>}
+        <div className="pricing-hero-inner">
+          <div className="pricing-hero-copy">
+            <span className="pricing-kicker"><Crown size={15} /> {t("pricingKicker")}</span>
+            <h2>{t("pricingHeadline")}</h2>
+            <p>{t("pricingDesc")}</p>
+            <div className="pricing-hero-points">
+              <span><ShieldCheck size={13} /> {t("localProcessing")}</span>
+              <span><Globe size={13} /> {t("localPointUpload")}</span>
+              <span><Table2 size={13} /> {t("localPointNoSend")}</span>
+            </div>
+          </div>
+          <div className="pricing-hero-side">
+            <div className="pricing-status">
+              {isPro
+                ? <span><Check size={14} /> {t("proActiveDevice")}</span>
+                : isTrial
+                  ? <span><Sparkles size={14} /> {dateLabel ? t("trialUntilDate", { date: dateLabel }) : t("proTrialActive")}</span>
+                  : isTokenUser
+                    ? <span><Zap size={14} /> {tokenBalance > 0 ? t("tokenLeft", { count: tokenBalance }) : t("tokenPackUsedUp")}</span>
+                    : <span><Zap size={14} /> {t("freeLeftToday", { done: remaining, limit })}</span>}
+              {!isPro && DEMO_PRO_ENABLED && <button className="btn-demo" onClick={onActivatePro}>{t("demoActivate")}</button>}
+            </div>
+            {!isPro && (
+              <div className="pricing-trial-banner"><Sparkles size={14} /> {t("trialBanner")}</div>
+            )}
+            <LicenseManager />
+          </div>
         </div>
-        <LicenseManager />
       </div>
 
+      <h3 className="pricing-section-title">{t("plans")}</h3>
       <div className="plan-grid">
         {PLANS.map((plan) => (
-          <div key={plan.id} className={"plan-card" + (plan.recommended ? " recommended" : "")}>
-            {plan.recommended && <span className="plan-flag">Recommended</span>}
+          <div key={plan.id} className={"plan-card" + (plan.recommended ? " recommended" : "") + (plan.id === "free" || plan.id === "tokens" ? " secondary" : "")}>
+            {plan.recommended && <span className="plan-flag">おすすめ</span>}
             <h3>{plan.name}</h3>
             <p className="plan-tagline">{plan.tagline}</p>
             <div className="plan-price">
@@ -87,19 +135,60 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
               onClick={() => (plan.id === "free" ? undefined : checkout(plan))}
               disabled={isPro && plan.id !== "free"}
             >
-              {plan.id === "free" ? "Current plan" : isPro ? "Included with Pro" : plan.cta}
+              {plan.id === "free" ? t("currentPlan") : isPro ? t("includedInPro") : plan.cta}
             </button>
           </div>
         ))}
       </div>
 
+      <section className="pricing-tax">
+        <div>
+          <h3>{t("taxProfessionalTitle")}</h3>
+          <p>{t("taxProfessionalDesc")}</p>
+        </div>
+        {SUPPORT_EMAIL ? (
+          <a
+            className="plan-cta ghost"
+            href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("書類AI 税理士版について")}`}
+          >
+            {t("taxProfessionalCta")}
+          </a>
+        ) : (
+          <button className="plan-cta ghost" onClick={() => toast("info", "サポートメールが未設定です。")}>
+            {t("taxProfessionalCta")}
+          </button>
+        )}
+      </section>
+
+      <section className="pricing-modules">
+        <h3>{t("moduleTitle")}</h3>
+        <p className="pricing-modules-desc">{t("moduleDesc")}</p>
+        <div className="module-grid">
+          {OFFICE_MODULES.map((module) => (
+            <div key={module.id} className={"module-card" + (module.status === "planned" ? " planned" : "")}>
+              <div className="module-card-head">
+                <h4>{module.name}</h4>
+                <span>{module.status === "active" ? t("moduleActive") : t("modulePlanned")}</span>
+              </div>
+              <p>{module.description}</p>
+              <ul>
+                {module.features.map((feature) => (
+                  <li key={feature}><Check size={12} /> {feature}</li>
+                ))}
+              </ul>
+              <small>{module.includedIn}</small>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section className="pricing-compare">
-        <h3>Free vs Pro</h3>
+        <h3>{t("freeVsPro")}</h3>
         <div className="compare-table">
           <div className="compare-row head">
-            <span>Feature</span>
-            <span>Free</span>
-            <span>Pro</span>
+            <span>{t("feature")}</span>
+            <span>{t("free")}</span>
+            <span>{t("pro")}</span>
           </div>
           {COMPARISON.map(([feature, free, pro]) => (
             <div key={feature} className="compare-row">
@@ -112,9 +201,10 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
       </section>
 
       <section className="pricing-faq">
-        <h3>Payment notes</h3>
-        <p>Processing stays 100% local whether you pay or not. Payments are handled by a hosted checkout, so no card data touches this app.</p>
-        <p>Set the <code>VITE_PAYMENT_*</code> environment variables to your Creem, Stripe, or Paddle checkout links to go live.</p>
+        <h3>{t("paymentNotes")}</h3>
+        <p>{t("paymentNote1")}</p>
+        <p>{t("paymentNote2")}</p>
+        <p>{t("paymentNote3")}</p>
       </section>
     </div>
   );

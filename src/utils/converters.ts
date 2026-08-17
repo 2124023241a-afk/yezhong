@@ -2,6 +2,17 @@
 import qpdfJsUrl from "qpdf-wasm/qpdf.js?url";
 import qpdfWasmUrl from "qpdf-wasm/qpdf.wasm?url";
 //  Lazy module loaders (loaded only when needed) 
+import type { OcrLineData } from "../lib/invoice/types";
+import type { Worker as TesseractWorker } from "tesseract.js";
+import { DEFAULT_OCR_LANGS } from "../lib/ocr";
+import { sanitizeCssValue } from "../lib/css";
+import {
+  BATCH_MEMORY_ERROR,
+  IMAGE_SIZE_ERROR,
+  MAX_IMAGE_PIXELS,
+  batchMemoryOverLimit,
+  imageTooLarge,
+} from "../lib/imageGuard";
 async function getMammoth() { const m = await import("mammoth"); return m.default; }
 async function getPdfLib() { return await import("pdf-lib"); }
 async function getPdfJs() {
@@ -39,6 +50,12 @@ interface QpdfModule {
 
 let qpdfMod: Promise<QpdfModule> | null = null;
 let qpdfErr = "";
+let ocrWorkerPromise: Promise<TesseractWorker> | null = null;
+let ocrWorkerLangs = "";
+let ocrCurrentLogger: ((m: { status: string; progress: number }) => void) | null = null;
+
+const MAX_PDF_PAGES = 500;
+const PAGE_LIMIT_ERROR = `ページ数が多すぎます（上限${MAX_PDF_PAGES}ページまで）。ファイルを分割してからお試しください。`;
 
 async function getQpdf(): Promise<QpdfModule> {
   qpdfMod ??= (async () => {
@@ -88,6 +105,12 @@ export function sanitizeHtml(html: string): string {
   doc.querySelectorAll("*").forEach((el) => {
     for (const attr of Array.from(el.attributes)) {
       const name = attr.name.toLowerCase();
+      if (name === "style") {
+        const safe = sanitizeCssValue(attr.value);
+        if (!safe) el.removeAttribute(attr.name);
+        else if (safe !== attr.value) el.setAttribute(attr.name, safe);
+        continue;
+      }
       const value = attr.value.trim().toLowerCase();
       const dangerousUrl = (name === "href" || name === "src" || name === "xlink:href") &&
         (value.startsWith("javascript:") || value.startsWith("data:text/html"));
@@ -204,13 +227,20 @@ async function docxToPdfRaster(html: string, name: string): Promise<void>{
 export async function mergePdfs(files: File[]): Promise<Uint8Array>{
   const { PDFDocument } = await getPdfLib();
   const mp = await PDFDocument.create();
-  for (const f of files) { const p = await PDFDocument.load(await f.arrayBuffer()); (await mp.copyPages(p, p.getPageIndices())).forEach((pg: Parameters<typeof mp.addPage>[0]) =>mp.addPage(pg)); }
+  let totalPages = 0;
+  for (const f of files) {
+    const p = await PDFDocument.load(await f.arrayBuffer());
+    totalPages += p.getPageCount();
+    if (totalPages > MAX_PDF_PAGES) throw new Error(PAGE_LIMIT_ERROR);
+    (await mp.copyPages(p, p.getPageIndices())).forEach((pg: Parameters<typeof mp.addPage>[0]) =>mp.addPage(pg));
+  }
   return await mp.save();
 }
 
 export async function splitPdf(file: File): Promise<Uint8Array[]>{
   const { PDFDocument } = await getPdfLib();
   const pdf = await PDFDocument.load(await file.arrayBuffer());
+  if (pdf.getPageCount() > MAX_PDF_PAGES) throw new Error(PAGE_LIMIT_ERROR);
   const ch: Uint8Array[] = [];
   for (let i = 0; i < pdf.getPageCount(); i++) { const np = await PDFDocument.create(); const [pg] = await np.copyPages(pdf, [i]); np.addPage(pg); ch.push(await np.save()); }
   return ch;
@@ -219,9 +249,14 @@ export async function splitPdf(file: File): Promise<Uint8Array[]>{
 export async function pdfToImages(file: File): Promise<{ dataUrl: string; index: number }[]>{
   const pdfjsLib = await getPdfJs();
   const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  if (pdf.numPages > MAX_PDF_PAGES) throw new Error(PAGE_LIMIT_ERROR);
   const res: { dataUrl: string; index: number }[] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i); const vp = page.getViewport({ scale: 2 });
+    const page = await pdf.getPage(i);
+    const base = page.getViewport({ scale: 1 });
+    const scale = Math.min(2, Math.sqrt(MAX_IMAGE_PIXELS / Math.max(1, base.width * base.height)));
+    if (scale < 1) throw new Error(IMAGE_SIZE_ERROR);
+    const vp = page.getViewport({ scale });
     const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
     await page.render({ canvas: c, viewport: vp }).promise;
     res.push({ dataUrl: c.toDataURL("image/png"), index: i - 1 });
@@ -232,6 +267,7 @@ export async function pdfToImages(file: File): Promise<{ dataUrl: string; index:
 export function convertImage(file: File, fmt: "png" | "jpeg" | "webp" | "bmp"): Promise<string>{
   return new Promise((resolve, reject) =>{
     const img = new Image(); img.onload = () =>{
+      if (imageTooLarge(img.width, img.height)) { reject(new Error(IMAGE_SIZE_ERROR)); return; }
       const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
       c.getContext("2d")!.drawImage(img, 0, 0);
       const m: Record<string, string>= { png: "image/png", jpeg: "image/jpeg", webp: "image/webp", bmp: "image/bmp" };
@@ -241,6 +277,10 @@ export function convertImage(file: File, fmt: "png" | "jpeg" | "webp" | "bmp"): 
 }
 
 export async function imagesToPdf(files: File[]): Promise<Uint8Array>{
+  const sizes: { width: number; height: number }[] = [];
+  for (const f of files) sizes.push(await readImageSize(f));
+  if (sizes.some((size) => imageTooLarge(size.width, size.height))) throw new Error(IMAGE_SIZE_ERROR);
+  if (batchMemoryOverLimit(sizes)) throw new Error(BATCH_MEMORY_ERROR);
   const { PDFDocument } = await getPdfLib();
   const pdf = await PDFDocument.create();
   for (const f of files) {
@@ -255,28 +295,183 @@ export async function imagesToPdf(files: File[]): Promise<Uint8Array>{
 export async function pdfToDocx(file: File): Promise<Uint8Array>{
   const [pdfjsLib, docx] = await Promise.all([getPdfJs(), getDocx()]);
   const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  if (pdf.numPages > MAX_PDF_PAGES) throw new Error(PAGE_LIMIT_ERROR);
   const ps: string[] = [];
   for (let i = 1; i <= pdf.numPages; i++) { const pg = await pdf.getPage(i); const tc = await pg.getTextContent(); ps.push(tc.items.map((it: any) =>it.str).join(" ")); }
   const doc = new docx.Document({ sections: [{ properties: {}, children: ps.map((t, i) =>new docx.Paragraph({ heading: i === 0 ? docx.HeadingLevel.HEADING_1 : undefined, children: [new docx.TextRun({ text: t || "(empty)" })] })) }] });
   return new Uint8Array(await docx.Packer.toArrayBuffer(doc));
 }
 
-//  PRO TOOLS 
+export interface OcrDetailedResult {
+  text: string;
+  lines: OcrLineData[];
+  pageWidth: number;
+  pageHeight: number;
+}
 
-export async function ocrImage(file: File, onProgress?: (m: { status: string; progress: number }) =>void): Promise<string>{
-  const Tesseract = await getTesseract();
-  const assetBase = import.meta.env.BASE_URL || "/";
-  const normalizedBase = assetBase.endsWith("/") ? assetBase : assetBase + "/";
-  const ocrUrl = (parts: string) => new URL(`${normalizedBase}ocr/${parts}`, window.location.href).href;
-  const w = await Tesseract.createWorker("eng+chi_sim", undefined, {
-    logger: onProgress,
+function loadImageSize(dataUrl: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.width, height: img.height });
+    img.onerror = () => resolve({ width: 1240, height: 1754 });
+    img.src = dataUrl;
+  });
+}
+
+export async function readImageSize(file: File): Promise<{ width: number; height: number }> {
+  return loadImageSize(await readDataUrl(file));
+}
+
+async function getOcrWorker(
+  Tesseract: typeof import("tesseract.js"),
+  langs: string,
+  ocrUrl: (parts: string) => string,
+  onProgress?: (m: { status: string; progress: number }) => void
+): Promise<TesseractWorker> {
+  ocrCurrentLogger = onProgress || null;
+  if (ocrWorkerPromise) {
+    const worker = await ocrWorkerPromise;
+    if (ocrWorkerLangs !== langs) {
+      await worker.reinitialize(langs, undefined);
+      ocrWorkerLangs = langs;
+    }
+    return worker;
+  }
+  const promise = Tesseract.createWorker(langs, undefined, {
+    logger: (m) => ocrCurrentLogger?.(m),
     workerPath: ocrUrl("worker.min.js"),
     corePath: ocrUrl("core/"),
     langPath: ocrUrl("lang/"),
     gzip: true,
   });
-  const { data: { text } } = await w.recognize(file);
-  await w.terminate();
+  ocrWorkerPromise = promise;
+  promise.catch(() => {
+    if (ocrWorkerPromise === promise) {
+      ocrWorkerPromise = null;
+      ocrWorkerLangs = "";
+    }
+  });
+  ocrWorkerLangs = langs;
+  return ocrWorkerPromise;
+}
+
+export async function ocrFileDetailed(
+  file: File,
+  langs = DEFAULT_OCR_LANGS,
+  onProgress?: (m: { status: string; progress: number }) => void
+): Promise<OcrDetailedResult> {
+  const Tesseract = await getTesseract();
+  const assetBase = import.meta.env.BASE_URL || "/";
+  const normalizedBase = assetBase.endsWith("/") ? assetBase : assetBase + "/";
+  const ocrUrl = (parts: string) => new URL(`${normalizedBase}ocr/${parts}`, window.location.href).href;
+  const w = await getOcrWorker(Tesseract, langs, ocrUrl, onProgress);
+  const images: { dataUrl: string; width: number; height: number }[] = [];
+  try {
+    if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+      const pages = await pdfToImages(file);
+      for (const page of pages) {
+        const size = await loadImageSize(page.dataUrl);
+        if (imageTooLarge(size.width, size.height)) throw new Error(IMAGE_SIZE_ERROR);
+        images.push({ dataUrl: page.dataUrl, width: size.width, height: size.height });
+      }
+    } else {
+      const dataUrl = await readDataUrl(file);
+      const size = await loadImageSize(dataUrl);
+      if (imageTooLarge(size.width, size.height)) throw new Error(IMAGE_SIZE_ERROR);
+      images.push(await prepareOcrImage(dataUrl, size.width, size.height));
+    }
+    const lines: OcrLineData[] = [];
+    let text = "";
+    for (let i = 0; i < images.length; i++) {
+      const result = await w.recognize(images[i].dataUrl, {}, { blocks: true, text: true });
+      text += (result.data.text || "") + "\n";
+      for (const block of result.data.blocks || []) {
+        for (const paragraph of block.paragraphs || []) {
+          for (const line of paragraph.lines || []) {
+            lines.push({
+              text: line.text,
+              confidence: line.confidence,
+              bbox: line.bbox,
+              page: i + 1,
+            });
+          }
+        }
+      }
+    }
+    return {
+      text,
+      lines,
+      pageWidth: images[0]?.width || 0,
+      pageHeight: images[0]?.height || 0,
+    };
+  } catch (e) {
+    try {
+      await w.terminate();
+    } catch {}
+    ocrWorkerPromise = null;
+    ocrWorkerLangs = "";
+    throw e;
+  } finally {
+    ocrCurrentLogger = null;
+  }
+}
+
+async function prepareOcrImage(
+  dataUrl: string,
+  width: number,
+  height: number
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const MIN_WIDTH = 1400;
+  if (width >= MIN_WIDTH) return { dataUrl, width, height };
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.max(1, MIN_WIDTH / img.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve({ dataUrl, width, height });
+        return;
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve({ dataUrl: canvas.toDataURL("image/jpeg", 0.92), width: canvas.width, height: canvas.height });
+    };
+    img.onerror = () => resolve({ dataUrl, width, height });
+    img.src = dataUrl;
+  });
+}
+
+export async function htmlToPdf(html: string, filename: string): Promise<void> {
+  const wrapper = document.createElement("div");
+  wrapper.style.cssText = "position:fixed;top:-9999px;left:-9999px;width:794px;background:#fff;padding:36px;font-family:'Hiragino Sans','Noto Sans JP','Yu Gothic UI',sans-serif;font-size:13px;line-height:1.7;color:#111827";
+  wrapper.innerHTML = sanitizeHtml(html);
+  document.body.appendChild(wrapper);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  try {
+    const html2pdf = await getHtml2Pdf();
+    await html2pdf()
+      .set({
+        margin: [8, 10, 8, 10],
+        filename,
+        image: { type: "png" },
+        html2canvas: { scale: 3, windowWidth: 794, useCORS: true, logging: false, letterRendering: true, backgroundColor: "#ffffff" },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+      })
+      .from(wrapper)
+      .save();
+  } finally {
+    document.body.removeChild(wrapper);
+  }
+}
+
+//  PRO TOOLS 
+
+export async function ocrImage(file: File, langs = DEFAULT_OCR_LANGS, onProgress?: (m: { status: string; progress: number }) =>void): Promise<string>{
+  const { text } = await ocrFileDetailed(file, langs, onProgress);
   return text;
 }
 
@@ -298,6 +493,7 @@ export async function pdfWatermark(file: File, text: string, opacity: number = 0
 export async function pdfExtractTables(file: File): Promise<Uint8Array>{
   const pdfjsLib = await getPdfJs();
   const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  if (pdf.numPages > MAX_PDF_PAGES) throw new Error(PAGE_LIMIT_ERROR);
   const rows: string[][] = [];
   for (let i = 1; i <= pdf.numPages; i++) { const pg = await pdf.getPage(i); const items = (await pg.getTextContent()).items as any[]; if (items.length) rows.push(...cluster(items)); }
   const XLSX = await getXlsx();
@@ -327,6 +523,8 @@ export async function docDiff(files: File[]): Promise<{ diffHtml: string }>{
 }
 
 export async function compressImage(file: File, q: number = 0.7, ms: number = 1): Promise<File>{
+  const size = await readImageSize(file);
+  if (imageTooLarge(size.width, size.height)) throw new Error(IMAGE_SIZE_ERROR);
   const imgComp = await getImageCompress();
   return await imgComp(file, { maxSizeMB: ms, maxWidthOrHeight: 1920, useWebWorker: true, initialQuality: q });
 }
@@ -411,7 +609,21 @@ function loadImg(src: string): Promise<HTMLImageElement>{ return new Promise((rs
 
 //  DOWNLOAD (small, kept eager) 
 
-export async function downloadBlob(data: Uint8Array, name: string, mime: string) { const { saveAs } = await import("file-saver"); saveAs(new Blob([data.slice()], { type: mime }), name); }
-export async function downloadDataUrl(url: string, name: string) { const { saveAs } = await import("file-saver"); saveAs(url, name); }
-export async function downloadText(text: string, name: string) { const { saveAs } = await import("file-saver"); saveAs(new Blob([text], { type: "text/plain;charset=utf-8" }), name); }
-export async function downloadZip(files: { data: Uint8Array; name: string }[], zipName: string) { const JSZip = await getJsZip(); const z = new JSZip(); files.forEach((f) =>z.file(f.name, f.data)); const { saveAs } = await import("file-saver"); saveAs(await z.generateAsync({ type: "blob" }), zipName); }
+export function safeDownloadName(name: string): string {
+  const cleaned = String(name || "download")
+    .split("")
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 32 && code !== 127;
+    })
+    .join("")
+    .replace(/[\\/:*?"<>|]/g, "-")
+    .replace(/^\.+|\.+$/g, "")
+    .slice(0, 160);
+  return cleaned || "download";
+}
+
+export async function downloadBlob(data: Uint8Array, name: string, mime: string) { const { saveAs } = await import("file-saver"); saveAs(new Blob([data.slice()], { type: mime }), safeDownloadName(name)); }
+export async function downloadDataUrl(url: string, name: string) { const { saveAs } = await import("file-saver"); saveAs(url, safeDownloadName(name)); }
+export async function downloadText(text: string, name: string) { const { saveAs } = await import("file-saver"); saveAs(new Blob([text], { type: "text/plain;charset=utf-8" }), safeDownloadName(name)); }
+export async function downloadZip(files: { data: Uint8Array; name: string }[], zipName: string) { const JSZip = await getJsZip(); const z = new JSZip(); files.forEach((f) =>z.file(safeDownloadName(f.name), f.data)); const { saveAs } = await import("file-saver"); saveAs(await z.generateAsync({ type: "blob" }), safeDownloadName(zipName)); }

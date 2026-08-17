@@ -1,0 +1,305 @@
+import { useState } from "react";
+import { Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, RotateCw } from "lucide-react";
+import { requiredFieldKeys } from "../../lib/invoice/extractors";
+import { validateRegistrationNumber } from "../../lib/invoice/validators";
+import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
+import type { InvoiceDocType, InvoiceFieldKey, InvoiceItem, InvoiceItemStatus } from "../../lib/invoice/types";
+import type { InvoiceT } from "./InvoiceHeader";
+
+interface FieldDef {
+  key: InvoiceFieldKey;
+  label: InvoiceI18nKey;
+}
+
+const INVOICE_FIELDS: FieldDef[] = [
+  { key: "docType", label: "docType" },
+  { key: "issuer", label: "issuer" },
+  { key: "invoiceNumber", label: "invoiceNumber" },
+  { key: "issueDate", label: "issueDate" },
+  { key: "dueDate", label: "dueDate" },
+  { key: "subtotal", label: "subtotal" },
+  { key: "tax", label: "tax" },
+  { key: "total", label: "total" },
+  { key: "registrationNumber", label: "registrationNumber" },
+  { key: "paymentMethod", label: "paymentMethod" },
+  { key: "bankInfo", label: "bankInfo" },
+  { key: "notes", label: "notes" },
+];
+
+const RECEIPT_FIELDS: FieldDef[] = [
+  { key: "docType", label: "docType" },
+  { key: "issuer", label: "issuer" },
+  { key: "receiptNumber", label: "receiptNumber" },
+  { key: "issueDate", label: "issueDate" },
+  { key: "amount", label: "amount" },
+  { key: "taxIncluded", label: "taxIncluded" },
+  { key: "tax", label: "tax" },
+  { key: "itemName", label: "itemName" },
+  { key: "registrationNumber", label: "registrationNumber" },
+  { key: "notes", label: "notes" },
+];
+
+const ALL_FIELDS = Array.from(new Map([...INVOICE_FIELDS, ...RECEIPT_FIELDS].map((f) => [f.key, f])).values());
+
+function fieldsFor(docType: InvoiceDocType): FieldDef[] {
+  if (docType === "receipt") return RECEIPT_FIELDS;
+  if (docType === "invoice") return INVOICE_FIELDS;
+  return ALL_FIELDS;
+}
+
+const STATUS_KEYS: Record<InvoiceItemStatus, InvoiceI18nKey> = {
+  queued: "queued",
+  ocr: "ocr",
+  review: "review",
+  confirmed: "confirmed",
+  error: "error",
+};
+
+function confidenceClass(value: number, threshold: number): string {
+  if (value >= threshold) return "high";
+  if (value >= threshold - 25) return "medium";
+  return "low";
+}
+
+interface Props {
+  t: InvoiceT;
+  items: InvoiceItem[];
+  activeIndex: number;
+  matchScores: Record<string, number>;
+  threshold: number;
+  lowOnly: boolean;
+  onThresholdChange: (value: number) => void;
+  onLowOnlyChange: (value: boolean) => void;
+  onSelect: (index: number) => void;
+  onFieldChange: (itemId: string, field: InvoiceFieldKey, value: string) => void;
+  onConfirm: (itemId: string) => void;
+  onConfirmAll: () => void;
+  onRetry: (itemId: string) => void;
+  onReplaceFile: (itemId: string, file: File) => void;
+}
+
+export default function ReviewPanel({
+  t,
+  items,
+  activeIndex,
+  matchScores,
+  threshold,
+  lowOnly,
+  onThresholdChange,
+  onLowOnlyChange,
+  onSelect,
+  onFieldChange,
+  onConfirm,
+  onConfirmAll,
+  onRetry,
+  onReplaceFile,
+}: Props) {
+  const [statusFilter, setStatusFilter] = useState<"all" | InvoiceItemStatus>("all");
+  const current = items[activeIndex] || null;
+  const required = current ? requiredFieldKeys(current.fields.docType) : [];
+  const visibleFields = current
+    ? fieldsFor(current.fields.docType).filter((def) => !lowOnly || (current.confidence[def.key] ?? 0) < threshold)
+    : [];
+  const visibleItems = statusFilter === "all" ? items : items.filter((item) => item.status === statusFilter);
+
+  const handleKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && current) {
+      e.preventDefault();
+      onConfirm(current.id);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      onSelect(Math.max(0, activeIndex - 1));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      onSelect(Math.min(items.length - 1, activeIndex + 1));
+    }
+  };
+
+  return (
+    <section className="invoice-review" onKeyDown={handleKey}>
+      <div className="invoice-review-toolbar">
+        <label>
+          <span>{t("threshold")}: {threshold}</span>
+          <input type="range" min="50" max="100" step="1" value={threshold} onChange={(e) => onThresholdChange(+e.target.value)} />
+        </label>
+        <label className="invoice-check">
+          <input type="checkbox" checked={lowOnly} onChange={(e) => onLowOnlyChange(e.target.checked)} />
+          {t("lowConfidenceOnly")}
+        </label>
+        <button className="btn-secondary" onClick={onConfirmAll} disabled={!items.some((item) => item.status === "review")}>
+          <CheckCheck size={14} /> {t("confirmAll")}
+        </button>
+        <span className="invoice-keyboard-hint">{t("keyboardHint")}</span>
+      </div>
+
+      <div className="invoice-review-grid">
+        <div className="invoice-item-list">
+          {items.length === 0 && (
+            <div className="invoice-empty-state">
+              <p>{t("noItems")}</p>
+              <span>{t("noItemsGuide")}</span>
+              <button
+                className="btn-secondary"
+                type="button"
+                onClick={() => document.querySelector(".invoice-upload")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              >
+                <FileUp size={14} /> {t("backToUpload")}
+              </button>
+            </div>
+          )}
+          {items.length > 0 && (
+            <div className="invoice-status-filter">
+              {(["all", "queued", "ocr", "review", "confirmed", "error"] as const).map((status) => (
+                <button
+                  key={status}
+                  className={statusFilter === status ? "active" : ""}
+                  onClick={() => setStatusFilter(status)}
+                >
+                  {status === "all" ? t("allStatus") : t(STATUS_KEYS[status])}
+                  <small>{status === "all" ? items.length : items.filter((item) => item.status === status).length}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          {items.length > 0 && visibleItems.length === 0 && (
+            <p className="invoice-empty">{t("noFilteredItems")}</p>
+          )}
+          {visibleItems.map((item) => {
+            const index = items.indexOf(item);
+            return (
+              <div
+                key={item.id}
+                role="button"
+                tabIndex={0}
+                className={"invoice-item-row " + (index === activeIndex ? "active" : "") + (item.status === "error" ? " error" : "")}
+                onClick={() => onSelect(index)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelect(index);
+                  }
+                }}
+              >
+                <span className="invoice-item-name" title={item.fileName}>{item.fileName}</span>
+                <span className={"invoice-item-status status-" + item.status}>{t(STATUS_KEYS[item.status])}</span>
+                {item.status === "review" && matchScores[item.id] != null && (
+                  <span className="invoice-item-match">{Math.round(matchScores[item.id] * 100)}%</span>
+                )}
+                {item.status === "error" && (
+                  <button className="invoice-retry" onClick={(e) => { e.stopPropagation(); onRetry(item.id); }}>
+                    <RotateCw size={12} /> {t("retry")}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="invoice-detail">
+          {current ? (
+            <>
+              <div className="invoice-detail-head">
+                <div>
+                  <h3>{current.fileName}</h3>
+                  <span className="invoice-template-state">
+                    {current.templateId ? t("matched") : t("noMatch")}
+                    {current.templateId && matchScores[current.id] != null ? ` (${Math.round(matchScores[current.id] * 100)}%)` : ""}
+                  </span>
+                </div>
+                <div className="invoice-detail-actions">
+                  <button className="btn-secondary" onClick={() => onSelect(Math.max(0, activeIndex - 1))} disabled={activeIndex === 0}>
+                    <ChevronLeft size={14} /> {t("previous")}
+                  </button>
+                  <button className="btn-secondary" onClick={() => onSelect(Math.min(items.length - 1, activeIndex + 1))} disabled={activeIndex >= items.length - 1}>
+                    {t("next")} <ChevronRight size={14} />
+                  </button>
+                  <button onClick={() => onConfirm(current.id)} disabled={current.status === "confirmed"}>
+                    <Check size={14} /> {current.status === "confirmed" ? t("confirmed") : t("confirm")}
+                  </button>
+                </div>
+              </div>
+
+              <div className="invoice-detail-grid">
+                <div className="invoice-preview">
+                  {current.fileType === "pdf" && current.previewDataUrl ? (
+                    <object data={current.previewDataUrl} type="application/pdf" aria-label={current.fileName}>
+                      <p>{current.fileName}</p>
+                    </object>
+                  ) : current.previewDataUrl ? (
+                    <img src={current.previewDataUrl} alt={current.fileName} />
+                  ) : (
+                    <p className="invoice-empty">{current.fileName}</p>
+                  )}
+                  {current.ocrText && (
+                    <details>
+                      <summary>{t("ocrText")}</summary>
+                      <pre>{current.ocrText.slice(0, 4000)}</pre>
+                    </details>
+                  )}
+                  {current.status === "error" && (
+                    <label className="invoice-replace-file">
+                      <FileUp size={13} />
+                      {t("replaceFile")}
+                      <input
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) onReplaceFile(current.id, file);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+
+                <div className="invoice-fields">
+                  {visibleFields.map((def) => {
+                    const value = current.fields[def.key] || "";
+                    const conf = current.confidence[def.key] ?? 0;
+                    const isRequired = required.includes(def.key);
+                    const missing = isRequired && !value;
+                    const registration = def.key === "registrationNumber" ? validateRegistrationNumber(value) : null;
+                    return (
+                      <label key={def.key} className={"invoice-field " + confidenceClass(conf, threshold) + (missing ? " missing" : "")}>
+                        <span className="invoice-field-label">
+                          {t(def.label)}
+                          {isRequired && <em>{t("required")}</em>}
+                          <small>{t("confidence")}: {Math.round(conf)}</small>
+                        </span>
+                        {def.key === "docType" ? (
+                          <select value={value || "unknown"} onChange={(e) => onFieldChange(current.id, def.key, e.target.value)}>
+                            <option value="invoice">{t("invoice")}</option>
+                            <option value="receipt">{t("receipt")}</option>
+                            <option value="unknown">{t("unknown")}</option>
+                          </select>
+                        ) : (
+                          <input value={value} onChange={(e) => onFieldChange(current.id, def.key, e.target.value)} />
+                        )}
+                        {def.key === "registrationNumber" && (
+                          <>
+                            <span className={"invoice-reg-badge reg-" + (registration?.status || "empty")}>
+                              {registration?.status === "valid"
+                                ? t("registrationValid")
+                                : registration?.status === "invalid"
+                                  ? t("registrationInvalid")
+                                  : t("registrationEmpty")}
+                            </span>
+                            <span className="invoice-reg-note">{t("registrationNtaNote")}</span>
+                          </>
+                        )}
+                        <span className="invoice-field-conf"></span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : (
+            <p className="invoice-empty">{t("noItems")}</p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

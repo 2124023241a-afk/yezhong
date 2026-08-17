@@ -1,11 +1,128 @@
-# FormatToolkit
+# 書類AI（InvoiceAI）
 
-All-in-one file format converter. Conversion runs 100% in the browser, so files
-never leave the user's device. The product has a free tier, a 7-day full Pro
-trial, a daily conversion cap, a hosted-checkout pricing page, and Creem
-license-key activation for paid Pro access.
+面向日本中小企业和税理士的请求书/领收书数据化与文件格式转换工具。所有转换都在
+浏览器端完成，文件不会离开设备。产品提供免费额度、7 天 Pro 试用、每日转换上限、
+托管式结账页面，以及通过 Creem License Key 激活的付费访问。
 
 ## Features
+
+## Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the repository map,
+server-side request flow, platform adapters, and migration checklist.
+
+### 書類AI（InvoiceAI）- Phase 2
+
+`/#/invoice` 是面向日本中小企业和税理士的请求书/领收书垂直工作区：
+
+- 日语界面 + English / 中文语言切换
+- PDF / JPEG / PNG / WebP / BMP 本地上传，支持拖拽、粘贴和批量处理
+- Tesseract.js 本地 OCR（`jpn`/`eng`/`chi_sim`/`jpn_vert`，按需加载，默认仅日语）
+- 请求书/领收书字段提取、置信度高亮、人工确认界面
+- 版式模板保存与自动匹配，模板按客户隔离
+- 多客户工作区：客户名、行业、会计软件、默认导出格式，数据按客户隔离
+- Excel / CSV（UTF-8 BOM）/ freee CSV / Money Forward CSV 导出
+- 发票注册号格式校验（`T` + 13 位数字），并提示以国税厅公开信息为准
+- 电子账簿保存法対応パック：CSV + PDF 摘要 + 读取/检索说明 + SHA-256 完整性清单 + 免责声明
+- 匿名改进元数据共享，默认关闭，仅发送版式特征与修正字段名，不包含业务内容
+- 免费额度每月 3 次成功处理；InvoiceAI Pro / 50 次包通过 Creem License Key 解锁
+- 上传按套餐限制：免费 20MB / 付费 200MB，单批上限 50 / 200 件
+- 免责声明与“文件不出设备”提示
+- 漏斗埋点：文件选择、转换成功/失败、模板保存、导出、checkout、license 激活
+  均在本地记录；配置 `VITE_ANALYTICS_ENABLED` 与 `VITE_ANALYTICS_ENDPOINT`
+  后才会上报，默认不上传。
+- 图片内存保护：单张图片上限 10000×10000px / 4000 万像素，批量处理前估算
+  解码内存，超过 1.5GB 时给出日语提示并停止，避免浏览器崩溃。
+- 日语 SEO 长尾页：新增「請求書 OCR 無料」「領収書 スキャン freee CSV」，
+  含 FAQ/HowTo schema，并同步到 sitemap。
+- 模板匹配失败原因：请求书 AI 会显示“纸张尺寸不同 / 页数不同 / 布局差异 /
+  匹配率过低 / 无模板”等日语原因和最近匹配率。
+- SEO 批量生成器 `scripts/generate-seo.mjs`：可继续批量产出日语长尾落地页并
+  自动重建 sitemap；OCR 构建只保留 LSTM wasm 变体，首载仍约 5.8MB。
+- OCR worker 复用：同一浏览器会话内第二次 OCR 不再重建 worker、不重复下载
+  OCR 资源，`npm run ocr-audit` 会自动验证复用后零新增下载。
+- Pro 批量扩展：OCR、PDF 透かし、PDF 表抽出、PDF 暗号化/解除支持多文件批量
+  处理，Pro/试用/点数包用户可一键 ZIP 下载全部结果。
+- 安全审计修复：HTML 预览前会清理 `style` 中的 `url()`/`@import`/
+  `expression()` 等危险 CSS；Creem 默认实例名已改为 `shorui-ai-web`。
+- 请求书 AI 付费工作流：新增「月次集計レポート」（按月份/发行方/类型汇总并
+  导出 CSV，Pro/InvoiceAI Pro 可用）和「仕訳プレビュー」（导入会计软件前确认
+  借方/贷方/金额）。
+- 日本客户向界面：首页新增「最近使用したツール」快捷入口；目录行悬停强调、
+  推荐套餐顶部强调线、定价状态胶囊、按钮 42px 触控高度等高级感细节。
+- 请求书・领收书作成模块：新增「作成」页面，可编辑发行方、客户、日期、
+  明细分项并实时预览，草稿自动保存在本机，PDF 导出为 Pro/InvoiceAI Pro 能力。
+- 作成模块升级为多草稿工作区：支持新建/重命名/复制/删除多份请求书，明细行
+  可上移/下移/复制，支持 CSV 导入明细分项和 CSV 导出（与 PDF 同为付费能力）。
+- 安全加固：依赖审计 0 漏洞；草稿数量/明细分行/CSV 导入均设上限，下载文件名
+  已过滤路径字符，HTML 输出转义覆盖单引号。
+
+Pro 工具按“成功完成一次转换”计费：打开工具不扣次数，转换成功后才扣减免费额度
+或 token；7 天试用也从第一次成功的 Pro 转换开始计算。
+
+Cloud AI Mode 属于后续阶段，默认关闭且不在 Phase 2 范围内。
+
+### 日本本土化与合规（2026-08-11 更新）
+
+- 默认界面为日语：侧边栏、首页、工具卡片、定价、License 管理、法律页面均使用
+  日本向け文案。
+- 日式视觉设计：蓝/朱红配色、细边框、低圆角、Yu Gothic UI / Hiragino / Noto Sans JP
+  字体、印章式“書”标志、导航活动项朱红竖线、区块标题竖线、首页信任徽章
+  （プライバシー重視 / 日本語UI / 会計ソフト連携）。
+- 全面重设计（2026-08-11）：首页改为左对齐文案 + 印章数据卡的不对称布局，
+  深蓝工作区头部、卡片 hover 朱红顶线、统一 8px 圆角、无负字距；桌面与移动端
+  均无横向溢出。
+- 第二次全面重设计（2026-08-11）：按本机已安装的设计 skill（high-end /
+  minimalist / taste）统一为“墨色 + 单一朱红 accent”系统：单强调色、白色工作台
+  窗口预览、柔和嵌入式阴影、8px 圆角、无渐变装饰；侧边栏与主区同底色，视觉更
+  收敛。
+- 完全重设计（2026-08-11）：移除侧边栏，改为顶部导航外壳；工具区从卡片网格
+  改为横向可扫描列表行；请求书 AI、定价、法律页面统一沿用新外壳，移动端导航
+  自动折行并横向滚动。
+- 从零重设计（2026-08-11）：新建独立设计系统 `src/japan.css`，不再继承旧
+  App.css 的视觉规则；首页重写为 `src/components/Home.tsx`，采用“编辑目录”
+  结构：大标题 + 请求书预览卡 + 01/02/03 安心要点 + 双栏工具目录 + 升级条。
+  pricing / invoice / legal 继续使用同一套新 CSS。
+- 可用性与布局优化（2026-08-11）：补齐进度条、工具操作区等共享组件样式；
+  移动端顶部导航折行更紧凑，首页首屏更短，目录行保证 52px 点击高度；修复后
+  桌面/移动端均无横向溢出。预览截图保存为 `.ui-preview-home.png` 与
+  `.ui-preview-invoice.png`。
+- 配色重调（2026-08-11）：按已安装 skill 的 Soft Structuralism / 单强调色
+  原则，将主色从朱红改为低饱和深森林绿，背景使用冷白灰，默认主题切换为浅色，
+  更符合日本 B2B 工具的信任感。
+- 可读性与排版优化（2026-08-11）：基础字号提升到 15px，正文行高 1.7，次级文字
+  最小 12px；首页目录行改为 64px 高的大卡片并加大间距；表单、字段、状态徽章、
+  定价、法律页字号全面上调，降低 muted 文字与背景的对比度问题。预览截图更新为
+  `.ui-preview-home.png`、`.ui-preview-invoice.png`、`.ui-preview-tool.png`。
+- 法律页面包含日语/中文/英语三种语言的隐私政策、服务条款、退款政策、特定商取引法
+  に基づく表記、免责声明。
+- 隐私政策补充日本个人信息保护法（PIPA）、匿名改进元数据（默认关闭）和 Cloud AI
+  （默认关闭）条款。
+- 所有法律内容为模板，正式上线前需由人工替换实际事业者信息并审核。
+
+### 基础设施完善（2026-08-11 自动完善）
+
+- 批量处理的“暂停/再開”已修复，可以真正恢复未完成的 OCR 队列。
+- OCR 首载瘦身：默认只加载日语语言包，首次识别实测约 5.8MB；OCR 工具可选
+  英语/中文，请求书 AI 默认日语识别。
+- `server.cjs` 已支持 `invoice_pro / invoice_tokens` 授权分流，Node/Docker 部署时
+  InvoiceAI 产品不会再被误判为普通 Pro。
+- 請求書AI 的客户、批次、文件、模板和修正记录已迁移到 IndexedDB，旧
+  localStorage 数据会在首次加载时自动迁移；IndexedDB 不可用时回退到
+  localStorage。
+- 新增全局 i18n 框架（`src/lib/i18n.ts`）和顶栏语言切换器，App 外壳、首页、
+  定价、License、命令面板、法律页面和請求書AI 工作区已接入日/英/中切换。
+
+### P1 功能增量（2026-08-11 自动完善）
+
+- kintone 导入 CSV：在导出区新增 `kintone用CSV`，包含字段名、数据类型行和明细行。
+- 模板跨客户复制：模板列表可为每个模板选择复制到其他客户。
+- 税理士版多客户 gating：免费/个人包只能管理 1 个客户，InvoiceAI Pro（税理士版）
+  解锁多客户工作区。
+- 全局清除数据：合规面板新增“すべてのローカルデータを消去”，一键清空 IndexedDB
+  和 localStorage 中的請求書AI数据。
+- 国税厅登録番号 CSV 本地照合：选择国税厅公表网站下载的 CSV，在本机比对当前
+  发票的注册号，显示登録済み/未登録/照合対象外，文件不出设备。
 
 | Tool | Description |
 |------|-------------|
@@ -16,8 +133,8 @@ license-key activation for paid Pro access.
 | Split PDF | Split every page into its own PDF |
 | PDF to Images | Render PDF pages as high-res PNG files |
 | Images to PDF | Combine PNG, JPEG, WebP, and BMP images into one PDF |
-| Image Convert | Convert between PNG, JPEG, WebP, and BMP |
-| Image Compress | Reduce image file size while preserving quality |
+| Image Convert | Convert between PNG, JPEG, WebP, and BMP, one by one or in batch |
+| Image Compress | Reduce image file size while preserving quality, with batch mode |
 | PDF Watermark | Add diagonal text watermarks to every page |
 | PDF Table Extract | Extract tables from PDF into Excel |
 | PDF Encrypt / Decrypt | Protect PDFs with a password or remove one |
@@ -43,12 +160,13 @@ Pro users get:
 - All OCR languages
 - Priority support
 
-Plans are defined in `src/config/billing.ts`:
+Plans are defined in `src/config/billing.ts`. Displayed prices are reference
+prices in JPY and must match the prices configured in Creem:
 
-- Pro Monthly: $6.99/month
-- Pro Annual: $4.99/month, billed yearly
-- 50 Conversion Pack: $9.99 one-time
-- Lifetime: $99 one-time
+- Pro Monthly: ¥980/month
+- Pro Annual: ¥9,800/year
+- 50 Conversion Pack: ¥1,980 one-time
+- Lifetime: ¥9,800 one-time
 
 The paywall is client-side, which is appropriate for a private, local-processing
 tool. For stricter entitlement enforcement you would need to move processing or
@@ -184,6 +302,9 @@ npm run build
 npm run dev      # Start Vite at http://localhost:5173
 npm run build    # Type-check and build dist/
 npm run lint     # Run oxlint
+npm test         # Run Node-based invoice unit tests
+npm run test:e2e # Headless Edge E2E: template copy and multi-client gating
+npm run test:e2e:tools # Headless Edge E2E: all 16 tool routes render correctly
 npm run preflight # Check config, lint, build, and verify dist files/placeholders
 npm run deploy -- --platform vercel   # Preflight, then deploy to Vercel
 npm run deploy -- --platform netlify  # Preflight, then deploy to Netlify
@@ -208,6 +329,9 @@ All file processing happens locally. The only network requests are:
   static assets (no OCR content is sent to a CDN)
 - Hosted payment pages when a user chooses to buy
 - License validation through `/api/license`
+- Anonymous layout metadata to `/api/metadata` only after the user explicitly
+  enables sharing; payloads contain layout fingerprints and field names, never
+  document content, amounts, or issuer names
 
 No uploaded file, converted document, or extracted text is sent to the app's
 server.

@@ -1,20 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="ja">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="index,follow" />
-    <title>Extract Text from Scanned PDF Online - Free OCR Without Uploading</title>
-    <meta name="description" content="Turn a scanned PDF into editable text with browser-based OCR. Render pages to PNG with FormatToolkit, then recognize English or Chinese text without uploading the file." />
+    <title>スキャンPDFからテキスト抽出｜ブラウザ内OCR（アップロード不要）</title>
+    <meta name="description" content="スキャンPDFをブラウザ内のOCRで編集可能なテキストに変換。PDFをPNG化して日本語・英語・簡体字中国語を認識。ファイルをアップロードしません。" />
     <link rel="canonical" href="%SITE_URL%/seo/ocr-scanned-pdf-to-text.html" />
-    <meta property="og:title" content="Extract Text from Scanned PDF Online - Free OCR Without Uploading" />
-    <meta property="og:description" content="Turn a scanned PDF into editable text with browser-based OCR. Render pages to PNG with FormatToolkit, then recognize English or Chinese text without uploading." />
+    <meta property="og:title" content="スキャンPDFからテキスト抽出｜ブラウザ内OCR（アップロード不要）" />
+    <meta property="og:description" content="スキャンPDFをブラウザ内のOCRで編集可能なテキストに変換。PDFをPNG化して日本語・英語・簡体字中国語を認識。ファイルをアップロードしません。" />
     <meta property="og:url" content="%SITE_URL%/seo/ocr-scanned-pdf-to-text.html" />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="%SITE_URL%/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Extract Text from Scanned PDF Online - Free OCR Without Uploading" />
-    <meta name="twitter:description" content="Turn a scanned PDF into editable text with browser-based OCR. Render pages to PNG with FormatToolkit, then recognize English or Chinese text without uploading." />
+    <meta name="twitter:title" content="スキャンPDFからテキスト抽出｜ブラウザ内OCR（アップロード不要）" />
+    <meta name="twitter:description" content="スキャンPDFをブラウザ内のOCRで編集可能なテキストに変換。PDFをPNG化して日本語・英語・簡体字中国語を認識。ファイルをアップロードしません。" />
     <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
     <script type="application/ld+json">
     {
@@ -23,26 +23,26 @@
       "mainEntity": [
         {
           "@type": "Question",
-          "name": "Can FormatToolkit OCR a scanned PDF directly?",
+          "name": "書類AIでスキャンPDFを直接OCRできますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "The OCR tool reads PNG, JPG, WebP, and BMP images. For a scanned PDF, render each page to PNG with the PDF to Images tool, then run OCR on each PNG."
+            "text": "OCR文字認識ツールはPNG、JPG、WebP、BMP画像に対応しています。スキャンPDFの場合は、PDFを画像に変換ツールで各ページをPNG化してからOCRを実行してください。"
           }
         },
         {
           "@type": "Question",
-          "name": "Does OCR upload my document?",
+          "name": "OCRで文書がアップロードされますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. Tesseract runs in the browser with engine and language files served from FormatToolkit's own static assets. Your image and recognized text stay on your device."
+            "text": "いいえ。Tesseractはブラウザ内で動作し、エンジンと言語データは書類AIの静的アセットから読み込まれます。画像と認識テキストは端末内に留まります。"
           }
         },
         {
           "@type": "Question",
-          "name": "Which languages are supported?",
+          "name": "対応している言語は？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "English and Simplified Chinese are bundled. Other languages may be added in future releases."
+            "text": "日本語、英語、簡体字中国語が同梱されています。他の言語は今後のリリースで追加される場合があります。"
           }
         }
       ]
@@ -50,96 +50,96 @@
     </script>
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
-      body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: #f6f7fb; color: #141925; line-height: 1.65; }
+      body { font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: #f4f7f5; color: #14201b; line-height: 1.65; }
       .wrap { max-width: 860px; margin: 0 auto; padding: 40px 22px 72px; }
       .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 34px; flex-wrap: wrap; }
       .brand { font-weight: 700; font-size: 17px; letter-spacing: 0; }
-      .brand span { color: #2563eb; }
+      .brand span { color: #155f45; }
       .nav a { color: #4b5563; text-decoration: none; font-size: 14px; margin-left: 16px; }
       h1 { font-size: 34px; line-height: 1.15; letter-spacing: 0; margin-bottom: 14px; }
       .lead { font-size: 17px; color: #4b5563; margin-bottom: 28px; }
-      .cta { display: inline-block; background: #2563eb; color: #fff; border-radius: 8px; padding: 12px 18px; font-weight: 600; text-decoration: none; margin-bottom: 34px; }
-      section { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 22px 24px; margin-bottom: 18px; }
+      .cta { display: inline-block; background: #155f45; color: #fff; border-radius: 8px; padding: 12px 18px; font-weight: 600; text-decoration: none; margin-bottom: 34px; }
+      section { background: #fff; border: 1px solid #d8dfdc; border-radius: 8px; padding: 22px 24px; margin-bottom: 18px; }
       h2 { font-size: 21px; letter-spacing: 0; margin-bottom: 12px; }
       p { color: #374151; margin-bottom: 10px; }
       ol, ul { margin: 10px 0 12px 22px; color: #374151; }
       li { margin-bottom: 6px; }
-      code { background: #eef2ff; color: #1d4ed8; border-radius: 4px; padding: 1px 6px; font-size: 13px; }
-      .note { background: #eff6ff; border-left: 3px solid #2563eb; padding: 12px 14px; border-radius: 4px; margin-top: 12px; }
+      code { background: #e6efe9; color: #173c2e; border-radius: 4px; padding: 1px 6px; font-size: 13px; }
+      .note { background: #eaf3ee; border-left: 3px solid #155f45; padding: 12px 14px; border-radius: 4px; margin-top: 12px; }
       .faq-item { margin-bottom: 14px; }
       .faq-item strong { display: block; margin-bottom: 4px; }
       footer { margin-top: 28px; color: #6b7280; font-size: 13px; }
-      footer a { color: #2563eb; text-decoration: none; margin-right: 12px; }
+      footer a { color: #155f45; text-decoration: none; margin-right: 12px; }
       @media (max-width: 640px) { h1 { font-size: 27px; } .wrap { padding: 24px 16px 56px; } }
     </style>
   </head>
   <body>
     <div class="wrap">
       <header class="top">
-        <div class="brand">Format<span>Toolkit</span></div>
+        <div class="brand">書類<span>AI</span></div>
         <nav class="nav">
-          <a href="%SITE_URL%/">All tools</a>
-          <a href="%SITE_URL%/#/pricing">Pricing</a>
+          <a href="%SITE_URL%/">すべてのツール</a>
+          <a href="%SITE_URL%/#/pricing">料金</a>
         </nav>
       </header>
 
-      <h1>Extract Text from Scanned PDF Online</h1>
-      <p class="lead">FormatToolkit turns scanned pages into editable text with OCR that runs in your browser. Render the PDF to PNGs, run OCR on each page, and download the result without uploading the document.</p>
-      <a class="cta" href="%SITE_URL%/#/tool/ocr">Open OCR Recognition tool</a>
+      <h1>スキャンPDFからテキストを抽出</h1>
+      <p class="lead">書類AIはブラウザ内で動作するOCRを使って、スキャンしたページを編集可能なテキストに変換します。PDFをPNG化し、各ページでOCRを実行して結果をダウンロード。文書をアップロードする必要はありません。</p>
+      <a class="cta" href="%SITE_URL%/#/tool/ocr">OCR文字認識ツールを開く</a>
 
       <section>
-        <h2>What this workflow actually does</h2>
-        <p>FormatToolkit does not have a single file picker that accepts PDFs for OCR, but the two-tool workflow is fully local: PDF to Images renders each page as a high-resolution PNG, and OCR Recognition runs Tesseract on those images in the browser.</p>
+        <h2>この作業フローでできること</h2>
+        <p>書類AIにPDFを直接OCRする単一のファイル選択はありませんが、2つのツールを使う作業フローはすべてローカルで完結します。PDFを画像に変換で各ページを高解像度PNG化し、OCR文字認識でブラウザ内のTesseractを実行します。</p>
         <ul>
-          <li>OCR supports PNG, JPG, WebP, and BMP images.</li>
-          <li>Bundled languages are English and Simplified Chinese.</li>
-          <li>On first use, the browser loads the bundled OCR engine and language data (~5 MB) from FormatToolkit's own static assets. Your image and text never leave the browser.</li>
-          <li>The OCR tool is part of Pro; free users get 3 Pro conversions per day plus a 7-day full Pro trial.</li>
-          <li>For best results, scan at 200+ DPI with straight, well-lit pages.</li>
+          <li>OCRはPNG、JPG、WebP、BMP画像に対応。</li>
+          <li>同梱言語は日本語、英語、簡体字中国語。</li>
+          <li>初回利用時に、書類AIの静的アセットからOCRエンジンと言語データ（約5MB）をブラウザに読み込みます。画像とテキストはブラウザから出ません。</li>
+          <li>OCR文字認識はPro機能。無料ユーザーは毎日3回のPro変換と7日間のProトライアルを利用できます。</li>
+          <li>精度を高めるには、200DPI以上で、まっすぐで明るく撮影されたページを用意してください。</li>
         </ul>
       </section>
 
       <section>
-        <h2>How to extract text from a scanned PDF without uploading</h2>
+        <h2>アップロードせずにスキャンPDFからテキストを抽出する手順</h2>
         <ol>
-          <li>Open <a href="%SITE_URL%/#/tool/pdf2img">PDF to Images</a> and drop in the scanned PDF.</li>
-          <li>Download the pages as PNGs, or use the ZIP button if you have Pro or trial access.</li>
-          <li>Open <a href="%SITE_URL%/#/tool/ocr">OCR Recognition</a> and drop the first page image.</li>
-          <li>Wait for the language pack and recognition to finish, then download the text file.</li>
-          <li>Repeat for each page, then combine the text files in your editor.</li>
+          <li><a href="%SITE_URL%/#/tool/pdf2img">PDFを画像に変換</a>を開き、スキャンPDFをドロップします。</li>
+          <li>ページをPNGとしてダウンロードします。Proまたはトライアル中ならZIPボタンも使えます。</li>
+          <li><a href="%SITE_URL%/#/tool/ocr">OCR文字認識</a>を開き、最初のページ画像をドロップします。</li>
+          <li>言語パックと認識が完了するまで待ち、テキストファイルをダウンロードします。</li>
+          <li>各ページで繰り返し、エディタでテキストファイルを結合します。</li>
         </ol>
-        <div class="note">Handwritten notes, very low contrast, heavy shadows, and rotated pages reduce accuracy. Straighten and crop pages before running OCR.</div>
+        <div class="note">手書き、コントラストの低い文字、影、傾いたページは精度を下げます。OCRを実行する前にページを回転・切り抜きして整えてください。</div>
       </section>
 
       <section>
-        <h2>Privacy and file handling</h2>
-        <p>The scanned page and the recognized text stay in your browser session. The OCR engine and language files are served from FormatToolkit's own static assets, so the image is not sent to a third-party OCR website or CDN.</p>
+        <h2>プライバシーとファイルの取り扱い</h2>
+        <p>スキャンしたページと認識されたテキストはブラウザセッション内に留まります。OCRエンジンと言語ファイルは書類AIの静的アセットから読み込まれるため、画像が第三者のOCRサイトやCDNに送信されることはありません。</p>
       </section>
 
       <section>
-        <h2>Frequently asked questions</h2>
+        <h2>よくある質問</h2>
         <div class="faq-item">
-          <strong>Can FormatToolkit OCR a scanned PDF directly?</strong>
-          <p>The OCR tool reads PNG, JPG, WebP, and BMP images. For a scanned PDF, render each page to PNG with the PDF to Images tool, then run OCR on each PNG.</p>
+          <strong>書類AIでスキャンPDFを直接OCRできますか？</strong>
+          <p>OCR文字認識ツールはPNG、JPG、WebP、BMP画像に対応しています。スキャンPDFの場合は、PDFを画像に変換ツールで各ページをPNG化してからOCRを実行してください。</p>
         </div>
         <div class="faq-item">
-          <strong>Does OCR upload my document?</strong>
-          <p>No. Tesseract runs in the browser with engine and language files served from FormatToolkit's own static assets. Your image and recognized text stay on your device.</p>
+          <strong>OCRで文書がアップロードされますか？</strong>
+          <p>いいえ。Tesseractはブラウザ内で動作し、エンジンと言語データは書類AIの静的アセットから読み込まれます。画像と認識テキストは端末内に留まります。</p>
         </div>
         <div class="faq-item">
-          <strong>Which languages are supported?</strong>
-          <p>English and Simplified Chinese are bundled. Other languages may be added in future releases.</p>
+          <strong>対応している言語は？</strong>
+          <p>日本語、英語、簡体字中国語が同梱されています。他の言語は今後のリリースで追加される場合があります。</p>
         </div>
         <div class="faq-item">
-          <strong>Why does OCR need an internet connection?</strong>
-          <p>It fetches the bundled engine and trained language data from FormatToolkit's own static assets the first time it runs. After that, the browser and service worker can cache them for offline repeats.</p>
+          <strong>OCRになぜインターネット接続が必要ですか？</strong>
+          <p>初回実行時に、同梱のエンジンと学習済み言語データを書類AIの静的アセットから取得するためです。以降はブラウザとサービスワーカーがキャッシュし、オフラインでも再利用できます。</p>
         </div>
       </section>
 
       <footer>
-        <a href="%SITE_URL%/">FormatToolkit</a>
-        <a href="%SITE_URL%/#/legal">Privacy, Terms, Refunds</a>
-        <a href="%SITE_URL%/#/pricing">Pricing</a>
+        <a href="%SITE_URL%/">書類AI</a>
+        <a href="%SITE_URL%/#/legal">利用規約・プライバシー・特定商取引法</a>
+        <a href="%SITE_URL%/#/pricing">料金</a>
       </footer>
     </div>
   </body>

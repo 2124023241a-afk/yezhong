@@ -1,5 +1,9 @@
 # FormatToolkit Go-Live Checklist
 
+> 日本市場向けの公開手順は [JAPANESE-LAUNCH-CHECKLIST.md](JAPANESE-LAUNCH-CHECKLIST.md)
+> を最優先にしてください。この文書は旧欧美版の記録であり、製品名・価格・
+> チャネルは現在の日本版と一致しない場合があります。
+
 Status: TODO - fill every `[待填写 ...]` value, complete the payment test, and
 deploy to a real domain.
 

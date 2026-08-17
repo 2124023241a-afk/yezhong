@@ -1,0 +1,181 @@
+import { useState } from "react";
+import { Archive, CheckCircle2, Database, Download, ShieldCheck, Trash2, Upload } from "lucide-react";
+import type { InvoiceItem } from "../../lib/invoice/types";
+import type { CorrectionLogEntry } from "../../lib/invoice/localDb";
+import { validateRegistrationNumber } from "../../lib/invoice/validators";
+import type { RegistrationLookupResult } from "../../lib/invoice/registrationLookup";
+import type { InvoiceT } from "./InvoiceHeader";
+import { FIELD_LABELS } from "../../lib/invoice/fieldLabels";
+
+interface Props {
+  t: InvoiceT;
+  items: InvoiceItem[];
+  corrections: CorrectionLogEntry[];
+  metadataConsent: boolean;
+  metadataSentCount: number;
+  exporting: boolean;
+  registrationMatches: RegistrationLookupResult | null;
+  registrationLookupBusy: boolean;
+  onToggleMetadata: (enabled: boolean) => void;
+  onDeleteMetadataData: () => void;
+  onClearCorrections: () => void;
+  onClearAllData: () => void;
+  onBackupData: () => void;
+  onRestoreData: (file: File) => void;
+  onLookupRegistration: (file: File) => void;
+  onExportEbunsho: () => void;
+}
+
+export default function CompliancePanel({
+  t,
+  items,
+  corrections,
+  metadataConsent,
+  metadataSentCount,
+  exporting,
+  registrationMatches,
+  registrationLookupBusy,
+  onToggleMetadata,
+  onDeleteMetadataData,
+  onClearCorrections,
+  onClearAllData,
+  onBackupData,
+  onRestoreData,
+  onLookupRegistration,
+  onExportEbunsho,
+}: Props) {
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const exportableCount = items.filter((item) => item.status === "review" || item.status === "confirmed").length;
+  let validCount = 0;
+  let invalidCount = 0;
+  let emptyCount = 0;
+  for (const item of items) {
+    const status = validateRegistrationNumber(item.fields.registrationNumber).status;
+    if (status === "valid") validCount++;
+    else if (status === "invalid") invalidCount++;
+    else emptyCount++;
+  }
+  const checklist = [
+    t("complianceStorageFormat"),
+    t("complianceSearch"),
+    t("complianceCategory"),
+    t("complianceRetention"),
+  ];
+
+  return (
+    <section className="invoice-compliance">
+      <div className="invoice-compliance-grid">
+        <div className="invoice-compliance-block">
+          <h3><Archive size={15} /> {t("complianceTitle")}</h3>
+          <p className="invoice-compliance-note">{t("complianceSummary")}</p>
+          <div className="invoice-check-list">
+            {checklist.map((label, index) => (
+              <label key={label}>
+                <input
+                  type="checkbox"
+                  checked={!!checked[index]}
+                  onChange={(e) => setChecked((prev) => ({ ...prev, [index]: e.target.checked }))}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+          <button onClick={onExportEbunsho} disabled={!exportableCount || exporting}>
+            {exporting ? t("processing") : <><Archive size={14} /> {t("complianceExport")}</>}
+          </button>
+          <p className="invoice-compliance-note">{t("complianceDisclaimer")}</p>
+        </div>
+
+        <div className="invoice-compliance-block">
+          <h3><CheckCircle2 size={15} /> {t("registrationNumber")}</h3>
+          <div className="invoice-reg-stats">
+            <span className="invoice-reg-valid">{t("registrationValid")}: {validCount}</span>
+            <span className="invoice-reg-invalid">{t("registrationInvalid")}: {invalidCount}</span>
+            <span className="invoice-reg-empty">{t("registrationEmpty")}: {emptyCount}</span>
+          </div>
+          <p className="invoice-compliance-note">{t("registrationNtaNote")}</p>
+          <label className="invoice-lookup-field">
+            <span>{t("registrationLookup")}</span>
+            <input
+              type="file"
+              accept=".csv,.txt,text/csv,text/plain"
+              disabled={registrationLookupBusy}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onLookupRegistration(file);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <p className="invoice-compliance-note">{t("registrationLookupHint")}</p>
+          {registrationMatches && (
+            <div className="invoice-lookup-result">
+              <strong>{t("registrationLookupResult")}</strong>
+              <span>{t("registrationRegistered")}: {registrationMatches.registered}</span>
+              <span>{t("registrationNotRegistered")}: {registrationMatches.notFound}</span>
+              <span>{t("registrationSkipped")}: {registrationMatches.skipped}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="invoice-compliance-block">
+          <h3><Database size={15} /> {t("metadataTitle")}</h3>
+          <p className="invoice-compliance-note">{t("metadataDescription")}</p>
+          <label className="invoice-meta-switch">
+            <input
+              type="checkbox"
+              checked={metadataConsent}
+              onChange={(e) => onToggleMetadata(e.target.checked)}
+            />
+            <span>{metadataConsent ? t("metadataOn") : t("metadataOff")}</span>
+          </label>
+          <div className="invoice-meta-actions">
+            <span>{t("metadataShared", { count: metadataSentCount })}</span>
+            <button className="btn-secondary" onClick={onDeleteMetadataData} disabled={!metadataSentCount && !metadataConsent}>
+              <Trash2 size={13} /> {t("metadataDelete")}
+            </button>
+          </div>
+          <div className="invoice-backup-actions">
+            <button className="btn-secondary" onClick={onBackupData}>
+              <Download size={13} /> {t("backupData")}
+            </button>
+            <label className="btn-secondary invoice-restore-label">
+              <Upload size={13} /> {t("restoreData")}
+              <input
+                type="file"
+                accept="application/json,.json"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onRestoreData(file);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+          <h4 className="invoice-corrections-title"><ShieldCheck size={13} /> {t("corrections")}</h4>
+          <div className="invoice-corrections">
+            {corrections.length === 0 && <p>{t("noCorrections")}</p>}
+            {corrections.slice(0, 8).map((entry) => {
+              const labelKey = FIELD_LABELS[entry.field];
+              return (
+                <div key={entry.id} className="invoice-correction-row">
+                  <span className="invoice-correction-field">{labelKey ? t(labelKey) : entry.field}</span>
+                  <span className="invoice-correction-value" title={`${entry.from} -> ${entry.to}`}>
+                    {entry.from || "—"} → {entry.to || "—"}
+                  </span>
+                  <time>{entry.at.slice(0, 10)}</time>
+                </div>
+              );
+            })}
+          </div>
+          <button className="btn-secondary" onClick={onClearCorrections} disabled={!corrections.length}>
+            <Trash2 size={13} /> {t("clearData")}
+          </button>
+          <button className="btn-secondary invoice-danger-button" onClick={onClearAllData}>
+            <Trash2 size={13} /> {t("clearAllData")}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Crown } from "lucide-react";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/useToast";
 import FileDropZone from "../components/FileDropZone";
 import { useBilling } from "../components/BillingContext";
 import { pdfToImages, downloadZip } from "../utils/converters";
+import { trackEvent } from "../lib/analytics";
 
 interface PageImage {
   dataUrl: string;
@@ -21,7 +22,9 @@ export default function PdfToImage() {
     setP(true);
     try {
       setImgs(await pdfToImages(fs[0]));
+      trackEvent("conversion_success", { tool: "pdf2img" });
     } catch (e: any) {
+      trackEvent("conversion_error", { tool: "pdf2img" });
       toast("error", e.message);
     }
     setP(false);
@@ -42,31 +45,31 @@ export default function PdfToImage() {
       );
       await downloadZip(files, "pdf-pages.zip");
     } catch (e: any) {
-      toast("error", e.message || "ZIP download failed");
+      toast("error", e.message || "ZIPのダウンロードに失敗しました");
     }
     setP(false);
   };
 
   return (
     <div className="tool-page">
-      <h2>PDF to Images</h2>
-      <p>Render each PDF page as a high-resolution PNG image. 2x resolution for crisp output.</p>
-      <FileDropZone accept=".pdf" onFiles={h} label="Drop PDF here" hint="PDF to high-res PNG images" />
-      {p && <div className="status"><div className="spinner" />Rendering pages...</div>}
+      <h2>PDFを画像に変換</h2>
+      <p>各ページを高解像度PNGに書き出します。くっきり見やすい2x解像度。</p>
+      <FileDropZone accept=".pdf" onFiles={h} label="PDFをここにドロップ" hint="PDFを高解像度PNGに" />
+      {p && <div className="status"><div className="spinner" />ページを描画中...</div>}
       {imgs.length > 0 && (
         <div>
           {hasZip ? (
-            <button onClick={downloadAll} disabled={p}>Download all as ZIP ({imgs.length} pages)</button>
+            <button onClick={downloadAll} disabled={p}>すべてZIPでダウンロード（{imgs.length}ページ）</button>
           ) : (
             <button className="btn-secondary" onClick={openUpgrade}>
-              <Crown size={14} /> ZIP batch download is Pro
+              <Crown size={14} /> ZIP一括ダウンロードはPro
             </button>
           )}
           <div className="image-grid">
             {imgs.map((img) => (
               <div key={img.index}>
-                <img src={img.dataUrl} alt={"Page " + (img.index + 1)} />
-                <a href={img.dataUrl} download={"page_" + (img.index + 1) + ".png"}>Page {img.index + 1}</a>
+                <img src={img.dataUrl} alt={img.index + 1 + "ページ"} />
+                <a href={img.dataUrl} download={"page_" + (img.index + 1) + ".png"}>{img.index + 1}ページ</a>
               </div>
             ))}
           </div>

@@ -1,0 +1,164 @@
+import { spawn, execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const PORT = Number(process.env.E2E_PRICING_PORT || 4182);
+const DEBUG_PORT = Number(process.env.E2E_PRICING_DEBUG_PORT || 9227);
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function findBrowser() {
+  const candidates = [
+    process.env.E2E_BROWSER_PATH,
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+  ].filter(Boolean);
+  return candidates.find((candidate) => existsSync(candidate)) || "msedge";
+}
+
+async function waitForJson(url, attempts = 40) {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return response;
+    } catch {}
+    await sleep(250);
+  }
+  throw new Error(`Timed out waiting for ${url}`);
+}
+
+async function connectCdp() {
+  await waitForJson(`http://127.0.0.1:${DEBUG_PORT}/json/version`);
+  let list = [];
+  for (let i = 0; i < 40; i++) {
+    list = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`).then((r) => r.json());
+    if (list.length) break;
+    await sleep(250);
+  }
+  const page = list.find((target) => target.type === "page");
+  if (!page) throw new Error("no page target");
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  let seq = 0;
+  const pending = new Map();
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++seq;
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  ws.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+    if (!msg.id || !pending.has(msg.id)) return;
+    const item = pending.get(msg.id);
+    pending.delete(msg.id);
+    if (msg.error) item.reject(new Error(msg.error.message));
+    else item.resolve(msg.result);
+  };
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = reject;
+  });
+  await send("Runtime.enable");
+  await send("Page.enable");
+  return { ws, send };
+}
+
+async function evaluate(send, expression) {
+  const res = await send("Runtime.evaluate", { expression, returnByValue: true });
+  if (res.exceptionDetails) throw new Error(res.exceptionDetails.text || "evaluation failed");
+  const raw = res.result.value;
+  return typeof raw === "string" ? JSON.parse(raw) : raw;
+}
+
+async function waitFor(send, selector) {
+  for (let i = 0; i < 40; i++) {
+    const ready = await evaluate(send, `JSON.stringify({ ready: !!document.querySelector(${JSON.stringify(selector)}) })`);
+    if (ready.ready) return;
+    await sleep(250);
+  }
+  throw new Error(`Timed out waiting for ${selector}`);
+}
+
+async function main() {
+  const server = spawn(
+    process.execPath,
+    ["node_modules/vite/bin/vite.js", "preview", "--port", String(PORT), "--strictPort"],
+    { cwd: ROOT, stdio: "ignore", windowsHide: true }
+  );
+  const profileDir = mkdtempSync(join(tmpdir(), "codex-e2e-pricing-"));
+  const browserPath = findBrowser();
+  const edge = spawn(
+    browserPath,
+    [
+      "--headless=new",
+      "--disable-gpu",
+      "--no-first-run",
+      `--remote-debugging-port=${DEBUG_PORT}`,
+      `--user-data-dir=${profileDir}`,
+      "about:blank",
+    ],
+    { stdio: "ignore", windowsHide: true }
+  );
+
+  try {
+    await waitForJson(`${BASE_URL}/`);
+    const { ws, send } = await connectCdp();
+    await send("Page.navigate", { url: `${BASE_URL}/?e2e_pricing=1#/pricing` });
+    await waitFor(send, ".pricing-page");
+    await sleep(400);
+    const state = await evaluate(
+      send,
+      `JSON.stringify({
+        hero: !!document.querySelector(".pricing-hero"),
+        trialBanner: !!document.querySelector(".pricing-trial-banner"),
+        moduleCards: document.querySelectorAll(".module-card").length,
+        taxSection: !!document.querySelector(".pricing-tax"),
+        compareTable: !!document.querySelector(".compare-table"),
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        error: document.body.innerText.includes("エラーが発生") || document.body.innerText.includes("Something went wrong")
+      })`
+    );
+    const passed = state.hero
+      && state.trialBanner
+      && state.moduleCards >= 5
+      && state.taxSection
+      && state.compareTable
+      && !state.error
+      && state.overflow <= 1;
+    console.log(JSON.stringify({ passed, result: state }, null, 2));
+    ws.close();
+
+    const version = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`).then((r) => r.json());
+    const browser = new WebSocket(version.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      browser.onopen = resolve;
+      browser.onerror = reject;
+    });
+    browser.send(JSON.stringify({ id: 1, method: "Browser.close" }));
+    if (!passed) process.exitCode = 1;
+  } finally {
+    server.kill();
+    edge.kill();
+    try {
+      if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(edge.pid), "/T", "/F"], { stdio: "ignore" });
+    } catch {}
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        rmSync(profileDir, { recursive: true, force: true });
+        break;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+    }
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

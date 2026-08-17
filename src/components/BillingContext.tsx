@@ -17,6 +17,10 @@ export interface BillingState {
   activateLicense: (key: string) => Promise<boolean>;
   deactivateLicense: () => Promise<void>;
   removeLicense: () => void;
+  invoicePlan: "invoice_pro" | "invoice_tokens" | null;
+  invoiceTokenBalance: number;
+  consumeInvoiceToken: () => number;
+  consumeProUse: () => boolean;
 }
 
 export const BillingContext = createContext<BillingState>({
@@ -35,6 +39,10 @@ export const BillingContext = createContext<BillingState>({
   activateLicense: async () => false,
   deactivateLicense: async () => {},
   removeLicense: () => {},
+  invoicePlan: null,
+  invoiceTokenBalance: 0,
+  consumeInvoiceToken: () => 0,
+  consumeProUse: () => true,
 });
 
 export function useBilling(): BillingState {

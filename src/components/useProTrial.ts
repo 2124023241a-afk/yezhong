@@ -1,48 +1,63 @@
-﻿import { useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { FREE_LIMITS, TRIAL_DAYS } from "../config/billing";
+import {
+  consumeProQuota,
+  freshProUsage,
+  isProTrialActive,
+  proQuotaRemaining,
+  type ProUsage,
+} from "../lib/proQuota";
 
 const STORAGE_KEY = "ft-pro-usage";
 
-interface Usage { date: string; count: number; firstUse: number; }
-
-function getUsage(): Usage {
+function getUsage(): ProUsage {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { date: parsed.date || "", count: parsed.count || 0, firstUse: typeof parsed.firstUse === "number" ? parsed.firstUse : Date.now() };
+      return {
+        date: typeof parsed.date === "string" ? parsed.date : "",
+        count: typeof parsed.count === "number" ? parsed.count : 0,
+        firstUse: typeof parsed.firstUse === "number" ? parsed.firstUse : Date.now(),
+      };
     }
-  } catch { /* ignore */ }
-  const fresh: Usage = { date: "", count: 0, firstUse: Date.now() };
+  } catch {
+    /* ignore */
+  }
+  const fresh = freshProUsage(0);
   saveUsage(fresh);
   return fresh;
 }
 
-function saveUsage(u: Usage) { localStorage.setItem(STORAGE_KEY, JSON.stringify(u)); }
+function saveUsage(u: ProUsage) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(u));
+}
 
 export function useProTrial() {
-  const [usage, setUsage] = useState<Usage>(getUsage);
-  const isTrial = Date.now() - usage.firstUse < TRIAL_DAYS * 24 * 60 * 60 * 1000;
-  const trialEndsAt = new Date(usage.firstUse + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const [usage, setUsage] = useState<ProUsage>(getUsage);
+  const isTrial = usage.firstUse > 0 && isProTrialActive(usage, TRIAL_DAYS);
+  const trialEndsAt = isTrial
+    ? new Date(usage.firstUse + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString()
+    : null;
 
-  const checkAndUse = useCallback((_toolId: string): boolean => {
+  const recordUse = useCallback((): boolean => {
     if (isTrial) return true;
-    const today = new Date().toDateString();
-    let u = getUsage();
-    if (u.date !== today) u = { date: today, count: 0, firstUse: u.firstUse };
-    if (u.count >= FREE_LIMITS.dailyConversions) return false;
-    u.count++;
-    saveUsage(u);
-    setUsage(u);
-    return true;
+    const current = getUsage();
+    if (current.firstUse === 0) {
+      const started = { ...current, firstUse: Date.now() };
+      saveUsage(started);
+      setUsage(started);
+      return true;
+    }
+    const result = consumeProQuota(current, FREE_LIMITS.dailyConversions);
+    saveUsage(result.usage);
+    setUsage(result.usage);
+    return result.allowed;
   }, [isTrial]);
 
-  const remaining = (() => {
-    if (isTrial) return FREE_LIMITS.dailyConversions;
-    const today = new Date().toDateString();
-    if (usage.date !== today) return FREE_LIMITS.dailyConversions;
-    return Math.max(0, FREE_LIMITS.dailyConversions - usage.count);
-  })();
+  const remaining = isTrial
+    ? FREE_LIMITS.dailyConversions
+    : proQuotaRemaining(usage, FREE_LIMITS.dailyConversions);
 
-  return { remaining, checkAndUse, limit: FREE_LIMITS.dailyConversions, isTrial, trialEndsAt };
+  return { remaining, recordUse, limit: FREE_LIMITS.dailyConversions, isTrial, trialEndsAt };
 }

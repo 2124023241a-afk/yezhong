@@ -14,6 +14,7 @@ RUN addgroup -S app && adduser -S app -G app
 COPY --from=build --chown=app:app /app/dist ./dist
 COPY --chown=app:app server.cjs .
 COPY --chown=app:app scripts ./scripts
+COPY --from=build --chown=app:app /app/server ./server
 USER app
 EXPOSE 5173
 CMD ["node", "server.cjs"]

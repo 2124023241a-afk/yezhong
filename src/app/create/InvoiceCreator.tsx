@@ -1,0 +1,635 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertCircle,
+  BookmarkPlus,
+  Building2,
+  ChevronDown,
+  ChevronUp,
+  CheckCircle2,
+  Copy,
+  Crown,
+  Download,
+  FileText,
+  Hash,
+  Plus,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { saveAs } from "file-saver";
+import { useBilling } from "../../components/BillingContext";
+import { useToast } from "../../components/useToast";
+import { htmlToPdf } from "../../utils/converters";
+import { trackEvent } from "../../lib/analytics";
+import {
+  applyCompanyProfile,
+  applyClientEntry,
+  companyProfileFromDraft,
+  draftTaxBreakdown,
+  draftCsv,
+  draftTotals,
+  draftsConsolidatedCsv,
+  dueDateForPaymentTerm,
+  duplicateDraft,
+  emptyDraft,
+  formatYen,
+  invoiceChecklist,
+  loadClientEntries,
+  loadCompanyProfile,
+  loadStoredDrafts,
+  newDraftId,
+  nextInvoiceNumber,
+  PAYMENT_TERM_LABELS,
+  PAYMENT_TERM_OPTIONS,
+  parseDraft,
+  parseDraftCsv,
+  removeClientEntry,
+  removeStoredDraft,
+  rowAmounts,
+  serializeClientEntries,
+  serializeCompanyProfile,
+  upsertClientEntry,
+  type InvoiceCompanyProfile,
+  type InvoiceClientEntry,
+  type InvoiceDraft,
+  type InvoiceDraftRow,
+  type StoredDraft,
+} from "../../lib/invoice/creator";
+
+const COMPLIANCE_LABELS: Record<string, string> = {
+  issuer: "発行元（自社名）",
+  registrationNumber: "登録番号（T+13桁）",
+  clientName: "請求先",
+  issueDate: "発行日",
+  rows: "明細（品名・単価）",
+  taxRate: "税率",
+  total: "合計金額",
+};
+
+const DRAFT_LIST_KEY = "ft-invoice-drafts-v1";
+const LEGACY_DRAFT_KEY = "ft-invoice-draft-v1";
+const COMPANY_PROFILE_KEY = "ft-invoice-company-v1";
+const CLIENT_MASTER_KEY = "ft-invoice-clients-v1";
+
+function esc(value: string | number): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeFilename(value: string): string {
+  return value.replace(/[\\/:*?"<>|]/g, "-").replace(/^\.+|\.+$/g, "").slice(0, 80) || "draft";
+}
+
+function buildHtml(draft: InvoiceDraft): string {
+  const totals = draftTotals(draft);
+  const taxRows = draftTaxBreakdown(draft)
+    .map(
+      (bucket) =>
+        `<tr><td style="padding:4px 8px">${bucket.rate > 0 ? `消費税（${bucket.rate}%）` : "非課税"}</td><td style="text-align:right;padding:4px 8px">${formatYen(bucket.tax)}</td></tr>`
+    )
+    .join("");
+  const typeLabel = draft.docType === "invoice" ? "請求書" : "領収書";
+  const rows = draft.rows
+    .map((row) => {
+      const amounts = rowAmounts(row);
+      return `<tr>
+        <td style="text-align:left;padding:8px;border-bottom:1px solid #e5e7eb">${esc(row.itemName || "-")}</td>
+        <td style="text-align:right;padding:8px;border-bottom:1px solid #e5e7eb">${row.quantity || ""}</td>
+        <td style="text-align:right;padding:8px;border-bottom:1px solid #e5e7eb">${row.unitPrice ? row.unitPrice.toLocaleString() : ""}</td>
+        <td style="text-align:right;padding:8px;border-bottom:1px solid #e5e7eb">${amounts.subtotal ? amounts.subtotal.toLocaleString() : ""}</td>
+      </tr>`;
+    })
+    .join("");
+  const dueRow =
+    draft.docType === "invoice" && draft.dueDate
+      ? `<tr><th style="text-align:left;padding:4px 8px">支払期限</th><td style="padding:4px 8px">${esc(draft.dueDate)}</td></tr>`
+      : "";
+  return `<div style="max-width:720px;margin:0 auto;background:#fff;color:#111827;font-family:'Hiragino Sans','Noto Sans JP','Yu Gothic UI',sans-serif">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #155f45;padding-bottom:16px">
+      <div>
+        <h1 style="margin:0;font-size:26px;font-weight:700">${typeLabel}</h1>
+        <p style="margin:4px 0 0;color:#4b5563;font-size:13px">No. ${esc(draft.invoiceNumber || "-")}</p>
+      </div>
+      <div style="text-align:right;font-size:13px">
+        <div style="font-weight:700">${esc(draft.issuer || "発行元未設定")}</div>
+        ${draft.registrationNumber ? `<div style="margin-top:2px">登録番号: ${esc(draft.registrationNumber)}</div>` : ""}
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:18px 0;font-size:13px">
+      <div><strong>${draft.docType === "invoice" ? "請求先" : "発行元"}</strong><div style="margin-top:2px">${esc(draft.clientName || "-")}</div>${draft.clientAddress ? `<div style="margin-top:2px;color:#4b5563">${esc(draft.clientAddress)}</div>` : ""}</div>
+      <div style="text-align:right">
+        <div>発行日: ${esc(draft.issueDate || "-")}</div>
+        ${dueRow}
+      </div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <thead><tr style="background:#eef2ef;color:#173c2e">
+        <th style="text-align:left;padding:8px">品名</th><th style="padding:8px">数量</th><th style="padding:8px">単価</th><th style="padding:8px">金額</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px;font-size:13px">
+      <table style="width:300px;border-collapse:collapse">
+        <tr><td style="padding:4px 8px">小計</td><td style="text-align:right;padding:4px 8px">${formatYen(totals.subtotal)}</td></tr>
+        ${taxRows}
+        <tr style="font-weight:700;border-top:1px solid #111827"><td style="padding:6px 8px">合計</td><td style="text-align:right;padding:6px 8px">${formatYen(totals.total)}</td></tr>
+      </table>
+    </div>
+    ${draft.notes ? `<p style="font-size:12px;color:#374151;margin-top:16px">備考: ${esc(draft.notes)}</p>` : ""}
+    ${draft.paymentTerm && draft.paymentTerm !== "custom" && PAYMENT_TERM_LABELS[draft.paymentTerm as keyof typeof PAYMENT_TERM_LABELS] ? `<p style="font-size:12px;color:#374151">支払条件: ${esc(PAYMENT_TERM_LABELS[draft.paymentTerm as keyof typeof PAYMENT_TERM_LABELS])}</p>` : ""}
+    ${draft.paymentMethod ? `<p style="font-size:12px;color:#374151">支払方法: ${esc(draft.paymentMethod)}</p>` : ""}
+    ${draft.bankInfo ? `<p style="font-size:12px;color:#374151">振込先: ${esc(draft.bankInfo)}</p>` : ""}
+    <p style="font-size:12px;color:#6b7280;margin-top:24px">書類AIで端末内作成・PDF出力。この書類は端末内で生成され、サーバーに送信されません。</p>
+  </div>`;
+}
+
+function field(
+  label: string,
+  value: string,
+  onChange: (value: string) => void,
+  placeholder = ""
+) {
+  return (
+    <label className="create-field">
+      <span>{label}</span>
+      <input type="text" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+    </label>
+  );
+}
+
+export default function InvoiceCreator() {
+  const { toast } = useToast();
+  const { isPro, isTrial, invoicePlan, invoiceTokenBalance, openUpgrade } = useBilling();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const initialCompanyProfile = loadCompanyProfile(localStorage.getItem(COMPANY_PROFILE_KEY));
+  const [drafts, setDrafts] = useState<StoredDraft[]>(() => {
+    const stored = loadStoredDrafts(localStorage.getItem(DRAFT_LIST_KEY));
+    if (stored.length) return stored;
+    const legacy = parseDraft(localStorage.getItem(LEGACY_DRAFT_KEY));
+    if (legacy) {
+      return [{ id: newDraftId(), name: "新規請求書", updatedAt: new Date().toISOString(), draft: legacy }];
+    }
+    const fresh = applyCompanyProfile(emptyDraft(), initialCompanyProfile);
+    fresh.invoiceNumber = nextInvoiceNumber([]);
+    return [{ id: newDraftId(), name: "新規請求書", updatedAt: new Date().toISOString(), draft: fresh }];
+  });
+  const [companyProfile, setCompanyProfile] = useState<InvoiceCompanyProfile | null>(initialCompanyProfile);
+  const [clientEntries, setClientEntries] = useState<InvoiceClientEntry[]>(() =>
+    loadClientEntries(localStorage.getItem(CLIENT_MASTER_KEY))
+  );
+  const [selectedClientId, setSelectedClientId] = useState("");
+  const [activeId, setActiveId] = useState<string>(() => drafts[0]?.id || "");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(true);
+  const prevSavedRef = useRef(saved);
+  const active = drafts.find((entry) => entry.id === activeId) || drafts[0];
+  const draft = active?.draft ?? emptyDraft();
+  const totals = useMemo(() => draftTotals(draft), [draft]);
+  const canExport =
+    isPro ||
+    isTrial ||
+    invoicePlan === "invoice_pro" ||
+    (invoicePlan === "invoice_tokens" && invoiceTokenBalance > 0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      localStorage.setItem(DRAFT_LIST_KEY, JSON.stringify(drafts));
+      localStorage.removeItem(LEGACY_DRAFT_KEY);
+      setSaved(true);
+    }, 350);
+    setSaved(false);
+    return () => window.clearTimeout(timer);
+  }, [drafts]);
+
+  useEffect(() => {
+    if (prevSavedRef.current === false && saved) {
+      toast("success", "保存しました");
+    }
+    prevSavedRef.current = saved;
+  }, [saved, toast]);
+
+  useEffect(() => {
+    localStorage.setItem(CLIENT_MASTER_KEY, serializeClientEntries(clientEntries));
+  }, [clientEntries]);
+
+  const patch = (part: Partial<InvoiceDraft>) => {
+    if (!active) return;
+    setDrafts((prev) =>
+      prev.map((entry) => (entry.id === active.id ? { ...entry, draft: { ...entry.draft, ...part } } : entry))
+    );
+  };
+
+  const patchRow = (index: number, part: Partial<InvoiceDraftRow>) => {
+    if (!active) return;
+    setDrafts((prev) =>
+      prev.map((entry) =>
+        entry.id === active.id
+          ? { ...entry, draft: { ...entry.draft, rows: entry.draft.rows.map((row, i) => (i === index ? { ...row, ...part } : row)) } }
+          : entry
+      )
+    );
+  };
+
+  const addRow = () => {
+    if (!active) return;
+    setDrafts((prev) =>
+      prev.map((entry) =>
+        entry.id === active.id
+          ? { ...entry, draft: { ...entry.draft, rows: [...entry.draft.rows, { itemName: "", quantity: 1, unitPrice: 0, taxRate: 10 }] } }
+          : entry
+      )
+    );
+  };
+
+  const removeRow = (index: number) => {
+    if (!active) return;
+    setDrafts((prev) =>
+      prev.map((entry) =>
+        entry.id === active.id
+          ? { ...entry, draft: { ...entry.draft, rows: entry.draft.rows.length > 1 ? entry.draft.rows.filter((_, i) => i !== index) : entry.draft.rows } }
+          : entry
+      )
+    );
+  };
+
+  const moveRow = (index: number, direction: -1 | 1) => {
+    if (!active) return;
+    const target = index + direction;
+    if (target < 0 || target >= draft.rows.length) return;
+    setDrafts((prev) =>
+      prev.map((entry) => {
+        if (entry.id !== active.id) return entry;
+        const rows = [...entry.draft.rows];
+        const [row] = rows.splice(index, 1);
+        rows.splice(target, 0, row);
+        return { ...entry, draft: { ...entry.draft, rows } };
+      })
+    );
+  };
+
+  const duplicateRow = (index: number) => {
+    if (!active) return;
+    setDrafts((prev) =>
+      prev.map((entry) => {
+        if (entry.id !== active.id) return entry;
+        const rows = [...entry.draft.rows];
+        rows.splice(index + 1, 0, { ...rows[index] });
+        return { ...entry, draft: { ...entry.draft, rows } };
+      })
+    );
+  };
+
+  const createNew = () => {
+    const id = newDraftId();
+    setSelectedClientId("");
+    setDrafts((prev) => {
+      const fresh = applyCompanyProfile(emptyDraft(), companyProfile);
+      fresh.invoiceNumber = nextInvoiceNumber(prev);
+      return [...prev, { id, name: "新規請求書", updatedAt: new Date().toISOString(), draft: fresh }];
+    });
+    setActiveId(id);
+  };
+
+  const saveCompanyProfile = () => {
+    const profile = companyProfileFromDraft(draft);
+    localStorage.setItem(COMPANY_PROFILE_KEY, serializeCompanyProfile(profile));
+    setCompanyProfile(profile);
+    toast("success", "自社情報を保存しました");
+  };
+
+  const applyNextNumber = () => {
+    patch({ invoiceNumber: nextInvoiceNumber(drafts) });
+    toast("success", "請求番号を採番しました");
+  };
+
+  const applyClient = (id: string) => {
+    const entry = clientEntries.find((item) => item.id === id);
+    if (!entry) return;
+    setSelectedClientId(id);
+    patch(applyClientEntry(draft, entry));
+    toast("success", "取引先を適用しました");
+  };
+
+  const saveClientEntry = () => {
+    const name = draft.clientName.trim();
+    if (!name) {
+      toast("error", "取引先名を入力してください");
+      return;
+    }
+    const existing = clientEntries.find((item) => item.name === name);
+    setClientEntries((prev) =>
+      upsertClientEntry(prev, {
+        id: existing?.id || newDraftId(),
+        name,
+        address: draft.clientAddress.trim(),
+        updatedAt: new Date().toISOString(),
+      })
+    );
+    toast("success", "取引先を登録しました");
+  };
+
+  const deleteClientEntry = (id: string) => {
+    const entry = clientEntries.find((item) => item.id === id);
+    if (!entry) return;
+    if (!window.confirm(`取引先「${entry.name}」を削除しますか？`)) return;
+    setClientEntries((prev) => removeClientEntry(prev, id));
+  };
+
+  const duplicateActive = () => {
+    if (!active) return;
+    const id = newDraftId();
+    setDrafts((prev) => [
+      ...prev,
+      { id, name: active.name + "（コピー）", updatedAt: new Date().toISOString(), draft: duplicateDraft(active.draft) },
+    ]);
+    setActiveId(id);
+  };
+
+  const deleteActive = () => {
+    if (!active) return;
+    if (!window.confirm(`「${active.name}」を削除しますか？`)) return;
+    if (drafts.length <= 1) {
+      setDrafts([{ id: newDraftId(), name: "新規請求書", updatedAt: new Date().toISOString(), draft: emptyDraft() }]);
+      setActiveId(drafts[0]?.id || "");
+      return;
+    }
+    const next = removeStoredDraft(drafts, active.id);
+    setDrafts(next);
+    setActiveId(next[0].id);
+  };
+
+  const renameActive = () => {
+    if (!active) return;
+    const name = window.prompt("名前を入力してください", active.name);
+    if (!name || !name.trim()) return;
+    setDrafts((prev) => prev.map((entry) => (entry.id === active.id ? { ...entry, name: name.trim() } : entry)));
+  };
+
+  const downloadPdf = async () => {
+    if (!canExport) {
+      openUpgrade();
+      return;
+    }
+    setBusy(true);
+    try {
+      const label = draft.docType === "invoice" ? "請求書" : "領収書";
+      const filename = `${label}_${safeFilename(draft.invoiceNumber || draft.issueDate || active?.name || "draft")}.pdf`;
+      await htmlToPdf(buildHtml(draft), filename);
+      toast("success", "PDFを作成しました");
+      trackEvent("invoice_pdf_created", { docType: draft.docType });
+    } catch (e: any) {
+      toast("error", e.message || "PDFの作成に失敗しました");
+    }
+    setBusy(false);
+  };
+
+  const downloadCsv = () => {
+    if (!canExport) {
+      openUpgrade();
+      return;
+    }
+    saveAs(new Blob(["\uFEFF" + draftCsv(draft)], { type: "text/csv;charset=utf-8" }), `${safeFilename(active?.name || "draft")}.csv`);
+    toast("success", "CSVを書き出しました");
+    trackEvent("invoice_draft_csv", { docType: draft.docType });
+  };
+
+  const downloadAllCsv = () => {
+    if (!canExport) {
+      openUpgrade();
+      return;
+    }
+    const date = new Date().toISOString().slice(0, 10);
+    saveAs(
+      new Blob(["\uFEFF" + draftsConsolidatedCsv(drafts)], { type: "text/csv;charset=utf-8" }),
+      `invoices_${date}.csv`
+    );
+    toast("success", "全件CSVを書き出しました");
+    trackEvent("invoice_draft_all_csv", { count: drafts.length });
+  };
+
+  const importCsv = (file: File) => {
+    file.text().then((text) => {
+      const rows = parseDraftCsv(text);
+      if (!rows.length) {
+        toast("error", "CSVを読み込めませんでした（品名,数量,単価,税率 の形式で指定してください）");
+        return;
+      }
+      setDrafts((prev) =>
+        prev.map((entry) =>
+          entry.id === active.id ? { ...entry, draft: { ...entry.draft, rows } } : entry
+        )
+      );
+      toast("success", `${rows.length} 行を読み込みました`);
+    });
+  };
+
+  const downloadCsvExample = () => {
+    const csv = [
+      "品名,数量,単価,税率",
+      "システム導入支援,1,100000,10",
+      "保守サポート,1,20000,10",
+    ].join("\n");
+    saveAs(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }), "invoice-rows-example.csv");
+  };
+
+  return (
+    <div className="create-workspace">
+      <div className="create-toolbar">
+        <div>
+          <h2>請求書・領収書作成</h2>
+          <p>複数の書類を管理できます。入力内容はこの端末に自動保存されます。</p>
+        </div>
+        <div className="create-toolbar-actions">
+          <span className="create-saved">{saved ? "保存済み" : "保存中..."}</span>
+          <select
+            className="create-draft-select"
+            value={active?.id || ""}
+            onChange={(e) => setActiveId(e.target.value)}
+            aria-label="書類を選択"
+          >
+            {drafts.map((entry) => (
+              <option key={entry.id} value={entry.id}>{entry.name}</option>
+            ))}
+          </select>
+          <button className="btn-secondary" onClick={createNew} title="新規作成"><Plus size={14} /> 新規</button>
+          <button className="btn-secondary" onClick={duplicateActive} title="複製"><Copy size={14} /> 複製</button>
+          <button className="btn-secondary" onClick={renameActive} title="名前を変更"><FileText size={14} /> 名前</button>
+          <button className="btn-secondary create-danger" onClick={deleteActive} title="削除"><Trash2 size={14} /> 削除</button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            style={{ display: "none" }}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) importCsv(file);
+              e.target.value = "";
+            }}
+          />
+          <button className="btn-secondary" onClick={() => fileInputRef.current?.click()} title="明細CSVを読み込み">
+            <Upload size={14} /> CSV取込
+          </button>
+          <button className="btn-secondary" onClick={downloadCsvExample} title="CSV形式の例">
+            <FileText size={14} /> CSV形式の例
+          </button>
+          <button className="btn-secondary" onClick={saveCompanyProfile} title="発行元・登録番号・振込先を保存">
+            <Building2 size={14} /> 自社情報保存
+          </button>
+          <button className="btn-secondary" onClick={applyNextNumber} title="請求番号を自動採番">
+            <Hash size={14} /> 自動採番
+          </button>
+          <button className="btn-secondary" onClick={downloadCsv} disabled={busy} title="明細CSVを書き出し">
+            <Download size={14} /> CSV出力
+          </button>
+          <button className="btn-secondary" onClick={downloadAllCsv} disabled={busy} title="全件CSVを書き出し">
+            <Download size={14} /> 全件CSV
+          </button>
+          <button onClick={downloadPdf} disabled={busy}>
+            {canExport ? <Download size={14} /> : <Crown size={14} />} {busy ? "作成中..." : "PDFをダウンロード"}
+          </button>
+        </div>
+      </div>
+
+      <div className="create-grid">
+        <section className="create-form">
+          <div className="create-section-title">基本情報</div>
+          <div className="create-form-grid">
+            <label className="create-field create-field-wide">
+              <span>種別</span>
+              <select value={draft.docType} onChange={(e) => patch({ docType: e.target.value as InvoiceDraft["docType"] })}>
+                <option value="invoice">請求書</option>
+                <option value="receipt">領収書</option>
+              </select>
+            </label>
+            {field("発行元（自社名）", draft.issuer, (value) => patch({ issuer: value }), "株式会社サンプル商事")}
+            <div className="create-client-row">
+              <select value={selectedClientId} onChange={(e) => applyClient(e.target.value)} aria-label="取引先">
+                <option value="">取引先を選択</option>
+                {clientEntries.map((entry) => (
+                  <option key={entry.id} value={entry.id}>{entry.name}</option>
+                ))}
+              </select>
+              <button className="btn-secondary" onClick={saveClientEntry} title="現在の請求先を取引先として登録">
+                <BookmarkPlus size={14} /> 登録
+              </button>
+              {selectedClientId && (
+                <button
+                  className="btn-secondary create-danger"
+                  onClick={() => {
+                    deleteClientEntry(selectedClientId);
+                    setSelectedClientId("");
+                  }}
+                  title="選択中の取引先を削除"
+                >
+                  <Trash2 size={14} /> 削除
+                </button>
+              )}
+            </div>
+            {field(draft.docType === "invoice" ? "請求先（得意先名）" : "宛名", draft.clientName, (value) => patch({ clientName: value }), "株式会社サンプルクライアント")}
+            <label className="create-field create-field-wide">
+              <span>住所</span>
+              <input type="text" value={draft.clientAddress} onChange={(e) => patch({ clientAddress: e.target.value })} placeholder="東京都千代田区丸の内1-1-1" />
+            </label>
+            {field("番号", draft.invoiceNumber, (value) => patch({ invoiceNumber: value }), "INV-2026-0001")}
+            {field(
+              "発行日",
+              draft.issueDate,
+              (value) =>
+                patch({
+                  issueDate: value,
+                  ...(draft.paymentTerm && draft.paymentTerm !== "custom"
+                    ? { dueDate: dueDateForPaymentTerm(value, draft.paymentTerm) }
+                    : {}),
+                }),
+              "2026-08-15"
+            )}
+            {draft.docType === "invoice" && (
+              <label className="create-field">
+                <span>支払条件</span>
+                <select
+                  value={draft.paymentTerm || "custom"}
+                  onChange={(e) => {
+                    const term = e.target.value;
+                    patch({
+                      paymentTerm: term,
+                      dueDate: term === "custom" ? draft.dueDate : dueDateForPaymentTerm(draft.issueDate, term),
+                    });
+                  }}
+                >
+                  {PAYMENT_TERM_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {draft.docType === "invoice" && field("支払期限", draft.dueDate, (value) => patch({ dueDate: value }), "2026-09-15")}
+            {field("支払方法", draft.paymentMethod, (value) => patch({ paymentMethod: value }), "銀行振込")}
+            {field("振込先", draft.bankInfo, (value) => patch({ bankInfo: value }), "みずほ銀行 東京支店")}
+            {field("登録番号", draft.registrationNumber, (value) => patch({ registrationNumber: value }), "T1234567890123")}
+            <label className="create-field create-field-wide">
+              <span>備考</span>
+              <textarea value={draft.notes} onChange={(e) => patch({ notes: e.target.value })} placeholder="但し書きや備考" rows={2} />
+            </label>
+          </div>
+
+          <div className="create-section-title">明細</div>
+          <div className="create-rows">
+            <div className="create-row head">
+              <span>品名</span><span>数量</span><span>単価</span><span>税率(%)</span><span>税抜金額</span><span />
+            </div>
+            {draft.rows.map((row, index) => {
+              const amounts = rowAmounts(row);
+              return (
+                <div key={index} className="create-row">
+                  <input type="text" value={row.itemName} onChange={(e) => patchRow(index, { itemName: e.target.value })} placeholder="品名" />
+                  <input type="number" min="0" value={row.quantity} onChange={(e) => patchRow(index, { quantity: +e.target.value })} />
+                  <input type="number" min="0" value={row.unitPrice} onChange={(e) => patchRow(index, { unitPrice: +e.target.value })} />
+                  <input type="number" min="0" step="0.1" value={row.taxRate} onChange={(e) => patchRow(index, { taxRate: +e.target.value })} />
+                  <span className="create-row-amount">{amounts.subtotal ? formatYen(amounts.subtotal) : "-"}</span>
+                  <span className="create-row-controls">
+                    <button onClick={() => moveRow(index, -1)} title="上へ"><ChevronUp size={13} /></button>
+                    <button onClick={() => moveRow(index, 1)} title="下へ"><ChevronDown size={13} /></button>
+                    <button onClick={() => duplicateRow(index)} title="複製"><Copy size={13} /></button>
+                    <button onClick={() => removeRow(index)} title="削除"><Trash2 size={13} /></button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <button className="btn-secondary" onClick={addRow}><Plus size={14} /> 行を追加</button>
+
+          <div className="create-totals">
+            <div><span>小計</span><b>{formatYen(totals.subtotal)}</b></div>
+            {draftTaxBreakdown(draft).map((bucket) => (
+              <div key={bucket.rate}>
+                <span>{bucket.rate > 0 ? `消費税（${bucket.rate}%）` : "非課税"}</span>
+                <b>{formatYen(bucket.tax)}</b>
+              </div>
+            ))}
+            <div><span>合計</span><b>{formatYen(totals.total)}</b></div>
+          </div>
+          {draft.docType === "invoice" && (
+            <div className="create-compliance">
+              <h4 className="create-compliance-title">適格請求書チェック</h4>
+              <ul>
+                {invoiceChecklist(draft).map((item) => (
+                  <li key={item.key} className={item.ok ? "ok" : "missing"}>
+                    {item.ok ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
+                    {COMPLIANCE_LABELS[item.key]}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+
+        <section className="create-preview-wrap">
+          <div className="create-preview" dangerouslySetInnerHTML={{ __html: buildHtml(draft) }} />
+        </section>
+      </div>
+    </div>
+  );
+}
