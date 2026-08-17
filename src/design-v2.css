@@ -2435,6 +2435,77 @@ button.home-upgrade:hover {
   white-space: nowrap;
 }
 
+.invoice-ledger-paid {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 3px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.invoice-ledger-paid:hover {
+  border-color: var(--accent-strong);
+  color: var(--accent-strong);
+}
+
+.invoice-ledger-paid.status-paid {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.invoice-master-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--accent-strong);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.invoice-issuer-master-block {
+  grid-column: 1 / -1;
+}
+
+.invoice-issuer-master-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.invoice-issuer-master-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.invoice-issuer-master-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.invoice-issuer-master-count {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .invoice-compliance {
   padding-top: 12px;
 }

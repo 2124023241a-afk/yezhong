@@ -1,4 +1,5 @@
 import type { InvoiceBatch, InvoiceClient, InvoiceItem, InvoiceTemplate } from "./types";
+import type { IssuerProfile } from "./issuerMaster.ts";
 
 const ITEMS_KEY = "ft-invoice-items-v1";
 const BATCHES_KEY = "ft-invoice-batches-v1";
@@ -6,6 +7,7 @@ const TEMPLATES_KEY = "ft-invoice-templates-v1";
 const CLIENTS_KEY = "ft-invoice-clients-v1";
 const USAGE_KEY = "ft-invoice-usage-v1";
 const CORRECTIONS_KEY = "ft-invoice-corrections-v1";
+const ISSUER_MASTER_KEY = "ft-invoice-issuer-master-v1";
 const METADATA_CONSENT_KEY = "ft-invoice-metadata-consent";
 const METADATA_QUEUE_KEY = "ft-invoice-metadata-queue-v1";
 const METADATA_SENT_KEY = "ft-invoice-metadata-sent-v1";
@@ -143,6 +145,14 @@ export function logCorrection(itemId: string, field: string, from: string, to: s
 export function clearCorrectionsForClient(clientId: string | undefined): void {
   const log = loadCorrectionLog().filter((entry) => entry.clientId !== clientId);
   writeJson(CORRECTIONS_KEY, log);
+}
+
+export function loadIssuerMaster(): IssuerProfile[] {
+  return readJson<IssuerProfile[]>(ISSUER_MASTER_KEY, []);
+}
+
+export function saveIssuerMaster(profiles: IssuerProfile[]): void {
+  writeJson(ISSUER_MASTER_KEY, profiles.slice(0, 200));
 }
 
 export function getMetadataConsent(): boolean {

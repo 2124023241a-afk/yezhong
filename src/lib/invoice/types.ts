@@ -75,6 +75,8 @@ export interface InvoiceItem {
   correctedAt?: string;
   fingerprint?: LayoutFingerprint;
   sourcePositions?: Partial<Record<InvoiceFieldKey, FieldPosition>>;
+  paymentStatus?: "unpaid" | "paid";
+  issuerMasterApplied?: InvoiceFieldKey[];
 }
 
 export interface InvoiceBatch {

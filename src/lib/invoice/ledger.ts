@@ -16,7 +16,12 @@ export interface LedgerRow {
   status: InvoiceItem["status"];
   templateName?: string;
   duplicateReasons: DuplicateMatch["reason"][];
+  paymentStatus: "unpaid" | "paid";
+  avgConfidence: number;
+  lowConfidenceCount: number;
 }
+
+const LOW_CONFIDENCE_THRESHOLD = 75;
 
 // Stable fields worth remembering per layout template. Invoice numbers,
 // dates, and amounts change per document and are never reused from memory.
@@ -41,6 +46,14 @@ export function normalizeKeyValue(value: string): string {
 
 function itemAmount(item: InvoiceItem): string {
   return item.fields.total || item.fields.amount || item.fields.subtotal || "";
+}
+
+function confidenceStats(item: InvoiceItem): { avg: number; low: number } {
+  const values = Object.values(item.confidence).filter((value) => typeof value === "number" && value > 0);
+  if (!values.length) return { avg: 0, low: 0 };
+  const avg = Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
+  const low = values.filter((value) => value < LOW_CONFIDENCE_THRESHOLD).length;
+  return { avg, low };
 }
 
 export function findDuplicateCandidates(item: InvoiceItem, history: InvoiceItem[]): DuplicateMatch[] {
@@ -111,6 +124,10 @@ function duplicateLabel(reason: DuplicateMatch["reason"]): string {
   return reason === "number" ? "同一番号" : "同額・同月";
 }
 
+function paymentStatusLabel(status: "unpaid" | "paid"): string {
+  return status === "paid" ? "入金済み" : "未入金";
+}
+
 export function buildLedgerRows(
   items: InvoiceItem[],
   duplicateMap: Record<string, DuplicateMatch[]>,
@@ -119,24 +136,30 @@ export function buildLedgerRows(
   const templateNames = new Map(templates.map((template) => [template.id, template.name]));
   const rows = items
     .filter((item) => item.status === "review" || item.status === "confirmed")
-    .map((item) => ({
-      id: item.id,
-      date: item.fields.issueDate || "",
-      docType: item.fields.docType,
-      issuer: item.fields.issuer || "未設定",
-      number: item.fields.invoiceNumber || item.fields.receiptNumber || "",
-      total: itemAmount(item),
-      status: item.status,
-      templateName: item.templateId ? templateNames.get(item.templateId) : undefined,
-      duplicateReasons: (duplicateMap[item.id] || []).map((match) => match.reason),
-    }));
+    .map((item) => {
+      const stats = confidenceStats(item);
+      return {
+        id: item.id,
+        date: item.fields.issueDate || "",
+        docType: item.fields.docType,
+        issuer: item.fields.issuer || "未設定",
+        number: item.fields.invoiceNumber || item.fields.receiptNumber || "",
+        total: itemAmount(item),
+        status: item.status,
+        templateName: item.templateId ? templateNames.get(item.templateId) : undefined,
+        duplicateReasons: (duplicateMap[item.id] || []).map((match) => match.reason),
+        paymentStatus: item.paymentStatus || "unpaid",
+        avgConfidence: stats.avg,
+        lowConfidenceCount: stats.low,
+      };
+    });
   rows.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   return rows;
 }
 
 export function ledgerCsv(rows: LedgerRow[]): string {
   const lines: (string | number)[][] = [
-    ["日付", "種別", "発行元", "番号", "合計金額", "状態", "テンプレート", "重複"],
+    ["日付", "種別", "発行元", "番号", "合計金額", "状態", "テンプレート", "重複", "支払状況", "平均信頼度", "低信頼度"],
   ];
   for (const row of rows) {
     lines.push([
@@ -148,16 +171,23 @@ export function ledgerCsv(rows: LedgerRow[]): string {
       statusLabel(row.status),
       row.templateName || "",
       row.duplicateReasons.map(duplicateLabel).join(" / "),
+      paymentStatusLabel(row.paymentStatus),
+      row.avgConfidence,
+      row.lowConfidenceCount,
     ]);
   }
   return lines.map((line) => line.map((cell) => csvCell(cell)).join(",")).join("\r\n");
 }
 
-export function ledgerTotals(rows: LedgerRow[]): { count: number; total: number } {
+export function ledgerTotals(rows: LedgerRow[]): { count: number; total: number; unpaidTotal: number } {
   let total = 0;
+  let unpaidTotal = 0;
   for (const row of rows) {
     const parsed = Number(String(row.total || "").replace(/,/g, ""));
-    if (Number.isFinite(parsed)) total += parsed;
+    if (Number.isFinite(parsed)) {
+      total += parsed;
+      if (row.paymentStatus !== "paid") unpaidTotal += parsed;
+    }
   }
-  return { count: rows.length, total };
+  return { count: rows.length, total, unpaidTotal };
 }

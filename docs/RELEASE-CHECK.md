@@ -52,6 +52,22 @@ Commands and results below were produced from the production build served by
   template learning, accounting import accuracy).
 - `npm test` is 43/43; lint and build pass.
 
+## 2026-08-17 second moat batch: payment status, issuer master, confidence dashboard
+
+- Transaction ledger now tracks 支払状況 per document: paid/unpaid toggle,
+  unpaid-only filter, unpaid balance in the header totals, and a 支払状況 column
+  in the CSV export. This mirrors Misoca's 売掛管理 without uploading data.
+- New 発行元マスタ (issuer master): confirmed documents teach stable issuer
+  fields (payment method, bank details, registration number, notes, item name);
+  the same issuer is auto-filled on later OCR or when the issuer field is edited.
+  Profiles are client-isolated, managed in the compliance panel, and included in
+  backup/restore. Pure helpers in `src/lib/invoice/issuerMaster.ts`.
+- Confidence dashboard: every ledger row shows average confidence and the
+  low-confidence field count, and both are included in the ledger CSV, so tax
+  accountants can spot documents that need manual review.
+- `npm test` is 45/45; lint, build, check-dist, invoice e2e, create e2e, and the
+  deep UI audit all pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

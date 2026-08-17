@@ -54,6 +54,13 @@ import {
   ledgerTotals,
   TEMPLATE_HINT_FIELDS,
 } from "../src/lib/invoice/ledger.ts";
+import {
+  applyIssuerProfile,
+  deleteIssuerProfile,
+  findIssuerProfile,
+  profileFromItem,
+  upsertIssuerProfile,
+} from "../src/lib/invoice/issuerMaster.ts";
 import { sanitizeCssValue } from "../src/lib/css.ts";
 import {
   buildInvoiceSummary,
@@ -259,9 +266,11 @@ test("invoice backup round-trips valid JSON and rejects malformed files", () => 
     items: [],
     templates: [],
     corrections: [],
+    issuerMaster: [],
   };
   const restored = parseBackup(serializeBackup(backup));
   assert.equal(restored?.clients.length, 1);
+  assert.equal(restored?.issuerMaster.length, 0);
   assert.equal(parseBackup("{bad json"), null);
   assert.equal(parseBackup(JSON.stringify({ schemaVersion: 2, clients: [], batches: [], items: [], templates: [], corrections: [] })), null);
 });
@@ -292,6 +301,10 @@ test("invoice backup sanitizer drops malformed records", () => {
       { id: "fix-1", itemId: "item-1", field: "issueDate", from: "", to: "2026-08-01", at: "2026-08-12T00:00:00.000Z" },
       { id: "", itemId: "item-1", field: "issueDate", from: "", to: "", at: "" },
     ],
+    issuerMaster: [
+      { issuer: "A社", clientId: "client-1", count: 2, lastSeen: "2026-08-12T00:00:00.000Z", paymentMethod: "振込" },
+      { issuer: "B社", count: "bad" },
+    ],
   };
   const sanitized = sanitizeBackup(backup);
   assert.equal(sanitized.clients.length, 1);
@@ -299,6 +312,7 @@ test("invoice backup sanitizer drops malformed records", () => {
   assert.equal(sanitized.items.length, 1);
   assert.equal(sanitized.templates.length, 1);
   assert.equal(sanitized.corrections.length, 1);
+  assert.equal(sanitized.issuerMaster.length, 1);
 });
 
 test("pro quota counts only on successful conversion", () => {
@@ -616,7 +630,7 @@ test("ledger rows sort, flag duplicates, and export CSV", () => {
   const base = makeItem().fields;
   const items = [
     makeItem({ id: "late", fields: { ...base, docType: "receipt", issuer: "C社", invoiceNumber: "", receiptNumber: "R-9", issueDate: "2026-09-01", amount: "500", total: "", subtotal: "" } }),
-    makeItem({ id: "first", fields: { ...base, docType: "invoice", issuer: "A社", invoiceNumber: "INV-001", issueDate: "2026-08-01", total: "11000" } }),
+    makeItem({ id: "first", paymentStatus: "paid", fields: { ...base, docType: "invoice", issuer: "A社", invoiceNumber: "INV-001", issueDate: "2026-08-01", total: "11000" } }),
     makeItem({ id: "dup", fields: { ...base, docType: "invoice", issuer: "A社", invoiceNumber: "INV-001", issueDate: "2026-08-02", total: "11000" } }),
   ];
   const duplicateMap = buildDuplicateMap(items);
@@ -630,10 +644,15 @@ test("ledger rows sort, flag duplicates, and export CSV", () => {
   assert.ok(csv.includes("INV-001"));
   assert.ok(csv.includes("同一番号"));
   assert.ok(csv.includes("R-9"));
+  assert.ok(csv.includes("入金済み"));
+  assert.ok(csv.includes("未入金"));
 
   const totals = ledgerTotals(rows);
   assert.equal(totals.count, 3);
   assert.equal(totals.total, 22500);
+  assert.equal(totals.unpaidTotal, 11500);
+  assert.equal(rows.find((row) => row.id === "first").paymentStatus, "paid");
+  assert.equal(rows.find((row) => row.id === "first").avgConfidence, 0);
 });
 
 test("template hints auto-fill stable fields and ignore changing fields", () => {
@@ -659,4 +678,66 @@ test("template hints auto-fill stable fields and ignore changing fields", () => 
   assert.equal(result.fields.invoiceNumber, "");
   assert.equal(result.confidence.issuer, 96);
   assert.equal(TEMPLATE_HINT_FIELDS.includes("invoiceNumber"), false);
+});
+
+test("issuer master learns stable fields from confirmed items", () => {
+  const base = makeItem().fields;
+  const item = makeItem({
+    id: "learn",
+    fields: {
+      ...base,
+      issuer: "株式会社サンプル商事",
+      registrationNumber: "T1234567890123",
+      paymentMethod: "振込",
+      bankInfo: "みずほ銀行",
+      invoiceNumber: "INV-2026-0001",
+    },
+  });
+  const profile = profileFromItem(item, "2026-08-17T00:00:00.000Z");
+  assert.ok(profile);
+  assert.equal(profile?.issuer, "株式会社サンプル商事");
+  assert.equal(profile?.bankInfo, "みずほ銀行");
+  assert.equal("invoiceNumber" in (profile || {}), false);
+  assert.equal(profileFromItem(makeItem({ fields: { ...base, issuer: "" } })), null);
+
+  const once = upsertIssuerProfile([], item, "2026-08-17T00:00:00.000Z");
+  assert.equal(once.length, 1);
+  assert.equal(once[0].count, 1);
+  const twice = upsertIssuerProfile(once, item, "2026-08-18T00:00:00.000Z");
+  assert.equal(twice.length, 1);
+  assert.equal(twice[0].count, 2);
+  assert.equal(twice[0].lastSeen, "2026-08-18T00:00:00.000Z");
+});
+
+test("issuer master auto-fills empty stable fields and respects client isolation", () => {
+  const profile = {
+    issuer: "A社",
+    registrationNumber: "T1234567890123",
+    paymentMethod: "振込",
+    bankInfo: "みずほ銀行",
+    count: 1,
+    lastSeen: "2026-08-17T00:00:00.000Z",
+    clientId: "client-1",
+  };
+  const base = makeItem().fields;
+  const empty = {
+    ...base,
+    issuer: "A社",
+    registrationNumber: "",
+    paymentMethod: "",
+    bankInfo: "",
+    invoiceNumber: "KEEP-ME",
+  };
+  const applied = applyIssuerProfile(empty, profile);
+  assert.equal(applied.fields.registrationNumber, "T1234567890123");
+  assert.equal(applied.fields.paymentMethod, "振込");
+  assert.equal(applied.fields.bankInfo, "みずほ銀行");
+  assert.equal(applied.fields.invoiceNumber, "KEEP-ME");
+  assert.deepEqual(applied.applied, ["registrationNumber", "paymentMethod", "bankInfo"]);
+
+  assert.equal(findIssuerProfile([profile], "A社", "client-1")?.issuer, "A社");
+  assert.equal(findIssuerProfile([profile], "A社", "client-2"), undefined);
+  const removed = deleteIssuerProfile([profile], "A社", "client-2");
+  assert.equal(removed.length, 1);
+  assert.equal(deleteIssuerProfile([profile], "A社", "client-1").length, 0);
 });

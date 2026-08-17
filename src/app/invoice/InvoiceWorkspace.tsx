@@ -34,11 +34,13 @@ import {
   loadInvoiceClientsAsync,
   loadInvoiceItemsAsync,
   loadInvoiceTemplatesAsync,
+  loadIssuerMasterAsync,
   saveCorrectionsAsync,
   saveInvoiceBatchesAsync,
   saveInvoiceClientsAsync,
   saveInvoiceItemsAsync,
   saveInvoiceTemplatesAsync,
+  saveIssuerMasterAsync,
 } from "../../lib/invoice/localDbAsync";
 import type {
   InvoiceBatch,
@@ -63,6 +65,13 @@ import {
   TEMPLATE_HINT_FIELDS,
 } from "../../lib/invoice/ledger.ts";
 import type { LedgerRow } from "../../lib/invoice/ledger";
+import {
+  applyIssuerProfile,
+  deleteIssuerProfile,
+  findIssuerProfile,
+  upsertIssuerProfile,
+} from "../../lib/invoice/issuerMaster.ts";
+import type { IssuerProfile } from "../../lib/invoice/issuerMaster";
 import {
   downloadBackupFile,
   parseBackup,
@@ -122,6 +131,7 @@ export default function InvoiceWorkspace() {
   const [items, setItems] = useState<InvoiceItem[]>([]);
   const [templates, setTemplates] = useState<InvoiceTemplate[]>([]);
   const [corrections, setCorrections] = useState<CorrectionLogEntry[]>([]);
+  const [issuerMaster, setIssuerMaster] = useState<IssuerProfile[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [dataReady, setDataReady] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -141,6 +151,7 @@ export default function InvoiceWorkspace() {
   const fileMapRef = useRef(new Map<string, File>());
   const pausedRef = useRef(false);
   const templatesRef = useRef(templates);
+  const issuerMasterRef = useRef(issuerMaster);
 
   const scheduleMetadataCountRefresh = useCallback(() => {
     window.setTimeout(() => {
@@ -179,6 +190,10 @@ export default function InvoiceWorkspace() {
     () => corrections.filter((entry) => entry.clientId === activeClientId),
     [activeClientId, corrections]
   );
+  const clientIssuerMaster = useMemo(
+    () => issuerMaster.filter((profile) => profile.clientId === activeClientId),
+    [activeClientId, issuerMaster]
+  );
   const batchCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const item of items) {
@@ -195,13 +210,15 @@ export default function InvoiceWorkspace() {
       loadInvoiceTemplatesAsync(),
       loadInvoiceClientsAsync(),
       loadCorrectionsAsync(),
-    ]).then(([loadedItems, loadedBatches, loadedTemplates, loadedClients, loadedCorrections]) => {
+      loadIssuerMasterAsync(),
+    ]).then(([loadedItems, loadedBatches, loadedTemplates, loadedClients, loadedCorrections, loadedIssuerMaster]) => {
       if (cancelled) return;
       setItems(loadedItems);
       setBatches(loadedBatches);
       setTemplates(loadedTemplates);
       setClients(loadedClients);
       setCorrections(loadedCorrections);
+      setIssuerMaster(loadedIssuerMaster);
       setActiveClientId(loadedClients[0]?.id || DEFAULT_CLIENT_ID);
       setDataReady(true);
     });
@@ -214,6 +231,11 @@ export default function InvoiceWorkspace() {
     templatesRef.current = templates;
     if (dataReady) void saveInvoiceTemplatesAsync(templates);
   }, [dataReady, templates]);
+
+  useEffect(() => {
+    issuerMasterRef.current = issuerMaster;
+    if (dataReady) void saveIssuerMasterAsync(issuerMaster);
+  }, [dataReady, issuerMaster]);
 
   useEffect(() => {
     if (dataReady) void saveInvoiceItemsAsync(items);
@@ -311,6 +333,9 @@ export default function InvoiceWorkspace() {
     const nextCorrections = corrections.filter((entry) => entry.clientId !== id);
     setCorrections(nextCorrections);
     void saveCorrectionsAsync(nextCorrections);
+    const nextMaster = issuerMaster.filter((profile) => profile.clientId !== id);
+    setIssuerMaster(nextMaster);
+    void saveIssuerMasterAsync(nextMaster);
     if (activeClientId === id) {
       const fallback = clients.find((client) => client.id !== id);
       setActiveClientId(fallback?.id || DEFAULT_CLIENT_ID);
@@ -321,7 +346,7 @@ export default function InvoiceWorkspace() {
     setMatchReasons({});
     setClosestScores({});
     toast("success", t("clientDeleted"));
-  }, [activeClientId, clients, corrections, t, toast]);
+  }, [activeClientId, clients, corrections, issuerMaster, t, toast]);
 
   const addFiles = useCallback((files: File[]) => {
     const supported = files.filter(isInvoiceFileSupported);
@@ -399,14 +424,25 @@ export default function InvoiceWorkspace() {
       const matchResult = matchTemplate(fingerprint, clientTemplates);
       const matched = matchResult.match;
       const extracted = extractFields(result.lines, pageWidth, pageHeight, matched?.template);
+      const issuerProfile = findIssuerProfile(issuerMasterRef.current, extracted.fields.issuer, activeClientId);
+      const appliedMaster = issuerProfile ? applyIssuerProfile(extracted.fields, issuerProfile) : null;
+      const masterConfidence = appliedMaster
+        ? {
+            ...extracted.confidence,
+            ...Object.fromEntries(
+              appliedMaster.applied.map((field) => [field, 96])
+            ) as Record<InvoiceFieldKey, number>,
+          }
+        : extracted.confidence;
       setItems((prev) => prev.map((item) =>
         item.id === itemId
           ? {
               ...item,
               status: "review",
               ocrText: result.text,
-              fields: extracted.fields,
-              confidence: extracted.confidence,
+              fields: appliedMaster?.fields ?? extracted.fields,
+              confidence: masterConfidence,
+              issuerMasterApplied: appliedMaster?.applied,
               templateId: matched?.template.id,
               fingerprint,
               sourcePositions: extracted.sourcePositions,
@@ -567,6 +603,14 @@ export default function InvoiceWorkspace() {
     );
     setItems(nextItems);
     syncBatchStatuses(nextItems);
+    const confirmed = nextItems.find((item) => item.id === itemId);
+    if (confirmed?.fields.issuer) {
+      setIssuerMaster((prev) => {
+        const next = upsertIssuerProfile(prev, confirmed);
+        void saveIssuerMasterAsync(next);
+        return next;
+      });
+    }
   }, [items, syncBatchStatuses]);
 
   const confirmHighConfidence = useCallback(() => {
@@ -580,6 +624,18 @@ export default function InvoiceWorkspace() {
     const count = nextItems.filter((item, index) => items[index]?.status === "review" && item.status === "confirmed").length;
     setItems(nextItems);
     syncBatchStatuses(nextItems);
+    const learned = nextItems.filter(
+      (item, index) =>
+        items[index]?.status === "review" && item.status === "confirmed" && !!item.fields.issuer
+    );
+    if (learned.length) {
+      setIssuerMaster((prev) => {
+        let next = prev;
+        for (const item of learned) next = upsertIssuerProfile(next, item);
+        void saveIssuerMasterAsync(next);
+        return next;
+      });
+    }
     if (count) toast("success", t("fileCount", { count }));
   }, [clientItems, items, syncBatchStatuses, threshold, t, toast]);
 
@@ -605,12 +661,29 @@ export default function InvoiceWorkspace() {
       queueMetadata({ correctionFields: [field], industry: industry || undefined });
       scheduleMetadataCountRefresh();
     }
+    let nextFields = { ...current.fields, [field]: value };
+    let masterApplied: InvoiceFieldKey[] | undefined;
+    if (field === "issuer" && value.trim()) {
+      const profile = findIssuerProfile(issuerMasterRef.current, value, current.clientId);
+      if (profile) {
+        const appliedResult = applyIssuerProfile(nextFields, profile);
+        nextFields = appliedResult.fields;
+        masterApplied = appliedResult.applied;
+      }
+    }
     setItems((prev) => prev.map((item) =>
       item.id === itemId
         ? {
             ...item,
-            fields: { ...item.fields, [field]: value },
-            confidence: { ...item.confidence, [field]: 100 },
+            fields: nextFields,
+            confidence: {
+              ...item.confidence,
+              [field]: 100,
+              ...(masterApplied?.length
+                ? Object.fromEntries(masterApplied.map((appliedField) => [appliedField, 96])) as Record<InvoiceFieldKey, number>
+                : {}),
+            },
+            issuerMasterApplied: masterApplied?.length ? masterApplied : item.issuerMasterApplied,
             status: item.status === "confirmed" ? "confirmed" : "review",
             correctedAt: new Date().toISOString(),
           }
@@ -668,6 +741,11 @@ export default function InvoiceWorkspace() {
   const clearAll = useCallback(() => {
     setItems((prev) => prev.filter((item) => item.clientId !== activeClientId));
     setBatches((prev) => prev.filter((batch) => batch.clientId !== activeClientId));
+    setIssuerMaster((prev) => {
+      const next = prev.filter((profile) => profile.clientId !== activeClientId);
+      void saveIssuerMasterAsync(next);
+      return next;
+    });
     setActiveBatchId("");
     setActiveIndex(0);
     setMatchScores({});
@@ -675,6 +753,13 @@ export default function InvoiceWorkspace() {
     setClosestScores({});
     setProgress({ done: 0, total: 0 });
   }, [activeClientId]);
+
+  const togglePayment = useCallback((itemId: string, paid: boolean) => {
+    setItems((prev) => prev.map((item) =>
+      item.id === itemId ? { ...item, paymentStatus: paid ? "paid" : "unpaid" } : item
+    ));
+    trackEvent("invoice_payment_toggle", { paid });
+  }, []);
 
   const exportBaseName = useMemo(() => {
     const parts = [activeClient?.name, activeBatch?.name].filter(Boolean);
@@ -831,6 +916,15 @@ export default function InvoiceWorkspace() {
     toast("success", t("dataCleared"));
   }, [activeClientId, corrections, t, toast]);
 
+  const deleteIssuer = useCallback((issuer: string) => {
+    setIssuerMaster((prev) => {
+      const next = deleteIssuerProfile(prev, issuer, activeClientId);
+      void saveIssuerMasterAsync(next);
+      return next;
+    });
+    toast("success", t("deleted"));
+  }, [activeClientId, t, toast]);
+
   const clearAllData = useCallback(() => {
     if (!window.confirm(t("clearAllDataConfirm"))) return;
     const keys = [
@@ -839,6 +933,7 @@ export default function InvoiceWorkspace() {
       "ft-invoice-templates-v1",
       "ft-invoice-clients-v1",
       "ft-invoice-corrections-v1",
+      "ft-invoice-issuer-master-v1",
       "ft-invoice-usage-v1",
       "ft-invoice-metadata-consent",
       "ft-invoice-metadata-queue-v1",
@@ -858,12 +953,13 @@ export default function InvoiceWorkspace() {
       items: items.map(({ previewDataUrl: _preview, ...item }) => item),
       templates,
       corrections,
+      issuerMaster,
     };
     const date = new Date().toISOString().slice(0, 10);
     downloadBackupFile(payload, `invoice-ai-backup-${date}.json`);
     toast("success", t("backupCreated"));
     trackEvent("invoice_backup");
-  }, [batches, clients, corrections, items, t, templates, toast]);
+  }, [batches, clients, corrections, items, issuerMaster, t, templates, toast]);
 
   const restoreData = useCallback(async (file: File) => {
     const text = await file.text();
@@ -879,18 +975,21 @@ export default function InvoiceWorkspace() {
     const restoredItems = sanitized.items as InvoiceItem[];
     const restoredTemplates = sanitized.templates as InvoiceTemplate[];
     const restoredCorrections = sanitized.corrections as CorrectionLogEntry[];
+    const restoredIssuerMaster = sanitized.issuerMaster as IssuerProfile[];
     fileMapRef.current.clear();
     setClients(restoredClients);
     setBatches(restoredBatches);
     setItems(restoredItems);
     setTemplates(restoredTemplates);
     setCorrections(restoredCorrections);
+    setIssuerMaster(restoredIssuerMaster);
     await Promise.all([
       saveInvoiceClientsAsync(restoredClients),
       saveInvoiceBatchesAsync(restoredBatches),
       saveInvoiceItemsAsync(restoredItems),
       saveInvoiceTemplatesAsync(restoredTemplates),
       saveCorrectionsAsync(restoredCorrections),
+      saveIssuerMasterAsync(restoredIssuerMaster),
     ]);
     setActiveClientId(restoredClients[0]?.id || DEFAULT_CLIENT_ID);
     setActiveBatchId("");
@@ -1034,11 +1133,13 @@ export default function InvoiceWorkspace() {
         templates={clientTemplates}
         duplicateMap={duplicateMap}
         onExportCsv={exportLedger}
+        onTogglePayment={togglePayment}
       />
       <CompliancePanel
         t={t}
         items={clientItems}
         corrections={clientCorrections}
+        issuerMaster={clientIssuerMaster}
         metadataConsent={metadataConsent}
         metadataSentCount={metadataSentCount}
         exporting={exporting}
@@ -1047,6 +1148,7 @@ export default function InvoiceWorkspace() {
         onToggleMetadata={toggleMetadata}
         onDeleteMetadataData={deleteMetadataData}
         onClearCorrections={clearCorrections}
+        onDeleteIssuer={deleteIssuer}
         onClearAllData={clearAllData}
         onBackupData={backupData}
         onRestoreData={(file) => void restoreData(file)}

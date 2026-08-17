@@ -3,6 +3,7 @@ import { Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, RotateCw } from "
 import { requiredFieldKeys } from "../../lib/invoice/extractors";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
 import type { DuplicateMatch } from "../../lib/invoice/ledger";
+import { FIELD_LABELS } from "../../lib/invoice/fieldLabels";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
 import type { InvoiceDocType, InvoiceFieldKey, InvoiceItem, InvoiceItemStatus } from "../../lib/invoice/types";
 import type { InvoiceT } from "./InvoiceHeader";
@@ -224,6 +225,18 @@ export default function ReviewPanel({
                       {duplicates[current.id]
                         .map((match) => (match.reason === "number" ? t("duplicateNumber") : t("duplicateAmount")))
                         .join(" / ")}
+                    </span>
+                  ) : null}
+                  {current.issuerMasterApplied?.length ? (
+                    <span className="invoice-master-note">
+                      {t("issuerMasterApplied", {
+                        fields: current.issuerMasterApplied
+                          .map((key) => {
+                            const labelKey = FIELD_LABELS[key];
+                            return labelKey ? t(labelKey) : key;
+                          })
+                          .join(" / "),
+                      })}
                     </span>
                   ) : null}
                 </div>

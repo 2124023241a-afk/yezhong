@@ -1,15 +1,18 @@
 import type { InvoiceBatch, InvoiceClient, InvoiceItem, InvoiceTemplate } from "./types";
 import type { CorrectionLogEntry } from "./localDb";
+import type { IssuerProfile } from "./issuerMaster.ts";
 import {
   loadInvoiceBatches,
   loadInvoiceClients,
   loadInvoiceItems,
   loadInvoiceTemplates,
   loadCorrectionLog,
+  loadIssuerMaster,
   saveInvoiceBatches,
   saveInvoiceClients,
   saveInvoiceItems,
   saveInvoiceTemplates,
+  saveIssuerMaster,
 } from "./localDb";
 
 const DB_NAME = "ft-invoice-ai";
@@ -59,6 +62,7 @@ const BATCHES_KEY = "batches";
 const TEMPLATES_KEY = "templates";
 const CLIENTS_KEY = "clients";
 const CORRECTIONS_KEY = "corrections";
+const ISSUER_MASTER_KEY = "issuerMaster";
 
 async function loadOrMigrate<T>(key: string, legacy: () => T): Promise<T> {
   try {
@@ -90,6 +94,10 @@ export async function loadInvoiceClientsAsync(): Promise<InvoiceClient[]> {
 
 export async function loadCorrectionsAsync(): Promise<CorrectionLogEntry[]> {
   return loadOrMigrate<CorrectionLogEntry[]>(CORRECTIONS_KEY, loadCorrectionLog);
+}
+
+export async function loadIssuerMasterAsync(): Promise<IssuerProfile[]> {
+  return loadOrMigrate<IssuerProfile[]>(ISSUER_MASTER_KEY, loadIssuerMaster);
 }
 
 export async function saveInvoiceItemsAsync(items: InvoiceItem[]): Promise<void> {
@@ -129,6 +137,14 @@ export async function saveCorrectionsAsync(entries: CorrectionLogEntry[]): Promi
     await dbPut(CORRECTIONS_KEY, entries);
   } catch {
     localStorage.setItem("ft-invoice-corrections-v1", JSON.stringify(entries));
+  }
+}
+
+export async function saveIssuerMasterAsync(profiles: IssuerProfile[]): Promise<void> {
+  try {
+    await dbPut(ISSUER_MASTER_KEY, profiles);
+  } catch {
+    saveIssuerMaster(profiles);
   }
 }
 

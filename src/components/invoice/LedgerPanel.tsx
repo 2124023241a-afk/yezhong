@@ -11,12 +11,14 @@ interface Props {
   templates: InvoiceTemplate[];
   duplicateMap: Record<string, DuplicateMatch[]>;
   onExportCsv: (rows: LedgerRow[]) => void;
+  onTogglePayment: (itemId: string, paid: boolean) => void;
 }
 
-export default function LedgerPanel({ t, items, templates, duplicateMap, onExportCsv }: Props) {
+export default function LedgerPanel({ t, items, templates, duplicateMap, onExportCsv, onTogglePayment }: Props) {
   const [month, setMonth] = useState("all");
   const [status, setStatus] = useState<"all" | "review" | "confirmed">("all");
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
+  const [unpaidOnly, setUnpaidOnly] = useState(false);
 
   const allRows = buildLedgerRows(items, duplicateMap, templates);
   const months = Array.from(new Set(allRows.map((row) => row.date.slice(0, 7)).filter(Boolean))).sort().reverse();
@@ -24,6 +26,7 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
     if (month !== "all" && row.date.slice(0, 7) !== month) return false;
     if (status !== "all" && row.status !== status) return false;
     if (duplicatesOnly && row.duplicateReasons.length === 0) return false;
+    if (unpaidOnly && row.paymentStatus === "paid") return false;
     return true;
   });
   const totals = ledgerTotals(rows);
@@ -32,7 +35,10 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
     <section className="invoice-ledger">
       <div className="invoice-ledger-head">
         <h3><Table2 size={15} /> {t("ledger")}</h3>
-        <span className="invoice-ledger-total">{t("ledgerTotal", { count: totals.count, total: totals.total.toLocaleString("ja-JP") })}</span>
+        <span className="invoice-ledger-total">
+          {t("ledgerTotal", { count: totals.count, total: totals.total.toLocaleString("ja-JP") })}
+          {totals.unpaidTotal > 0 ? ` ・ ${t("ledgerUnpaidTotal", { total: totals.unpaidTotal.toLocaleString("ja-JP") })}` : ""}
+        </span>
       </div>
       <p className="invoice-ledger-note">{t("ledgerNote")}</p>
       <div className="invoice-ledger-toolbar">
@@ -48,6 +54,10 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
         <label className="invoice-check">
           <input type="checkbox" checked={duplicatesOnly} onChange={(e) => setDuplicatesOnly(e.target.checked)} />
           {t("ledgerDuplicatesOnly")}
+        </label>
+        <label className="invoice-check">
+          <input type="checkbox" checked={unpaidOnly} onChange={(e) => setUnpaidOnly(e.target.checked)} />
+          {t("ledgerUnpaidOnly")}
         </label>
         <button className="btn-secondary" onClick={() => onExportCsv(rows)} disabled={rows.length === 0}>
           <Download size={14} /> {t("ledgerExport")}
@@ -68,6 +78,9 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
                 <th>{t("allStatus")}</th>
                 <th>{t("templates")}</th>
                 <th>{t("duplicate")}</th>
+                <th>{t("paymentStatus")}</th>
+                <th>{t("ledgerAvgConfidence")}</th>
+                <th>{t("ledgerLowConfidence")}</th>
               </tr>
             </thead>
             <tbody>
@@ -91,6 +104,16 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
                       </span>
                     ))}
                   </td>
+                  <td>
+                    <button
+                      className={"invoice-ledger-paid status-" + row.paymentStatus}
+                      onClick={() => onTogglePayment(row.id, row.paymentStatus !== "paid")}
+                    >
+                      {row.paymentStatus === "paid" ? t("paid") : t("unpaid")}
+                    </button>
+                  </td>
+                  <td className="invoice-ledger-number">{row.avgConfidence ? `${row.avgConfidence}%` : "—"}</td>
+                  <td className="invoice-ledger-number">{row.lowConfidenceCount || "—"}</td>
                 </tr>
               ))}
             </tbody>

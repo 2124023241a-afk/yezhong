@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Archive, CheckCircle2, Database, Download, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { Archive, Building2, CheckCircle2, Database, Download, ShieldCheck, Trash2, Upload } from "lucide-react";
 import type { InvoiceItem } from "../../lib/invoice/types";
 import type { CorrectionLogEntry } from "../../lib/invoice/localDb";
+import type { IssuerProfile } from "../../lib/invoice/issuerMaster";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
 import type { RegistrationLookupResult } from "../../lib/invoice/registrationLookup";
 import type { InvoiceT } from "./InvoiceHeader";
@@ -11,6 +12,7 @@ interface Props {
   t: InvoiceT;
   items: InvoiceItem[];
   corrections: CorrectionLogEntry[];
+  issuerMaster: IssuerProfile[];
   metadataConsent: boolean;
   metadataSentCount: number;
   exporting: boolean;
@@ -19,6 +21,7 @@ interface Props {
   onToggleMetadata: (enabled: boolean) => void;
   onDeleteMetadataData: () => void;
   onClearCorrections: () => void;
+  onDeleteIssuer: (issuer: string) => void;
   onClearAllData: () => void;
   onBackupData: () => void;
   onRestoreData: (file: File) => void;
@@ -30,6 +33,7 @@ export default function CompliancePanel({
   t,
   items,
   corrections,
+  issuerMaster,
   metadataConsent,
   metadataSentCount,
   exporting,
@@ -38,6 +42,7 @@ export default function CompliancePanel({
   onToggleMetadata,
   onDeleteMetadataData,
   onClearCorrections,
+  onDeleteIssuer,
   onClearAllData,
   onBackupData,
   onRestoreData,
@@ -174,6 +179,26 @@ export default function CompliancePanel({
           <button className="btn-secondary invoice-danger-button" onClick={onClearAllData}>
             <Trash2 size={13} /> {t("clearAllData")}
           </button>
+        </div>
+
+        <div className="invoice-compliance-block invoice-issuer-master-block">
+          <h3><Building2 size={15} /> {t("issuerMaster")}</h3>
+          <p className="invoice-compliance-note">{t("issuerMasterHint")}</p>
+          {issuerMaster.length === 0 ? (
+            <p className="invoice-compliance-note">{t("issuerMasterEmpty")}</p>
+          ) : (
+            <div className="invoice-issuer-master-list">
+              {issuerMaster.map((profile) => (
+                <div key={profile.issuer} className="invoice-issuer-master-row">
+                  <span className="invoice-issuer-master-name" title={profile.issuer}>{profile.issuer}</span>
+                  <span className="invoice-issuer-master-count">{t("issuerMasterLearned", { count: profile.count })}</span>
+                  <button className="btn-secondary" onClick={() => onDeleteIssuer(profile.issuer)} title={t("deleted")}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </section>
