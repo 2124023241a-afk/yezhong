@@ -1,0 +1,102 @@
+import { useState } from "react";
+import { Download, Table2 } from "lucide-react";
+import { buildLedgerRows, ledgerTotals } from "../../lib/invoice/ledger.ts";
+import type { DuplicateMatch, LedgerRow } from "../../lib/invoice/ledger";
+import type { InvoiceItem, InvoiceTemplate } from "../../lib/invoice/types";
+import type { InvoiceT } from "./InvoiceHeader";
+
+interface Props {
+  t: InvoiceT;
+  items: InvoiceItem[];
+  templates: InvoiceTemplate[];
+  duplicateMap: Record<string, DuplicateMatch[]>;
+  onExportCsv: (rows: LedgerRow[]) => void;
+}
+
+export default function LedgerPanel({ t, items, templates, duplicateMap, onExportCsv }: Props) {
+  const [month, setMonth] = useState("all");
+  const [status, setStatus] = useState<"all" | "review" | "confirmed">("all");
+  const [duplicatesOnly, setDuplicatesOnly] = useState(false);
+
+  const allRows = buildLedgerRows(items, duplicateMap, templates);
+  const months = Array.from(new Set(allRows.map((row) => row.date.slice(0, 7)).filter(Boolean))).sort().reverse();
+  const rows = allRows.filter((row) => {
+    if (month !== "all" && row.date.slice(0, 7) !== month) return false;
+    if (status !== "all" && row.status !== status) return false;
+    if (duplicatesOnly && row.duplicateReasons.length === 0) return false;
+    return true;
+  });
+  const totals = ledgerTotals(rows);
+
+  return (
+    <section className="invoice-ledger">
+      <div className="invoice-ledger-head">
+        <h3><Table2 size={15} /> {t("ledger")}</h3>
+        <span className="invoice-ledger-total">{t("ledgerTotal", { count: totals.count, total: totals.total.toLocaleString("ja-JP") })}</span>
+      </div>
+      <p className="invoice-ledger-note">{t("ledgerNote")}</p>
+      <div className="invoice-ledger-toolbar">
+        <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label={t("ledgerMonthAll")}>
+          <option value="all">{t("ledgerMonthAll")}</option>
+          {months.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <select value={status} onChange={(e) => setStatus(e.target.value as "all" | "review" | "confirmed")} aria-label={t("allStatus")}>
+          <option value="all">{t("allStatus")}</option>
+          <option value="review">{t("review")}</option>
+          <option value="confirmed">{t("confirmed")}</option>
+        </select>
+        <label className="invoice-check">
+          <input type="checkbox" checked={duplicatesOnly} onChange={(e) => setDuplicatesOnly(e.target.checked)} />
+          {t("ledgerDuplicatesOnly")}
+        </label>
+        <button className="btn-secondary" onClick={() => onExportCsv(rows)} disabled={rows.length === 0}>
+          <Download size={14} /> {t("ledgerExport")}
+        </button>
+      </div>
+      {rows.length === 0 ? (
+        <p className="invoice-empty">{t("ledgerEmpty")}</p>
+      ) : (
+        <div className="invoice-ledger-scroll">
+          <table className="invoice-ledger-table">
+            <thead>
+              <tr>
+                <th>{t("issueDate")}</th>
+                <th>{t("docType")}</th>
+                <th>{t("issuer")}</th>
+                <th>{t("invoiceNumber")}</th>
+                <th>{t("total")}</th>
+                <th>{t("allStatus")}</th>
+                <th>{t("templates")}</th>
+                <th>{t("duplicate")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.date || "—"}</td>
+                  <td>{row.docType === "invoice" ? t("invoice") : row.docType === "receipt" ? t("receipt") : t("unknown")}</td>
+                  <td className="invoice-ledger-issuer" title={row.issuer}>{row.issuer}</td>
+                  <td>{row.number || "—"}</td>
+                  <td className="invoice-ledger-number">{row.total || "—"}</td>
+                  <td>
+                    <span className={"invoice-ledger-status status-" + row.status}>
+                      {row.status === "confirmed" ? t("confirmed") : t("review")}
+                    </span>
+                  </td>
+                  <td>{row.templateName || "—"}</td>
+                  <td>
+                    {row.duplicateReasons.map((reason) => (
+                      <span key={reason} className="invoice-duplicate-badge">
+                        {reason === "number" ? t("duplicateNumber") : t("duplicateAmount")}
+                      </span>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

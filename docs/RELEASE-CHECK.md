@@ -31,6 +31,27 @@ Commands and results below were produced from the production build served by
   preflight checks pass. README was synced to the 8/17 state (pinned Japanese,
   design-v2, creator CSV/payment terms/company profile).
 
+## 2026-08-17 moat features: ledger, duplicate detection, template memory
+
+- New 取引台帳 (transaction ledger) panel in the invoice workspace: monthly and
+  status filters, duplicates-only toggle, filtered count/total, and CSV export
+  (`invoice_export` event with `format: ledger`). This mirrors the transaction
+  feed of freee/Money Forward but stays entirely on-device.
+- Duplicate detection: the same issuer + invoice/receipt number, or the same
+  issuer + amount + issue month, is flagged as 重複の可能性 in the review list,
+  review detail, and ledger. Pure helpers live in
+  `src/lib/invoice/ledger.ts` and are covered by `npm test`.
+- Template memory: saving a layout template now snapshots stable fields
+  (issuer, payment method, bank info, registration number, notes, item name)
+  as `fieldHints`; when the same layout matches later, empty fields are
+  auto-filled with 96% confidence while changing fields (number/date/amount)
+  are never reused. TemplatePanel shows the remembered-field count.
+- Competitive research from freee / Money Forward / Misoca / Wave / Zoho /
+  Smart Invoice / AI inside was added to `docs/COMPETITIVE-ANALYSIS.md` along
+  with the moat strategy (local workflow loop, duplicate control, on-device
+  template learning, accounting import accuracy).
+- `npm test` is 43/43; lint and build pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

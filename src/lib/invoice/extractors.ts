@@ -7,6 +7,7 @@ import type {
   LayoutFingerprint,
   OcrLineData,
 } from "./types";
+import { TEMPLATE_HINT_FIELDS } from "./ledger.ts";
 
 export const EMPTY_INVOICE_FIELDS: InvoiceFields = {
   docType: "unknown",
@@ -287,6 +288,15 @@ export function applyTemplate(
       }
       confidence[field] = 90;
       sourcePositions[field] = sourcePosition(line, pageWidth, pageHeight);
+    }
+  }
+
+  for (const field of TEMPLATE_HINT_FIELDS) {
+    if (field === "docType") continue;
+    const hint = template.fieldHints?.[field];
+    if (hint && !fields[field]) {
+      fields[field] = hint;
+      confidence[field] = 96;
     }
   }
 

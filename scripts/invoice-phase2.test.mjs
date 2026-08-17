@@ -45,7 +45,15 @@ import {
   estimateBatchMemoryMB,
   imageTooLarge,
 } from "../src/lib/imageGuard.ts";
-import { matchTemplate } from "../src/lib/invoice/extractors.ts";
+import { applyTemplate, matchTemplate } from "../src/lib/invoice/extractors.ts";
+import {
+  buildDuplicateMap,
+  buildLedgerRows,
+  findDuplicateCandidates,
+  ledgerCsv,
+  ledgerTotals,
+  TEMPLATE_HINT_FIELDS,
+} from "../src/lib/invoice/ledger.ts";
 import { sanitizeCssValue } from "../src/lib/css.ts";
 import {
   buildInvoiceSummary,
@@ -583,4 +591,72 @@ test("invoice checklist passes a complete invoice", () => {
   draft.rows = [{ itemName: "システム導入支援", quantity: 1, unitPrice: 100000, taxRate: 10 }];
   const checks = invoiceChecklist(draft);
   assert.ok(checks.every((item) => item.ok));
+});
+
+test("ledger duplicate detection finds same number and same amount", () => {
+  const base = makeItem().fields;
+  const a = makeItem({ id: "a", fields: { ...base, issuer: "A社", invoiceNumber: "INV-001", total: "11000", issueDate: "2026-08-01" } });
+  const b = makeItem({ id: "b", fields: { ...base, issuer: "A社", invoiceNumber: "INV-001", total: "11000", issueDate: "2026-08-02" } });
+  const c = makeItem({ id: "c", fields: { ...base, issuer: "B社", invoiceNumber: "INV-002", total: "11000", issueDate: "2026-08-03" } });
+
+  const numberMatches = findDuplicateCandidates(b, [a, c]);
+  assert.ok(numberMatches.some((match) => match.reason === "number" && match.itemId === "a"));
+  assert.equal(numberMatches.some((match) => match.reason === "number" && match.itemId === "c"), false);
+
+  const d = makeItem({ id: "d", fields: { ...base, issuer: "B社", invoiceNumber: "", total: "11000", issueDate: "2026-08-04" } });
+  const amountMatches = findDuplicateCandidates(d, [c]);
+  assert.equal(amountMatches.length, 1);
+  assert.equal(amountMatches[0].reason, "amount");
+
+  const queued = makeItem({ id: "q", status: "queued", fields: { ...base, issuer: "A社", invoiceNumber: "INV-001", total: "11000" } });
+  assert.equal(findDuplicateCandidates(b, [queued]).length, 0);
+});
+
+test("ledger rows sort, flag duplicates, and export CSV", () => {
+  const base = makeItem().fields;
+  const items = [
+    makeItem({ id: "late", fields: { ...base, docType: "receipt", issuer: "C社", invoiceNumber: "", receiptNumber: "R-9", issueDate: "2026-09-01", amount: "500", total: "", subtotal: "" } }),
+    makeItem({ id: "first", fields: { ...base, docType: "invoice", issuer: "A社", invoiceNumber: "INV-001", issueDate: "2026-08-01", total: "11000" } }),
+    makeItem({ id: "dup", fields: { ...base, docType: "invoice", issuer: "A社", invoiceNumber: "INV-001", issueDate: "2026-08-02", total: "11000" } }),
+  ];
+  const duplicateMap = buildDuplicateMap(items);
+  const rows = buildLedgerRows(items, duplicateMap, []);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].date, "2026-09-01");
+  assert.ok(rows.find((row) => row.id === "dup").duplicateReasons.includes("number"));
+
+  const csv = ledgerCsv(rows);
+  assert.ok(csv.startsWith("日付,種別"));
+  assert.ok(csv.includes("INV-001"));
+  assert.ok(csv.includes("同一番号"));
+  assert.ok(csv.includes("R-9"));
+
+  const totals = ledgerTotals(rows);
+  assert.equal(totals.count, 3);
+  assert.equal(totals.total, 22500);
+});
+
+test("template hints auto-fill stable fields and ignore changing fields", () => {
+  const template = {
+    id: "tpl-hint",
+    name: "A社",
+    clientId: "default",
+    createdAt: "",
+    updatedAt: "",
+    fingerprint: { pageWidth: 1240, pageHeight: 1754, pageCount: 1, blockCount: 0, cells: [], hasStamp: false },
+    fieldMapping: {},
+    fieldHints: {
+      issuer: "A社",
+      paymentMethod: "振込",
+      registrationNumber: "T1234567890123",
+      invoiceNumber: "IGNORED",
+    },
+  };
+  const result = applyTemplate([], template, 1240, 1754);
+  assert.equal(result.fields.issuer, "A社");
+  assert.equal(result.fields.paymentMethod, "振込");
+  assert.equal(result.fields.registrationNumber, "T1234567890123");
+  assert.equal(result.fields.invoiceNumber, "");
+  assert.equal(result.confidence.issuer, 96);
+  assert.equal(TEMPLATE_HINT_FIELDS.includes("invoiceNumber"), false);
 });

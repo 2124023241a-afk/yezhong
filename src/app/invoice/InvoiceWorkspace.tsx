@@ -58,6 +58,12 @@ import {
 import { exportEbunshoPackage } from "../../lib/invoice/ebunsho";
 import { buildInvoiceSummary, invoiceSummaryCsv } from "../../lib/invoice/summary";
 import {
+  buildDuplicateMap,
+  ledgerCsv,
+  TEMPLATE_HINT_FIELDS,
+} from "../../lib/invoice/ledger.ts";
+import type { LedgerRow } from "../../lib/invoice/ledger";
+import {
   downloadBackupFile,
   parseBackup,
   sanitizeBackup,
@@ -89,6 +95,7 @@ import UploadPanel from "../../components/invoice/UploadPanel";
 import ReviewPanel from "../../components/invoice/ReviewPanel";
 import TemplatePanel from "../../components/invoice/TemplatePanel";
 import ExportPanel from "../../components/invoice/ExportPanel";
+import LedgerPanel from "../../components/invoice/LedgerPanel";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
 import CompliancePanel from "../../components/invoice/CompliancePanel";
@@ -155,6 +162,14 @@ export default function InvoiceWorkspace() {
       item.clientId === activeClientId && (!activeBatchId || item.batchId === activeBatchId)
     ),
     [activeBatchId, activeClientId, items]
+  );
+  const clientAllItems = useMemo(
+    () => items.filter((item) => item.clientId === activeClientId),
+    [activeClientId, items]
+  );
+  const duplicateMap = useMemo(
+    () => buildDuplicateMap(clientAllItems),
+    [clientAllItems]
   );
   const clientTemplates = useMemo(
     () => templates.filter((template) => template.clientId === activeClientId),
@@ -618,6 +633,11 @@ export default function InvoiceWorkspace() {
       updatedAt: now,
       fingerprint: current.fingerprint,
       fieldMapping: current.sourcePositions || {},
+      fieldHints: Object.fromEntries(
+        TEMPLATE_HINT_FIELDS
+          .filter((field) => current.fields[field])
+          .map((field) => [field, current.fields[field]])
+      ) as Partial<Record<InvoiceFieldKey, string>>,
     };
     setTemplates((prev) => [...prev, template]);
     toast("success", t("saved"));
@@ -750,6 +770,18 @@ export default function InvoiceWorkspace() {
     toast("success", t("exported"));
     trackEvent("invoice_export", { format: "summary" });
   }, [exportBaseName, exportable, openUpgrade, summaryAllowed, t, toast]);
+
+  const exportLedger = useCallback((rows: LedgerRow[]) => {
+    if (!rows.length) {
+      toast("error", t("noItems"));
+      return;
+    }
+    const csv = ledgerCsv(rows);
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    saveAs(blob, `${exportBaseName}-ledger.csv`);
+    toast("success", t("exported"));
+    trackEvent("invoice_export", { format: "ledger" });
+  }, [exportBaseName, t, toast]);
 
   const exportEbunsho = useCallback(async () => {
     if (!exportable.length) {
@@ -954,6 +986,7 @@ export default function InvoiceWorkspace() {
       <ReviewPanel
         t={t}
         items={clientItems}
+        duplicates={duplicateMap}
         activeIndex={activeIndex}
         matchScores={matchScores}
         threshold={threshold}
@@ -994,6 +1027,13 @@ export default function InvoiceWorkspace() {
         onExportSummary={exportSummary}
         summaryAllowed={summaryAllowed}
         exporting={exporting}
+      />
+      <LedgerPanel
+        t={t}
+        items={clientAllItems}
+        templates={clientTemplates}
+        duplicateMap={duplicateMap}
+        onExportCsv={exportLedger}
       />
       <CompliancePanel
         t={t}

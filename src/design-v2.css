@@ -1470,6 +1470,7 @@ button.home-upgrade:hover {
 .invoice-templates,
 .invoice-review,
 .invoice-export,
+.invoice-ledger,
 .invoice-compliance,
 .invoice-disclaimer {
   border: none;
@@ -1496,6 +1497,10 @@ button.home-upgrade:hover {
 }
 
 .invoice-export {
+  grid-column: 2;
+}
+
+.invoice-ledger {
   grid-column: 2;
 }
 
@@ -2267,6 +2272,167 @@ button.home-upgrade:hover {
 
 .invoice-journal-row span:nth-child(4) {
   text-align: right;
+}
+
+.invoice-ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.invoice-ledger-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.invoice-ledger-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.invoice-ledger-head h3 svg {
+  color: var(--accent-strong);
+}
+
+.invoice-ledger-total {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.invoice-ledger-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.invoice-ledger-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.invoice-ledger-toolbar select {
+  height: 38px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.invoice-ledger-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.invoice-ledger-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.invoice-ledger-table th,
+.invoice-ledger-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.invoice-ledger-table th {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.invoice-ledger-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.invoice-ledger-table tbody tr:hover td {
+  background: var(--surface-2);
+}
+
+.invoice-ledger-issuer {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.invoice-ledger-number {
+  font-variant-numeric: tabular-nums;
+  text-align: right !important;
+}
+
+.invoice-ledger-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.invoice-ledger-status.status-confirmed {
+  background: var(--cta-soft);
+  color: var(--cta);
+}
+
+.invoice-duplicate-badge {
+  display: inline-flex;
+  align-items: center;
+  margin: 1px 3px 1px 0;
+  padding: 2px 8px;
+  border: 1px solid var(--danger);
+  border-radius: 999px;
+  background: rgba(202, 50, 2, 0.06);
+  color: var(--danger);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.invoice-duplicate-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.invoice-template-memory {
+  margin-left: 6px;
+  padding: 2px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 
 .invoice-compliance {
@@ -3689,6 +3855,7 @@ button.home-upgrade:hover {
   .invoice-templates,
   .invoice-review,
   .invoice-export,
+  .invoice-ledger,
   .invoice-compliance,
   .invoice-disclaimer {
     grid-column: 1;
@@ -3895,6 +4062,7 @@ button.home-upgrade:hover {
 .invoice-templates,
 .invoice-review,
 .invoice-export,
+.invoice-ledger,
 .invoice-compliance,
 .invoice-disclaimer,
 .create-form,

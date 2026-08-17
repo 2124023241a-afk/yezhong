@@ -61,6 +61,11 @@ export default function TemplatePanel({ t, templates, clients, currentItem, matc
         {templates.map((template) => (
           <div key={template.id} className="invoice-template-row">
             <span className="invoice-template-name" title={template.name}>{template.name}</span>
+            {template.fieldHints && Object.keys(template.fieldHints).length > 0 && (
+              <span className="invoice-template-memory" title={t("templateMemory")}>
+                {t("templateMemoryCount", { count: Object.keys(template.fieldHints).length })}
+              </span>
+            )}
             {currentItem && matchScores[currentItem.id] != null && template.id === currentItem.templateId && (
               <span className="invoice-template-match">{t("matchScore")}: {Math.round(matchScores[currentItem.id] * 100)}%</span>
             )}

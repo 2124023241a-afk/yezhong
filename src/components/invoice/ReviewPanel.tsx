@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, RotateCw } from "lucide-react";
 import { requiredFieldKeys } from "../../lib/invoice/extractors";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
+import type { DuplicateMatch } from "../../lib/invoice/ledger";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
 import type { InvoiceDocType, InvoiceFieldKey, InvoiceItem, InvoiceItemStatus } from "../../lib/invoice/types";
 import type { InvoiceT } from "./InvoiceHeader";
@@ -64,6 +65,7 @@ function confidenceClass(value: number, threshold: number): string {
 interface Props {
   t: InvoiceT;
   items: InvoiceItem[];
+  duplicates: Record<string, DuplicateMatch[]>;
   activeIndex: number;
   matchScores: Record<string, number>;
   threshold: number;
@@ -81,6 +83,7 @@ interface Props {
 export default function ReviewPanel({
   t,
   items,
+  duplicates,
   activeIndex,
   matchScores,
   threshold,
@@ -185,6 +188,16 @@ export default function ReviewPanel({
                 {item.status === "review" && matchScores[item.id] != null && (
                   <span className="invoice-item-match">{Math.round(matchScores[item.id] * 100)}%</span>
                 )}
+                {duplicates[item.id]?.length ? (
+                  <span
+                    className="invoice-duplicate-badge"
+                    title={duplicates[item.id]
+                      .map((match) => (match.reason === "number" ? t("duplicateNumber") : t("duplicateAmount")))
+                      .join(" / ")}
+                  >
+                    {t("duplicate")}
+                  </span>
+                ) : null}
                 {item.status === "error" && (
                   <button className="invoice-retry" onClick={(e) => { e.stopPropagation(); onRetry(item.id); }}>
                     <RotateCw size={12} /> {t("retry")}
@@ -205,6 +218,14 @@ export default function ReviewPanel({
                     {current.templateId ? t("matched") : t("noMatch")}
                     {current.templateId && matchScores[current.id] != null ? ` (${Math.round(matchScores[current.id] * 100)}%)` : ""}
                   </span>
+                  {duplicates[current.id]?.length ? (
+                    <span className="invoice-duplicate-note">
+                      {t("duplicate")}:{" "}
+                      {duplicates[current.id]
+                        .map((match) => (match.reason === "number" ? t("duplicateNumber") : t("duplicateAmount")))
+                        .join(" / ")}
+                    </span>
+                  ) : null}
                 </div>
                 <div className="invoice-detail-actions">
                   <button className="btn-secondary" onClick={() => onSelect(Math.max(0, activeIndex - 1))} disabled={activeIndex === 0}>
