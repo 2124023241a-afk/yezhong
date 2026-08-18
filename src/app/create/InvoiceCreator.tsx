@@ -11,6 +11,7 @@ import {
   Download,
   FileText,
   Hash,
+  Mail,
   Plus,
   Trash2,
   Upload,
@@ -32,6 +33,7 @@ import {
   draftsConsolidatedCsv,
   dueDateForPaymentTerm,
   duplicateDraft,
+  emailTemplate,
   emptyDraft,
   formatYen,
   invoiceChecklist,
@@ -168,6 +170,31 @@ function buildHtml(draft: InvoiceDraft): string {
     ${draft.paymentMethod ? `<p style="font-size:12px;color:#374151">支払方法: ${esc(draft.paymentMethod)}</p>` : ""}
     ${draft.bankInfo ? `<p style="font-size:12px;color:#374151">振込先: ${esc(draft.bankInfo)}</p>` : ""}
     <p style="font-size:12px;color:#6b7280;margin-top:24px">書類AIで端末内作成・PDF出力。この書類は端末内で生成され、サーバーに送信されません。</p>
+  </div>`;
+}
+
+function sendCoverHtml(draft: InvoiceDraft): string {
+  const totals = draftTotals(draft);
+  const typeLabel = DOC_TYPE_LABELS[draft.docType];
+  return `<div style="max-width:720px;margin:0 auto;background:#fff;color:#111827;font-family:'Hiragino Sans','Noto Sans JP','Yu Gothic UI',sans-serif;padding:24px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #155f45;padding-bottom:12px">
+      <h1 style="margin:0;font-size:22px;font-weight:700">送付状</h1>
+      <div style="text-align:right;font-size:12px">${esc(draft.issueDate || "")}</div>
+    </div>
+    <div style="margin:18px 0;font-size:13px">
+      <div>${esc(draft.clientName || "御中")}</div>
+      ${draft.clientAddress ? `<div style="color:#4b5563;margin-top:2px">${esc(draft.clientAddress)}</div>` : ""}
+    </div>
+    <p style="font-size:13px;line-height:1.8;color:#374151">${esc(draft.issuer || "自社")}です。<br />下記の書類を同封いたします。ご査収のほどよろしくお願いいたします。</p>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;margin:14px 0">
+      <tr><th style="text-align:left;padding:6px 8px;background:#eef2ef">書類</th><td style="padding:6px 8px">${typeLabel}</td></tr>
+      <tr><th style="text-align:left;padding:6px 8px;background:#eef2ef">番号</th><td style="padding:6px 8px">${esc(draft.invoiceNumber || "-")}</td></tr>
+      <tr><th style="text-align:left;padding:6px 8px;background:#eef2ef">発行日</th><td style="padding:6px 8px">${esc(draft.issueDate || "-")}</td></tr>
+      ${draft.dueDate ? `<tr><th style="text-align:left;padding:6px 8px;background:#eef2ef">支払期限</th><td style="padding:6px 8px">${esc(draft.dueDate)}</td></tr>` : ""}
+      <tr><th style="text-align:left;padding:6px 8px;background:#eef2ef">金額</th><td style="padding:6px 8px">${formatYen(totals.total)}</td></tr>
+    </table>
+    ${draft.notes ? `<p style="font-size:12px;color:#374151">備考: ${esc(draft.notes)}</p>` : ""}
+    <p style="font-size:12px;color:#6b7280;margin-top:32px">書類AIで端末内作成・PDF出力。この書類は端末内で生成され、サーバーに送信されません。</p>
   </div>`;
 }
 
@@ -430,6 +457,34 @@ export default function InvoiceCreator() {
     setBusy(false);
   };
 
+  const downloadCoverPdf = async () => {
+    if (!canExport) {
+      openUpgrade();
+      return;
+    }
+    setBusy(true);
+    try {
+      const filename = `送付状_${safeFilename(draft.invoiceNumber || draft.issueDate || active?.name || "draft")}.pdf`;
+      await htmlToPdf(sendCoverHtml(draft), filename);
+      toast("success", "送付状PDFを作成しました");
+      trackEvent("invoice_cover_pdf", { docType: draft.docType });
+    } catch (e: any) {
+      toast("error", e.message || "送付状PDFの作成に失敗しました");
+    }
+    setBusy(false);
+  };
+
+  const copyEmailText = async () => {
+    const { subject, body } = emailTemplate(draft);
+    try {
+      await navigator.clipboard.writeText(`${subject}\n\n${body}`);
+      toast("success", "メール文面をコピーしました");
+      trackEvent("invoice_email_copy", { docType: draft.docType });
+    } catch {
+      toast("error", "クリップボードにコピーできませんでした");
+    }
+  };
+
   const downloadCsv = () => {
     if (!canExport) {
       openUpgrade();
@@ -534,6 +589,12 @@ export default function InvoiceCreator() {
           </button>
           <button className="btn-secondary" onClick={downloadAllCsv} disabled={busy} title="全件CSVを書き出し">
             <Download size={14} /> 全件CSV
+          </button>
+          <button className="btn-secondary" onClick={() => void downloadCoverPdf()} disabled={busy} title="送付状PDFを書き出し">
+            <FileText size={14} /> 送付状PDF
+          </button>
+          <button className="btn-secondary" onClick={() => void copyEmailText()} disabled={busy} title="メール文面をコピー">
+            <Mail size={14} /> メール文面
           </button>
           <button onClick={downloadPdf} disabled={busy}>
             {canExport ? <Download size={14} /> : <Crown size={14} />} {busy ? "作成中..." : "PDFをダウンロード"}

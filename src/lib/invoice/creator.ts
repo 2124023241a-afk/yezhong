@@ -514,6 +514,30 @@ export function draftCsv(draft: InvoiceDraft): string {
   return rows.map((row) => row.map((cell) => csvCell(cell)).join(",")).join("\r\n");
 }
 
+export function emailTemplate(draft: InvoiceDraft): { subject: string; body: string } {
+  const typeLabel = DOC_TYPE_LABELS[draft.docType];
+  const subject = `【${typeLabel}】${draft.issuer || "自社"}より ${draft.clientName || "御中"}`.trim();
+  const body = [
+    `${draft.clientName || "様"}`,
+    "",
+    "平素より大変お世話になっております。",
+    `${draft.issuer || "自社"}です。`,
+    `このたび下記の${typeLabel}をお送りいたします。お忙しいところ恐れ入りますが、ご確認のほどよろしくお願いいたします。`,
+    "",
+    `【${typeLabel}】`,
+    `番号: ${draft.invoiceNumber || "-"}`,
+    `発行日: ${draft.issueDate || "-"}`,
+    draft.dueDate ? `支払期限: ${draft.dueDate}` : "",
+    `金額: ${formatYen(draftTotals(draft).total)}`,
+    draft.notes ? `備考: ${draft.notes}` : "",
+    "",
+    "書類AIで作成",
+  ]
+    .filter((line) => line !== undefined)
+    .join("\n");
+  return { subject, body };
+}
+
 export function parseDraftCsv(text: string): InvoiceDraftRow[] {
   const rows: InvoiceDraftRow[] = [];
   const lines = String(text || "").split(/\r?\n/);

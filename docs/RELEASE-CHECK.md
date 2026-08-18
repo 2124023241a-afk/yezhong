@@ -134,6 +134,19 @@ Commands and results below were produced from the production build served by
 - `npm test` is 50/50; lint, build, check-dist, invoice e2e, create e2e, and the
   deep UI audit all pass.
 
+## 2026-08-18 send workflow completion: cover letter PDF and email template
+
+- The creator now exports an A4 送付状 PDF (recipient, sender, document type,
+  number, issue date, due date, amount, notes) and copies a polite Japanese
+  email subject/body via メール文面コピー. The pure template builder lives in
+  `src/lib/invoice/creator.ts` (`emailTemplate`) and is covered by `npm test`.
+- Both actions use the same Pro/trial/InvoiceAI Pro/token export entitlement and
+  record `invoice_cover_pdf` / `invoice_email_copy` events.
+- Combined with 送付済み/入金済み tracking, the 作成 → 送付 → 入金 loop is now
+  complete on-device.
+- `npm test` is 51/51; lint, build, check-dist, create e2e, and the deep UI
+  audit all pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

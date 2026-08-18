@@ -76,6 +76,7 @@ import {
   draftsConsolidatedCsv,
   dueDateForPaymentTerm,
   duplicateDraft,
+  emailTemplate,
   emptyDraft,
   invoiceChecklist,
   applyCompanyProfile,
@@ -696,6 +697,21 @@ test("creator workflow status resets on duplicate and convert", () => {
   assert.ok(csv.includes("入金済み"));
   assert.ok(csv.includes("未送付"));
   assert.ok(csv.includes("未入金"));
+});
+
+test("email template includes document type and client", () => {
+  const draft = emptyDraft();
+  draft.issuer = "株式会社サンプル商事";
+  draft.clientName = "株式会社サンプルクライアント";
+  draft.invoiceNumber = "INV-2026-0001";
+  draft.rows = [{ itemName: "システム導入支援", quantity: 1, unitPrice: 100000, taxRate: 10 }];
+  const mail = emailTemplate(draft);
+  assert.ok(mail.subject.includes("請求書"));
+  assert.ok(mail.subject.includes("株式会社サンプルクライアント"));
+  assert.ok(mail.body.includes("ご確認"));
+  assert.ok(mail.body.includes("110,000 円"));
+  const quotation = emailTemplate({ ...draft, docType: "quotation" });
+  assert.ok(quotation.subject.includes("見積書"));
 });
 
 test("ledger duplicate detection finds same number and same amount", () => {
