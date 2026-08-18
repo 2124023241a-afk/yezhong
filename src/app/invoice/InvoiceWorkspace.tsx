@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, CheckCheck, Download, Upload } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { useAppLocale } from "../../components/useAppLocale";
@@ -1098,6 +1099,11 @@ export default function InvoiceWorkspace() {
           ? t("planLabelTokens")
           : t("planLabelFree");
   const clientName = activeClient?.name || t("clients");
+  const currentItem = clientItems[activeIndex] || null;
+  const hasReviewItems = clientItems.some((item) => item.status === "review");
+  const scrollToPanel = (selector: string) => {
+    document.querySelector(selector)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   if (!dataReady) {
     return (
@@ -1224,6 +1230,23 @@ export default function InvoiceWorkspace() {
         <p>{t("disclaimer")}</p>
         <p>{t("privacyNote")}</p>
       </footer>
+      <div className="invoice-mobile-actions">
+        <button className="btn-secondary" onClick={() => scrollToPanel(".invoice-upload")}>
+          <Upload size={14} /> {t("selectFiles")}
+        </button>
+        {currentItem ? (
+          <button onClick={() => confirmItem(currentItem.id)} disabled={currentItem.status === "confirmed"}>
+            <Check size={14} /> {currentItem.status === "confirmed" ? t("confirmed") : t("confirm")}
+          </button>
+        ) : (
+          <button onClick={confirmHighConfidence} disabled={!hasReviewItems}>
+            <CheckCheck size={14} /> {t("confirmAll")}
+          </button>
+        )}
+        <button className="btn-secondary" onClick={() => scrollToPanel(".invoice-export")} disabled={!exportable.length}>
+          <Download size={14} /> {t("exportNow")}
+        </button>
+      </div>
     </div>
   );
 }

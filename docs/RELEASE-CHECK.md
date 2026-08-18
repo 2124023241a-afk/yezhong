@@ -147,6 +147,19 @@ Commands and results below were produced from the production build served by
 - `npm test` is 51/51; lint, build, check-dist, create e2e, and the deep UI
   audit all pass.
 
+## 2026-08-18 UI/UX: grouped creator toolbar and mobile fixed actions
+
+- The creator toolbar is now split into three visually grouped clusters
+  (文书管理 / 数据工具 / 输出), so the 13 actions no longer read as one long
+  list and wrap cleanly on mobile.
+- The invoice workspace adds a mobile-only fixed bottom action bar with context
+  actions: add files, confirm the current review item (or batch-confirm high
+  confidence), and jump to export. Desktop is unchanged, and the workspace
+  gains bottom padding on small screens so the bar never covers content.
+- `ui-audit:deep` reports zero overflow/clipping/interaction issues at
+  1440 / 768 / 390 / 320; lint, tests, build, check-dist, and both E2E suites
+  pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

@@ -2463,6 +2463,36 @@ button.home-upgrade:hover {
   line-height: 1.5;
 }
 
+.invoice-mobile-actions {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: none;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 -4px 16px rgba(20, 20, 20, 0.06);
+}
+
+.invoice-mobile-actions button {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .invoice-mobile-actions {
+    display: flex;
+  }
+
+  .invoice-workspace {
+    padding-bottom: 76px;
+  }
+}
+
 .invoice-template-memory {
   margin-left: 6px;
   padding: 2px 7px;
@@ -2795,6 +2825,22 @@ button.home-upgrade:hover {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.create-toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.create-toolbar-group .create-draft-select {
+  flex: 1 1 160px;
+  min-width: 0;
 }
 
 .create-saved {

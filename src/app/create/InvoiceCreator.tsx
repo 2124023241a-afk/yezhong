@@ -547,20 +547,53 @@ export default function InvoiceCreator() {
             <span className={unsentCount ? "create-status-warn" : ""}>未送付 {unsentCount}</span>
             <span className={unpaidCount ? "create-status-warn" : ""}>未入金 {unpaidCount}</span>
           </span>
-          <select
-            className="create-draft-select"
-            value={active?.id || ""}
-            onChange={(e) => setActiveId(e.target.value)}
-            aria-label="書類を選択"
-          >
-            {drafts.map((entry) => (
-              <option key={entry.id} value={entry.id}>{entry.name}</option>
-            ))}
-          </select>
-          <button className="btn-secondary" onClick={createNew} title="新規作成"><Plus size={14} /> 新規</button>
-          <button className="btn-secondary" onClick={duplicateActive} title="複製"><Copy size={14} /> 複製</button>
-          <button className="btn-secondary" onClick={renameActive} title="名前を変更"><FileText size={14} /> 名前</button>
-          <button className="btn-secondary create-danger" onClick={deleteActive} title="削除"><Trash2 size={14} /> 削除</button>
+          <div className="create-toolbar-group">
+            <select
+              className="create-draft-select"
+              value={active?.id || ""}
+              onChange={(e) => setActiveId(e.target.value)}
+              aria-label="書類を選択"
+            >
+              {drafts.map((entry) => (
+                <option key={entry.id} value={entry.id}>{entry.name}</option>
+              ))}
+            </select>
+            <button className="btn-secondary" onClick={createNew} title="新規作成"><Plus size={14} /> 新規</button>
+            <button className="btn-secondary" onClick={duplicateActive} title="複製"><Copy size={14} /> 複製</button>
+            <button className="btn-secondary" onClick={renameActive} title="名前を変更"><FileText size={14} /> 名前</button>
+            <button className="btn-secondary create-danger" onClick={deleteActive} title="削除"><Trash2 size={14} /> 削除</button>
+          </div>
+          <div className="create-toolbar-group">
+            <button className="btn-secondary" onClick={() => fileInputRef.current?.click()} title="明細CSVを読み込み">
+              <Upload size={14} /> CSV取込
+            </button>
+            <button className="btn-secondary" onClick={downloadCsvExample} title="CSV形式の例">
+              <FileText size={14} /> CSV形式の例
+            </button>
+            <button className="btn-secondary" onClick={saveCompanyProfile} title="発行元・登録番号・振込先を保存">
+              <Building2 size={14} /> 自社情報保存
+            </button>
+            <button className="btn-secondary" onClick={applyNextNumber} title="請求番号を自動採番">
+              <Hash size={14} /> 自動採番
+            </button>
+          </div>
+          <div className="create-toolbar-group">
+            <button className="btn-secondary" onClick={downloadCsv} disabled={busy} title="明細CSVを書き出し">
+              <Download size={14} /> CSV出力
+            </button>
+            <button className="btn-secondary" onClick={downloadAllCsv} disabled={busy} title="全件CSVを書き出し">
+              <Download size={14} /> 全件CSV
+            </button>
+            <button className="btn-secondary" onClick={() => void downloadCoverPdf()} disabled={busy} title="送付状PDFを書き出し">
+              <FileText size={14} /> 送付状PDF
+            </button>
+            <button className="btn-secondary" onClick={() => void copyEmailText()} disabled={busy} title="メール文面をコピー">
+              <Mail size={14} /> メール文面
+            </button>
+            <button onClick={downloadPdf} disabled={busy}>
+              {canExport ? <Download size={14} /> : <Crown size={14} />} {busy ? "作成中..." : "PDFをダウンロード"}
+            </button>
+          </div>
           <input
             ref={fileInputRef}
             type="file"
@@ -572,33 +605,6 @@ export default function InvoiceCreator() {
               e.target.value = "";
             }}
           />
-          <button className="btn-secondary" onClick={() => fileInputRef.current?.click()} title="明細CSVを読み込み">
-            <Upload size={14} /> CSV取込
-          </button>
-          <button className="btn-secondary" onClick={downloadCsvExample} title="CSV形式の例">
-            <FileText size={14} /> CSV形式の例
-          </button>
-          <button className="btn-secondary" onClick={saveCompanyProfile} title="発行元・登録番号・振込先を保存">
-            <Building2 size={14} /> 自社情報保存
-          </button>
-          <button className="btn-secondary" onClick={applyNextNumber} title="請求番号を自動採番">
-            <Hash size={14} /> 自動採番
-          </button>
-          <button className="btn-secondary" onClick={downloadCsv} disabled={busy} title="明細CSVを書き出し">
-            <Download size={14} /> CSV出力
-          </button>
-          <button className="btn-secondary" onClick={downloadAllCsv} disabled={busy} title="全件CSVを書き出し">
-            <Download size={14} /> 全件CSV
-          </button>
-          <button className="btn-secondary" onClick={() => void downloadCoverPdf()} disabled={busy} title="送付状PDFを書き出し">
-            <FileText size={14} /> 送付状PDF
-          </button>
-          <button className="btn-secondary" onClick={() => void copyEmailText()} disabled={busy} title="メール文面をコピー">
-            <Mail size={14} /> メール文面
-          </button>
-          <button onClick={downloadPdf} disabled={busy}>
-            {canExport ? <Download size={14} /> : <Crown size={14} />} {busy ? "作成中..." : "PDFをダウンロード"}
-          </button>
         </div>
       </div>
 
