@@ -62,6 +62,7 @@ import { buildInvoiceSummary, invoiceSummaryCsv } from "../../lib/invoice/summar
 import {
   buildDuplicateMap,
   ledgerCsv,
+  PRESET_INVOICE_CATEGORIES,
   TEMPLATE_HINT_FIELDS,
   unpaidScheduleCsv,
 } from "../../lib/invoice/ledger.ts";
@@ -196,7 +197,7 @@ export default function InvoiceWorkspace() {
     [activeClientId, issuerMaster]
   );
   const categoryOptions = useMemo(() => {
-    const options = new Set<string>();
+    const options = new Set<string>(PRESET_INVOICE_CATEGORIES);
     for (const profile of clientIssuerMaster) {
       if (profile.category) options.add(profile.category);
     }
@@ -872,16 +873,24 @@ export default function InvoiceWorkspace() {
       toast("error", t("noItems"));
       return;
     }
+    if (!summaryAllowed) {
+      openUpgrade();
+      return;
+    }
     const csv = ledgerCsv(rows);
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     saveAs(blob, `${exportBaseName}-ledger.csv`);
     toast("success", t("exported"));
     trackEvent("invoice_export", { format: "ledger" });
-  }, [exportBaseName, t, toast]);
+  }, [exportBaseName, openUpgrade, summaryAllowed, t, toast]);
 
   const exportUnpaidSchedule = useCallback((rows: UnpaidScheduleRow[]) => {
     if (!rows.length) {
       toast("error", t("noItems"));
+      return;
+    }
+    if (!summaryAllowed) {
+      openUpgrade();
       return;
     }
     const csv = unpaidScheduleCsv(rows);
@@ -889,7 +898,7 @@ export default function InvoiceWorkspace() {
     saveAs(blob, `${exportBaseName}-unpaid-schedule.csv`);
     toast("success", t("exported"));
     trackEvent("invoice_export", { format: "unpaid_schedule" });
-  }, [exportBaseName, t, toast]);
+  }, [exportBaseName, openUpgrade, summaryAllowed, t, toast]);
 
   const applyIssuerMasterToAll = useCallback(() => {
     let changed = 0;

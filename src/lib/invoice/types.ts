@@ -22,6 +22,8 @@ export interface InvoiceFields {
   taxIncluded: string;
   itemName: string;
   category: string;
+  direction: "income" | "expense" | "unset";
+  taxRate: string;
 }
 
 export type InvoiceFieldKey = keyof InvoiceFields;

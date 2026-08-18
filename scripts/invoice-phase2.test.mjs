@@ -157,6 +157,22 @@ test("freee CSV uses journal-style headers and slash dates", () => {
   assert.ok(csv.includes("2026/08/01,2026/08/31,株式会社テスト商事,売上高,10%,100000,10000"));
   const categorized = invoiceFreeeCsv([makeItem({ fields: { ...makeItem().fields, category: "仕入高" } })]);
   assert.ok(categorized.includes("株式会社テスト商事,仕入高,10%"));
+  const receiptDefault = invoiceFreeeCsv([makeItem({ fields: { ...makeItem().fields, docType: "receipt" } })]);
+  assert.ok(receiptDefault.includes("支出,"));
+  const expense = invoiceFreeeCsv([makeItem({
+    fields: {
+      ...makeItem().fields,
+      docType: "receipt",
+      direction: "expense",
+      taxRate: "8%",
+      category: "消耗品費",
+      subtotal: "",
+      total: "1100",
+      amount: "1100",
+      tax: "88",
+    },
+  })]);
+  assert.ok(expense.includes("支出,2026/08/01,2026/08/31,株式会社テスト商事,消耗品費,8%,1100,88"));
 });
 
 test("Money Forward CSV keeps debit and credit balanced", () => {
@@ -166,6 +182,20 @@ test("Money Forward CSV keeps debit and credit balanced", () => {
   assert.equal(row[4], "110000");
   assert.equal(row[7], "110000");
   assert.ok(row[5] === "売上高");
+  const expenseCsv = invoiceMoneyForwardCsv([makeItem({
+    fields: {
+      ...makeItem().fields,
+      docType: "receipt",
+      direction: "expense",
+      category: "消耗品費",
+      subtotal: "",
+      total: "1100",
+      amount: "1100",
+    },
+  })]);
+  const expenseRow = expenseCsv.split("\r\n")[1].split(",");
+  assert.equal(expenseRow[2], "消耗品費");
+  assert.equal(expenseRow[5], "現金");
 });
 
 test("kintone CSV includes field-name and data-type rows", () => {
@@ -182,6 +212,20 @@ test("Yayoi CSV keeps journal headers and balanced amounts", () => {
   const row = csv.split("\r\n")[1].split(",");
   assert.equal(row[3], "110000");
   assert.equal(row[6], "110000");
+  const expenseCsv = invoiceYayoiCsv([makeItem({
+    fields: {
+      ...makeItem().fields,
+      docType: "receipt",
+      direction: "expense",
+      category: "消耗品費",
+      subtotal: "",
+      total: "1100",
+      amount: "1100",
+    },
+  })]);
+  const expenseRow = expenseCsv.split("\r\n")[1].split(",");
+  assert.equal(expenseRow[1], "消耗品費");
+  assert.equal(expenseRow[4], "現金");
 });
 
 test("metadata sanitizer rejects business fields and accepts fingerprints only", () => {

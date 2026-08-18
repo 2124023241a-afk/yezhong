@@ -27,6 +27,8 @@ export const EMPTY_INVOICE_FIELDS: InvoiceFields = {
   taxIncluded: "",
   itemName: "",
   category: "",
+  direction: "unset",
+  taxRate: "10%",
 };
 
 const FIELD_KEYS: InvoiceFieldKey[] = [
@@ -46,6 +48,9 @@ const FIELD_KEYS: InvoiceFieldKey[] = [
   "amount",
   "taxIncluded",
   "itemName",
+  "category",
+  "direction",
+  "taxRate",
 ];
 
 export interface ExtractResult {
@@ -284,6 +289,8 @@ export function applyTemplate(
     if (value) {
       if (field === "docType") {
         fields.docType = value as InvoiceDocType;
+      } else if (field === "direction") {
+        fields.direction = value === "income" || value === "expense" ? value : "unset";
       } else {
         fields[field] = value;
       }
@@ -293,7 +300,7 @@ export function applyTemplate(
   }
 
   for (const field of TEMPLATE_HINT_FIELDS) {
-    if (field === "docType") continue;
+    if (field === "docType" || field === "direction") continue;
     const hint = template.fieldHints?.[field];
     if (hint && !fields[field]) {
       fields[field] = hint;
@@ -328,6 +335,15 @@ export function extractFields(
         : "unknown";
     if (fields.docType !== "unknown") confidence.docType = 70;
   }
+
+  if (fields.direction === "unset" || !fields.direction) {
+    fields.direction = fields.docType === "receipt"
+      ? "expense"
+      : fields.docType === "invoice"
+        ? "income"
+        : "unset";
+  }
+  if (!fields.taxRate) fields.taxRate = "10%";
 
   if (!fields.issuer) {
     const issuer = extractIssuer(lines);

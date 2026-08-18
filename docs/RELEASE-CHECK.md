@@ -83,6 +83,28 @@ Commands and results below were produced from the production build served by
 - `npm test` is 46/46; lint, build, check-dist, invoice e2e, create e2e, and the
   deep UI audit all pass.
 
+## 2026-08-18 correctness pass: income/expense direction, tax rate, gating
+
+- Invoices/receipts now carry 収支区分 (income/expense) and 税率 (10% / 8% / 0% /
+  非課税) fields in the review panel. Receipts default to 支出, invoices to 収入,
+  and both can be changed per document.
+- freee CSV now uses the direction for 収支区分, maps 勘定科目 by direction
+  (category, 売上高, 仕入高, or 経費), and outputs the selected 税区分 instead of
+  a hardcoded 10%. Money Forward and Yayoi CSVs generate direction-aware
+  debit/credit accounts (売掛金/売上高 for income, 仕入高/経費 with 買掛金/現金 for
+  expenses) while keeping amounts balanced.
+- Generic CSV and Excel exports now include 収支区分, 税率, and 勘定科目 columns.
+- Ledger CSV and 回収予定 CSV exports are now gated behind the same
+  Pro/trial/InvoiceAI Pro/token entitlement as the monthly summary; the ledger
+  view itself stays free.
+- The category suggestion list now starts with common Japanese account
+  categories (仕入高, 外注費, 消耗品費, 旅費交通費, etc.) in addition to learned
+  categories.
+- README quota wording was unified: Pro tools use a daily conversion limit while
+  InvoiceAI uses a separate monthly free quota.
+- `npm test` is 46/46; lint, build, check-dist, invoice e2e, create e2e, and the
+  deep UI audit all pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

@@ -17,6 +17,9 @@ export const INVOICE_COLUMNS: { key: InvoiceFieldKey; label: string }[] = [
   { key: "paymentMethod", label: "支払方法" },
   { key: "bankInfo", label: "振込先" },
   { key: "notes", label: "備考" },
+  { key: "direction", label: "収支区分" },
+  { key: "taxRate", label: "税率" },
+  { key: "category", label: "勘定科目" },
 ];
 
 export function csvCell(value: string | number): string {
@@ -35,6 +38,23 @@ export function formatJournalDate(value: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text.replace(/-/g, "/");
   if (/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(text)) return text;
   return text;
+}
+
+function journalDirection(item: InvoiceItem): "income" | "expense" {
+  if (item.fields.direction === "income" || item.fields.direction === "expense") {
+    return item.fields.direction;
+  }
+  return item.fields.docType === "receipt" ? "expense" : "income";
+}
+
+function incomeExpenseLabel(item: InvoiceItem): string {
+  return journalDirection(item) === "expense" ? "支出" : "収入";
+}
+
+function accountCategory(item: InvoiceItem): string {
+  if (item.fields.category) return item.fields.category;
+  if (journalDirection(item) === "income") return "売上高";
+  return item.fields.docType === "receipt" ? "経費" : "仕入高";
 }
 
 export function invoiceCsv(items: InvoiceItem[]): string {
@@ -77,12 +97,12 @@ export function invoiceFreeeCsv(items: InvoiceItem[]): string {
     const subtotal = amountNumber(item.fields.subtotal || item.fields.amount || item.fields.total);
     const tax = amountNumber(item.fields.tax);
     return [
-      "収入",
+      incomeExpenseLabel(item),
       formatJournalDate(item.fields.issueDate),
       formatJournalDate(item.fields.dueDate),
       item.fields.issuer,
-      item.fields.category || "売上高",
-      "10%",
+      accountCategory(item),
+      item.fields.taxRate || "10%",
       subtotal || "",
       tax || "",
       memoFor(item),
@@ -108,13 +128,20 @@ export function invoiceMoneyForwardCsv(items: InvoiceItem[]): string {
   ];
   const rows = items.map((item, index) => {
     const amount = amountNumber(item.fields.total || item.fields.amount || item.fields.subtotal);
+    const direction = journalDirection(item);
+    const debit = direction === "income"
+      ? (item.fields.docType === "receipt" ? "現金" : "売掛金")
+      : accountCategory(item);
+    const credit = direction === "income"
+      ? accountCategory(item)
+      : (item.fields.docType === "receipt" ? "現金" : "買掛金");
     return [
       referenceFor(item, index),
       formatJournalDate(item.fields.issueDate),
-      item.fields.docType === "receipt" ? "現金" : "売掛金",
+      debit,
       "",
       amount || "",
-      "売上高",
+      credit,
       item.fields.issuer,
       amount || "",
       memoFor(item),
@@ -165,12 +192,19 @@ export function invoiceYayoiCsv(items: InvoiceItem[]): string {
   ];
   const rows = items.map((item, index) => {
     const amount = amountNumber(item.fields.total || item.fields.amount || item.fields.subtotal);
+    const direction = journalDirection(item);
+    const debit = direction === "income"
+      ? (item.fields.docType === "receipt" ? "現金" : "売掛金")
+      : accountCategory(item);
+    const credit = direction === "income"
+      ? accountCategory(item)
+      : (item.fields.docType === "receipt" ? "現金" : "買掛金");
     return [
       formatJournalDate(item.fields.issueDate),
-      item.fields.docType === "receipt" ? "現金" : "売掛金",
+      debit,
       "",
       amount || "",
-      "売上高",
+      credit,
       item.fields.issuer,
       amount || "",
       memoFor(item) || referenceFor(item, index),

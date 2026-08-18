@@ -42,6 +42,22 @@ export const TEMPLATE_HINT_FIELDS: InvoiceFieldKey[] = [
   "itemName",
 ];
 
+export const PRESET_INVOICE_CATEGORIES = [
+  "仕入高",
+  "外注費",
+  "消耗品費",
+  "旅費交通費",
+  "通信費",
+  "水道光熱費",
+  "地代家賃",
+  "広告宣伝費",
+  "接待交際費",
+  "会議費",
+  "新聞図書費",
+  "保険料",
+  "雑費",
+] as const;
+
 export function normalizeKeyValue(value: string): string {
   return String(value || "")
     .normalize("NFKC")

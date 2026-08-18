@@ -15,6 +15,8 @@ interface FieldDef {
 
 const INVOICE_FIELDS: FieldDef[] = [
   { key: "docType", label: "docType" },
+  { key: "direction", label: "direction" },
+  { key: "taxRate", label: "taxRate" },
   { key: "issuer", label: "issuer" },
   { key: "invoiceNumber", label: "invoiceNumber" },
   { key: "issueDate", label: "issueDate" },
@@ -31,6 +33,8 @@ const INVOICE_FIELDS: FieldDef[] = [
 
 const RECEIPT_FIELDS: FieldDef[] = [
   { key: "docType", label: "docType" },
+  { key: "direction", label: "direction" },
+  { key: "taxRate", label: "taxRate" },
   { key: "issuer", label: "issuer" },
   { key: "receiptNumber", label: "receiptNumber" },
   { key: "issueDate", label: "issueDate" },
@@ -310,6 +314,19 @@ export default function ReviewPanel({
                             <option value="invoice">{t("invoice")}</option>
                             <option value="receipt">{t("receipt")}</option>
                             <option value="unknown">{t("unknown")}</option>
+                          </select>
+                        ) : def.key === "direction" ? (
+                          <select value={value || "unset"} onChange={(e) => onFieldChange(current.id, def.key, e.target.value)}>
+                            <option value="unset">{t("unsetDirection")}</option>
+                            <option value="income">{t("income")}</option>
+                            <option value="expense">{t("expense")}</option>
+                          </select>
+                        ) : def.key === "taxRate" ? (
+                          <select value={value || "10%"} onChange={(e) => onFieldChange(current.id, def.key, e.target.value)}>
+                            <option value="10%">10%</option>
+                            <option value="8%">8%</option>
+                            <option value="0%">0%</option>
+                            <option value="非課税">非課税</option>
                           </select>
                         ) : def.key === "category" ? (
                           <>

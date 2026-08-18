@@ -1,8 +1,9 @@
 # 書類AI（InvoiceAI）
 
 面向日本中小企业和税理士的请求书/领收书数据化与文件格式转换工具。所有转换都在
-浏览器端完成，文件不会离开设备。产品提供免费额度、7 天 Pro 试用、每日转换上限、
-托管式结账页面，以及通过 Creem License Key 激活的付费访问。
+浏览器端完成，文件不会离开设备。产品提供免费额度、7 天 Pro 试用、Pro 工具每日
+转换上限与请求书 AI 每月免费额度、托管式结账页面，以及通过 Creem License Key
+激活的付费访问。
 
 ## Features
 
@@ -168,7 +169,7 @@ Cloud AI Mode 属于后续阶段，默认关闭且不在 Phase 2 范围内。
 
 Free users get:
 
-- 3 Pro tool conversions per day
+- 3 Pro tool conversions per day (InvoiceAI free quota is separate: 3 successful documents per month)
 - Files up to 20 MB
 - All basic conversion tools
 - A 7-day full Pro trial starting on first use
