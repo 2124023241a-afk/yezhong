@@ -160,6 +160,18 @@ Commands and results below were produced from the production build served by
   1440 / 768 / 390 / 320; lint, tests, build, check-dist, and both E2E suites
   pass.
 
+## 2026-08-18 ledger UX: tabs, mobile cards, confidence tiers
+
+- The transaction ledger is split into two tabs: 台账 (detail table) and
+  回収予定 (receivables schedule), so two dense tables no longer share one screen.
+- On ≤640px the ledger and schedule tables become card lists: the header row is
+  hidden, rows become bordered cards, and every cell shows its label via
+  `data-label`, eliminating horizontal scrolling on mobile.
+- Average confidence is color-coded (green ≥90, amber ≥75, red <75) and the
+  low-confidence count is highlighted, matching the review-screen tiering.
+- `ui-audit:deep` reports zero issues at all four viewports; lint, tests, build,
+  check-dist, and both E2E suites pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

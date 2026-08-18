@@ -2417,6 +2417,106 @@ button.home-upgrade:hover {
   font-weight: 700;
 }
 
+.invoice-ledger-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.invoice-ledger-tabs button {
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.invoice-ledger-tabs button:hover {
+  border-color: var(--accent-strong);
+  color: var(--accent-strong);
+}
+
+.invoice-ledger-tabs button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.invoice-ledger-confidence.high {
+  color: var(--ok);
+}
+
+.invoice-ledger-confidence.medium {
+  color: var(--warn);
+}
+
+.invoice-ledger-confidence.low {
+  color: var(--danger);
+}
+
+@media (max-width: 640px) {
+  .invoice-ledger-table {
+    min-width: 0;
+  }
+
+  .invoice-ledger-table thead {
+    display: none;
+  }
+
+  .invoice-ledger-table,
+  .invoice-ledger-table tbody,
+  .invoice-ledger-table tr,
+  .invoice-ledger-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .invoice-ledger-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .invoice-ledger-table tbody tr {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+
+  .invoice-ledger-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--border);
+    text-align: right;
+  }
+
+  .invoice-ledger-table td:last-child {
+    border-bottom: none;
+  }
+
+  .invoice-ledger-table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  .invoice-ledger-issuer {
+    max-width: 55%;
+  }
+}
+
 .invoice-duplicate-badge {
   display: inline-flex;
   align-items: center;

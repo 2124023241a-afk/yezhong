@@ -20,6 +20,7 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
   const [status, setStatus] = useState<"all" | "review" | "confirmed">("all");
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
   const [unpaidOnly, setUnpaidOnly] = useState(false);
+  const [view, setView] = useState<"ledger" | "schedule">("ledger");
 
   const allRows = buildLedgerRows(items, duplicateMap, templates);
   const months = Array.from(new Set(allRows.map((row) => row.date.slice(0, 7)).filter(Boolean))).sort().reverse();
@@ -32,6 +33,7 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
   });
   const totals = ledgerTotals(rows);
   const schedule = unpaidSchedule(rows);
+  const confidenceClass = (value: number) => value >= 90 ? "high" : value >= 75 ? "medium" : value > 0 ? "low" : "";
 
   return (
     <section className="invoice-ledger">
@@ -65,10 +67,28 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
           <Download size={14} /> {t("ledgerExport")}
         </button>
       </div>
-      {rows.length === 0 ? (
-        <p className="invoice-empty">{t("ledgerEmpty")}</p>
-      ) : (
-        <>
+      <div className="invoice-ledger-tabs" role="tablist">
+        <button
+          role="tab"
+          aria-selected={view === "ledger"}
+          className={view === "ledger" ? "active" : ""}
+          onClick={() => setView("ledger")}
+        >
+          {t("ledger")}
+        </button>
+        <button
+          role="tab"
+          aria-selected={view === "schedule"}
+          className={view === "schedule" ? "active" : ""}
+          onClick={() => setView("schedule")}
+        >
+          {t("unpaidSchedule")}
+        </button>
+      </div>
+      {view === "ledger" ? (
+        rows.length === 0 ? (
+          <p className="invoice-empty">{t("ledgerEmpty")}</p>
+        ) : (
           <div className="invoice-ledger-scroll">
             <table className="invoice-ledger-table">
               <thead>
@@ -90,26 +110,28 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id}>
-                    <td>{row.date || "—"}</td>
-                    <td>{row.docType === "invoice" ? t("invoice") : row.docType === "receipt" ? t("receipt") : t("unknown")}</td>
-                    <td className="invoice-ledger-issuer" title={row.issuer}>{row.issuer}</td>
-                    <td>{row.category || "—"}</td>
-                    <td>{row.number || "—"}</td>
-                    <td className="invoice-ledger-number">{row.total || "—"}</td>
-                    <td>
+                    <td data-label={t("issueDate")}>{row.date || "—"}</td>
+                    <td data-label={t("docType")}>
+                      {row.docType === "invoice" ? t("invoice") : row.docType === "receipt" ? t("receipt") : t("unknown")}
+                    </td>
+                    <td data-label={t("issuer")} className="invoice-ledger-issuer" title={row.issuer}>{row.issuer}</td>
+                    <td data-label={t("category")}>{row.category || "—"}</td>
+                    <td data-label={t("invoiceNumber")}>{row.number || "—"}</td>
+                    <td data-label={t("total")} className="invoice-ledger-number">{row.total || "—"}</td>
+                    <td data-label={t("allStatus")}>
                       <span className={"invoice-ledger-status status-" + row.status}>
                         {row.status === "confirmed" ? t("confirmed") : t("review")}
                       </span>
                     </td>
-                    <td>{row.templateName || "—"}</td>
-                    <td>
+                    <td data-label={t("templates")}>{row.templateName || "—"}</td>
+                    <td data-label={t("duplicate")}>
                       {row.duplicateReasons.map((reason) => (
                         <span key={reason} className="invoice-duplicate-badge">
                           {reason === "number" ? t("duplicateNumber") : t("duplicateAmount")}
                         </span>
                       ))}
                     </td>
-                    <td>
+                    <td data-label={t("paymentStatus")}>
                       <button
                         className={"invoice-ledger-paid status-" + row.paymentStatus}
                         onClick={() => onTogglePayment(row.id, row.paymentStatus !== "paid")}
@@ -117,46 +139,61 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
                         {row.paymentStatus === "paid" ? t("paid") : t("unpaid")}
                       </button>
                     </td>
-                    <td className="invoice-ledger-number">{row.avgConfidence ? `${row.avgConfidence}%` : "—"}</td>
-                    <td className="invoice-ledger-number">{row.lowConfidenceCount || "—"}</td>
+                    <td
+                      data-label={t("ledgerAvgConfidence")}
+                      className={"invoice-ledger-number invoice-ledger-confidence " + confidenceClass(row.avgConfidence)}
+                    >
+                      {row.avgConfidence ? `${row.avgConfidence}%` : "—"}
+                    </td>
+                    <td
+                      data-label={t("ledgerLowConfidence")}
+                      className={
+                        "invoice-ledger-number" + (row.lowConfidenceCount ? " invoice-ledger-confidence low" : "")
+                      }
+                    >
+                      {row.lowConfidenceCount || "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          {schedule.length > 0 && (
-            <div className="invoice-ledger-schedule">
-              <div className="invoice-ledger-schedule-head">
-                <strong>{t("unpaidSchedule")}</strong>
-                <button className="btn-secondary" onClick={() => onExportSchedule(schedule)}>
-                  <Download size={14} /> {t("unpaidScheduleExport")}
-                </button>
-              </div>
-              <div className="invoice-ledger-scroll">
-                <table className="invoice-ledger-table">
-                  <thead>
-                    <tr>
-                      <th>{t("period")}</th>
-                      <th>{t("issuer")}</th>
-                      <th>{t("ledgerCount")}</th>
-                      <th>{t("ledgerUnpaidAmount")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {schedule.map((row) => (
-                      <tr key={`${row.period}|${row.issuer}`}>
-                        <td>{row.period}</td>
-                        <td className="invoice-ledger-issuer" title={row.issuer}>{row.issuer}</td>
-                        <td className="invoice-ledger-number">{row.count}</td>
-                        <td className="invoice-ledger-number">{row.total.toLocaleString("ja-JP")}円</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </>
+        )
+      ) : schedule.length === 0 ? (
+        <p className="invoice-empty">{t("ledgerEmpty")}</p>
+      ) : (
+        <div className="invoice-ledger-schedule">
+          <div className="invoice-ledger-schedule-head">
+            <strong>{t("unpaidSchedule")}</strong>
+            <button className="btn-secondary" onClick={() => onExportSchedule(schedule)}>
+              <Download size={14} /> {t("unpaidScheduleExport")}
+            </button>
+          </div>
+          <div className="invoice-ledger-scroll">
+            <table className="invoice-ledger-table">
+              <thead>
+                <tr>
+                  <th>{t("period")}</th>
+                  <th>{t("issuer")}</th>
+                  <th>{t("ledgerCount")}</th>
+                  <th>{t("ledgerUnpaidAmount")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {schedule.map((row) => (
+                  <tr key={`${row.period}|${row.issuer}`}>
+                    <td data-label={t("period")}>{row.period}</td>
+                    <td data-label={t("issuer")} className="invoice-ledger-issuer" title={row.issuer}>{row.issuer}</td>
+                    <td data-label={t("ledgerCount")} className="invoice-ledger-number">{row.count}</td>
+                    <td data-label={t("ledgerUnpaidAmount")} className="invoice-ledger-number">
+                      {row.total.toLocaleString("ja-JP")}円
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
     </section>
   );
