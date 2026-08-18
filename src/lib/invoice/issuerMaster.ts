@@ -7,6 +7,7 @@ const ISSUER_MASTER_FIELDS = [
   "bankInfo",
   "notes",
   "itemName",
+  "category",
 ] as const;
 
 export type IssuerMasterField = (typeof ISSUER_MASTER_FIELDS)[number];
@@ -18,6 +19,7 @@ export interface IssuerProfile {
   bankInfo?: string;
   notes?: string;
   itemName?: string;
+  category?: string;
   count: number;
   lastSeen: string;
   clientId?: string;

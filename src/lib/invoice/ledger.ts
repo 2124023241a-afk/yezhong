@@ -11,6 +11,7 @@ export interface LedgerRow {
   date: string;
   docType: InvoiceDocType;
   issuer: string;
+  category: string;
   number: string;
   total: string;
   status: InvoiceItem["status"];
@@ -19,6 +20,13 @@ export interface LedgerRow {
   paymentStatus: "unpaid" | "paid";
   avgConfidence: number;
   lowConfidenceCount: number;
+}
+
+export interface UnpaidScheduleRow {
+  period: string;
+  issuer: string;
+  count: number;
+  total: number;
 }
 
 const LOW_CONFIDENCE_THRESHOLD = 75;
@@ -143,6 +151,7 @@ export function buildLedgerRows(
         date: item.fields.issueDate || "",
         docType: item.fields.docType,
         issuer: item.fields.issuer || "未設定",
+        category: item.fields.category || "",
         number: item.fields.invoiceNumber || item.fields.receiptNumber || "",
         total: itemAmount(item),
         status: item.status,
@@ -159,7 +168,7 @@ export function buildLedgerRows(
 
 export function ledgerCsv(rows: LedgerRow[]): string {
   const lines: (string | number)[][] = [
-    ["日付", "種別", "発行元", "番号", "合計金額", "状態", "テンプレート", "重複", "支払状況", "平均信頼度", "低信頼度"],
+    ["日付", "種別", "発行元", "番号", "合計金額", "状態", "テンプレート", "重複", "勘定科目", "支払状況", "平均信頼度", "低信頼度"],
   ];
   for (const row of rows) {
     lines.push([
@@ -171,6 +180,7 @@ export function ledgerCsv(rows: LedgerRow[]): string {
       statusLabel(row.status),
       row.templateName || "",
       row.duplicateReasons.map(duplicateLabel).join(" / "),
+      row.category,
       paymentStatusLabel(row.paymentStatus),
       row.avgConfidence,
       row.lowConfidenceCount,
@@ -190,4 +200,31 @@ export function ledgerTotals(rows: LedgerRow[]): { count: number; total: number;
     }
   }
   return { count: rows.length, total, unpaidTotal };
+}
+
+export function unpaidSchedule(rows: LedgerRow[]): UnpaidScheduleRow[] {
+  const map = new Map<string, UnpaidScheduleRow>();
+  for (const row of rows) {
+    if (row.paymentStatus === "paid") continue;
+    const period = row.date ? row.date.slice(0, 7) : "未設定";
+    const key = `${period}|${row.issuer}`;
+    const entry = map.get(key) || { period, issuer: row.issuer, count: 0, total: 0 };
+    entry.count++;
+    entry.total += Number(String(row.total || "").replace(/,/g, "")) || 0;
+    map.set(key, entry);
+  }
+  return [...map.values()].sort((a, b) => {
+    if (a.period !== b.period) return a.period < b.period ? -1 : 1;
+    return a.issuer.localeCompare(b.issuer, "ja");
+  });
+}
+
+export function unpaidScheduleCsv(rows: UnpaidScheduleRow[]): string {
+  const lines: (string | number)[][] = [
+    ["期間", "発行元", "件数", "未収金額"],
+  ];
+  for (const row of rows) {
+    lines.push([row.period, row.issuer, row.count, row.total]);
+  }
+  return lines.map((line) => line.map(csvCell).join(",")).join("\r\n");
 }

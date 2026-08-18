@@ -17,4 +17,5 @@ export const FIELD_LABELS: Record<string, InvoiceI18nKey> = {
   amount: "amount",
   taxIncluded: "taxIncluded",
   itemName: "itemName",
+  category: "category",
 };

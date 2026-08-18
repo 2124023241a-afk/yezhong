@@ -81,7 +81,7 @@ export function invoiceFreeeCsv(items: InvoiceItem[]): string {
       formatJournalDate(item.fields.issueDate),
       formatJournalDate(item.fields.dueDate),
       item.fields.issuer,
-      "売上高",
+      item.fields.category || "売上高",
       "10%",
       subtotal || "",
       tax || "",

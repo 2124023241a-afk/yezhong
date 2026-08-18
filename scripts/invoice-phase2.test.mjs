@@ -53,6 +53,8 @@ import {
   ledgerCsv,
   ledgerTotals,
   TEMPLATE_HINT_FIELDS,
+  unpaidSchedule,
+  unpaidScheduleCsv,
 } from "../src/lib/invoice/ledger.ts";
 import {
   applyIssuerProfile,
@@ -153,6 +155,8 @@ test("freee CSV uses journal-style headers and slash dates", () => {
   const csv = invoiceFreeeCsv([makeItem()]);
   assert.ok(csv.startsWith("収支区分,取引日,決済日,取引先,勘定科目,税区分,金額,税額,備考"));
   assert.ok(csv.includes("2026/08/01,2026/08/31,株式会社テスト商事,売上高,10%,100000,10000"));
+  const categorized = invoiceFreeeCsv([makeItem({ fields: { ...makeItem().fields, category: "仕入高" } })]);
+  assert.ok(categorized.includes("株式会社テスト商事,仕入高,10%"));
 });
 
 test("Money Forward CSV keeps debit and credit balanced", () => {
@@ -630,7 +634,7 @@ test("ledger rows sort, flag duplicates, and export CSV", () => {
   const base = makeItem().fields;
   const items = [
     makeItem({ id: "late", fields: { ...base, docType: "receipt", issuer: "C社", invoiceNumber: "", receiptNumber: "R-9", issueDate: "2026-09-01", amount: "500", total: "", subtotal: "" } }),
-    makeItem({ id: "first", paymentStatus: "paid", fields: { ...base, docType: "invoice", issuer: "A社", invoiceNumber: "INV-001", issueDate: "2026-08-01", total: "11000" } }),
+    makeItem({ id: "first", paymentStatus: "paid", fields: { ...base, docType: "invoice", issuer: "A社", invoiceNumber: "INV-001", issueDate: "2026-08-01", total: "11000", category: "外注費" } }),
     makeItem({ id: "dup", fields: { ...base, docType: "invoice", issuer: "A社", invoiceNumber: "INV-001", issueDate: "2026-08-02", total: "11000" } }),
   ];
   const duplicateMap = buildDuplicateMap(items);
@@ -646,6 +650,8 @@ test("ledger rows sort, flag duplicates, and export CSV", () => {
   assert.ok(csv.includes("R-9"));
   assert.ok(csv.includes("入金済み"));
   assert.ok(csv.includes("未入金"));
+  assert.ok(csv.includes("勘定科目"));
+  assert.ok(csv.includes("外注費"));
 
   const totals = ledgerTotals(rows);
   assert.equal(totals.count, 3);
@@ -653,6 +659,27 @@ test("ledger rows sort, flag duplicates, and export CSV", () => {
   assert.equal(totals.unpaidTotal, 11500);
   assert.equal(rows.find((row) => row.id === "first").paymentStatus, "paid");
   assert.equal(rows.find((row) => row.id === "first").avgConfidence, 0);
+  assert.equal(rows.find((row) => row.id === "first").category, "外注費");
+});
+
+test("unpaid schedule groups unpaid documents by month and issuer", () => {
+  const base = makeItem().fields;
+  const items = [
+    makeItem({ id: "a", fields: { ...base, issuer: "A社", total: "11000", issueDate: "2026-08-01" } }),
+    makeItem({ id: "b", paymentStatus: "paid", fields: { ...base, issuer: "A社", total: "11000", issueDate: "2026-08-05" } }),
+    makeItem({ id: "c", fields: { ...base, issuer: "B社", total: "5000", issueDate: "2026-08-10" } }),
+    makeItem({ id: "d", fields: { ...base, issuer: "A社", total: "2000", issueDate: "2026-09-01" } }),
+  ];
+  const duplicateMap = buildDuplicateMap(items);
+  const rows = buildLedgerRows(items, duplicateMap, []);
+  const schedule = unpaidSchedule(rows);
+  assert.equal(schedule.length, 3);
+  assert.equal(schedule.find((row) => row.period === "2026-08" && row.issuer === "A社")?.total, 11000);
+  assert.equal(schedule.find((row) => row.period === "2026-08" && row.issuer === "A社")?.count, 1);
+  assert.equal(schedule.find((row) => row.period === "2026-09")?.total, 2000);
+  const csv = unpaidScheduleCsv(schedule);
+  assert.ok(csv.startsWith("期間,発行元"));
+  assert.ok(csv.includes("2026-08,A社,1,11000"));
 });
 
 test("template hints auto-fill stable fields and ignore changing fields", () => {
@@ -690,6 +717,7 @@ test("issuer master learns stable fields from confirmed items", () => {
       registrationNumber: "T1234567890123",
       paymentMethod: "振込",
       bankInfo: "みずほ銀行",
+      category: "外注費",
       invoiceNumber: "INV-2026-0001",
     },
   });
@@ -697,6 +725,7 @@ test("issuer master learns stable fields from confirmed items", () => {
   assert.ok(profile);
   assert.equal(profile?.issuer, "株式会社サンプル商事");
   assert.equal(profile?.bankInfo, "みずほ銀行");
+  assert.equal(profile?.category, "外注費");
   assert.equal("invoiceNumber" in (profile || {}), false);
   assert.equal(profileFromItem(makeItem({ fields: { ...base, issuer: "" } })), null);
 
@@ -715,6 +744,7 @@ test("issuer master auto-fills empty stable fields and respects client isolation
     registrationNumber: "T1234567890123",
     paymentMethod: "振込",
     bankInfo: "みずほ銀行",
+    category: "外注費",
     count: 1,
     lastSeen: "2026-08-17T00:00:00.000Z",
     clientId: "client-1",
@@ -732,8 +762,9 @@ test("issuer master auto-fills empty stable fields and respects client isolation
   assert.equal(applied.fields.registrationNumber, "T1234567890123");
   assert.equal(applied.fields.paymentMethod, "振込");
   assert.equal(applied.fields.bankInfo, "みずほ銀行");
+  assert.equal(applied.fields.category, "外注費");
   assert.equal(applied.fields.invoiceNumber, "KEEP-ME");
-  assert.deepEqual(applied.applied, ["registrationNumber", "paymentMethod", "bankInfo"]);
+  assert.deepEqual(applied.applied, ["registrationNumber", "paymentMethod", "bankInfo", "category"]);
 
   assert.equal(findIssuerProfile([profile], "A社", "client-1")?.issuer, "A社");
   assert.equal(findIssuerProfile([profile], "A社", "client-2"), undefined);

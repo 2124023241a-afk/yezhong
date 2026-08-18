@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Download, Table2 } from "lucide-react";
-import { buildLedgerRows, ledgerTotals } from "../../lib/invoice/ledger.ts";
-import type { DuplicateMatch, LedgerRow } from "../../lib/invoice/ledger";
+import { buildLedgerRows, ledgerTotals, unpaidSchedule } from "../../lib/invoice/ledger.ts";
+import type { DuplicateMatch, LedgerRow, UnpaidScheduleRow } from "../../lib/invoice/ledger";
 import type { InvoiceItem, InvoiceTemplate } from "../../lib/invoice/types";
 import type { InvoiceT } from "./InvoiceHeader";
 
@@ -11,10 +11,11 @@ interface Props {
   templates: InvoiceTemplate[];
   duplicateMap: Record<string, DuplicateMatch[]>;
   onExportCsv: (rows: LedgerRow[]) => void;
+  onExportSchedule: (rows: UnpaidScheduleRow[]) => void;
   onTogglePayment: (itemId: string, paid: boolean) => void;
 }
 
-export default function LedgerPanel({ t, items, templates, duplicateMap, onExportCsv, onTogglePayment }: Props) {
+export default function LedgerPanel({ t, items, templates, duplicateMap, onExportCsv, onExportSchedule, onTogglePayment }: Props) {
   const [month, setMonth] = useState("all");
   const [status, setStatus] = useState<"all" | "review" | "confirmed">("all");
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
@@ -30,6 +31,7 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
     return true;
   });
   const totals = ledgerTotals(rows);
+  const schedule = unpaidSchedule(rows);
 
   return (
     <section className="invoice-ledger">
@@ -66,59 +68,95 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
       {rows.length === 0 ? (
         <p className="invoice-empty">{t("ledgerEmpty")}</p>
       ) : (
-        <div className="invoice-ledger-scroll">
-          <table className="invoice-ledger-table">
-            <thead>
-              <tr>
-                <th>{t("issueDate")}</th>
-                <th>{t("docType")}</th>
-                <th>{t("issuer")}</th>
-                <th>{t("invoiceNumber")}</th>
-                <th>{t("total")}</th>
-                <th>{t("allStatus")}</th>
-                <th>{t("templates")}</th>
-                <th>{t("duplicate")}</th>
-                <th>{t("paymentStatus")}</th>
-                <th>{t("ledgerAvgConfidence")}</th>
-                <th>{t("ledgerLowConfidence")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id}>
-                  <td>{row.date || "—"}</td>
-                  <td>{row.docType === "invoice" ? t("invoice") : row.docType === "receipt" ? t("receipt") : t("unknown")}</td>
-                  <td className="invoice-ledger-issuer" title={row.issuer}>{row.issuer}</td>
-                  <td>{row.number || "—"}</td>
-                  <td className="invoice-ledger-number">{row.total || "—"}</td>
-                  <td>
-                    <span className={"invoice-ledger-status status-" + row.status}>
-                      {row.status === "confirmed" ? t("confirmed") : t("review")}
-                    </span>
-                  </td>
-                  <td>{row.templateName || "—"}</td>
-                  <td>
-                    {row.duplicateReasons.map((reason) => (
-                      <span key={reason} className="invoice-duplicate-badge">
-                        {reason === "number" ? t("duplicateNumber") : t("duplicateAmount")}
-                      </span>
-                    ))}
-                  </td>
-                  <td>
-                    <button
-                      className={"invoice-ledger-paid status-" + row.paymentStatus}
-                      onClick={() => onTogglePayment(row.id, row.paymentStatus !== "paid")}
-                    >
-                      {row.paymentStatus === "paid" ? t("paid") : t("unpaid")}
-                    </button>
-                  </td>
-                  <td className="invoice-ledger-number">{row.avgConfidence ? `${row.avgConfidence}%` : "—"}</td>
-                  <td className="invoice-ledger-number">{row.lowConfidenceCount || "—"}</td>
+        <>
+          <div className="invoice-ledger-scroll">
+            <table className="invoice-ledger-table">
+              <thead>
+                <tr>
+                  <th>{t("issueDate")}</th>
+                  <th>{t("docType")}</th>
+                  <th>{t("issuer")}</th>
+                  <th>{t("category")}</th>
+                  <th>{t("invoiceNumber")}</th>
+                  <th>{t("total")}</th>
+                  <th>{t("allStatus")}</th>
+                  <th>{t("templates")}</th>
+                  <th>{t("duplicate")}</th>
+                  <th>{t("paymentStatus")}</th>
+                  <th>{t("ledgerAvgConfidence")}</th>
+                  <th>{t("ledgerLowConfidence")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.date || "—"}</td>
+                    <td>{row.docType === "invoice" ? t("invoice") : row.docType === "receipt" ? t("receipt") : t("unknown")}</td>
+                    <td className="invoice-ledger-issuer" title={row.issuer}>{row.issuer}</td>
+                    <td>{row.category || "—"}</td>
+                    <td>{row.number || "—"}</td>
+                    <td className="invoice-ledger-number">{row.total || "—"}</td>
+                    <td>
+                      <span className={"invoice-ledger-status status-" + row.status}>
+                        {row.status === "confirmed" ? t("confirmed") : t("review")}
+                      </span>
+                    </td>
+                    <td>{row.templateName || "—"}</td>
+                    <td>
+                      {row.duplicateReasons.map((reason) => (
+                        <span key={reason} className="invoice-duplicate-badge">
+                          {reason === "number" ? t("duplicateNumber") : t("duplicateAmount")}
+                        </span>
+                      ))}
+                    </td>
+                    <td>
+                      <button
+                        className={"invoice-ledger-paid status-" + row.paymentStatus}
+                        onClick={() => onTogglePayment(row.id, row.paymentStatus !== "paid")}
+                      >
+                        {row.paymentStatus === "paid" ? t("paid") : t("unpaid")}
+                      </button>
+                    </td>
+                    <td className="invoice-ledger-number">{row.avgConfidence ? `${row.avgConfidence}%` : "—"}</td>
+                    <td className="invoice-ledger-number">{row.lowConfidenceCount || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {schedule.length > 0 && (
+            <div className="invoice-ledger-schedule">
+              <div className="invoice-ledger-schedule-head">
+                <strong>{t("unpaidSchedule")}</strong>
+                <button className="btn-secondary" onClick={() => onExportSchedule(schedule)}>
+                  <Download size={14} /> {t("unpaidScheduleExport")}
+                </button>
+              </div>
+              <div className="invoice-ledger-scroll">
+                <table className="invoice-ledger-table">
+                  <thead>
+                    <tr>
+                      <th>{t("period")}</th>
+                      <th>{t("issuer")}</th>
+                      <th>{t("ledgerCount")}</th>
+                      <th>{t("ledgerUnpaidAmount")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {schedule.map((row) => (
+                      <tr key={`${row.period}|${row.issuer}`}>
+                        <td>{row.period}</td>
+                        <td className="invoice-ledger-issuer" title={row.issuer}>{row.issuer}</td>
+                        <td className="invoice-ledger-number">{row.count}</td>
+                        <td className="invoice-ledger-number">{row.total.toLocaleString("ja-JP")}円</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

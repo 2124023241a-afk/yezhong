@@ -2399,6 +2399,24 @@ button.home-upgrade:hover {
   color: var(--cta);
 }
 
+.invoice-ledger-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.invoice-ledger-schedule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
 .invoice-duplicate-badge {
   display: inline-flex;
   align-items: center;

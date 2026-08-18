@@ -25,6 +25,7 @@ const INVOICE_FIELDS: FieldDef[] = [
   { key: "registrationNumber", label: "registrationNumber" },
   { key: "paymentMethod", label: "paymentMethod" },
   { key: "bankInfo", label: "bankInfo" },
+  { key: "category", label: "category" },
   { key: "notes", label: "notes" },
 ];
 
@@ -37,6 +38,7 @@ const RECEIPT_FIELDS: FieldDef[] = [
   { key: "taxIncluded", label: "taxIncluded" },
   { key: "tax", label: "tax" },
   { key: "itemName", label: "itemName" },
+  { key: "category", label: "category" },
   { key: "registrationNumber", label: "registrationNumber" },
   { key: "notes", label: "notes" },
 ];
@@ -67,6 +69,7 @@ interface Props {
   t: InvoiceT;
   items: InvoiceItem[];
   duplicates: Record<string, DuplicateMatch[]>;
+  categoryOptions: string[];
   activeIndex: number;
   matchScores: Record<string, number>;
   threshold: number;
@@ -85,6 +88,7 @@ export default function ReviewPanel({
   t,
   items,
   duplicates,
+  categoryOptions,
   activeIndex,
   matchScores,
   threshold,
@@ -307,6 +311,17 @@ export default function ReviewPanel({
                             <option value="receipt">{t("receipt")}</option>
                             <option value="unknown">{t("unknown")}</option>
                           </select>
+                        ) : def.key === "category" ? (
+                          <>
+                            <input
+                              list="invoice-category-options"
+                              value={value}
+                              onChange={(e) => onFieldChange(current.id, def.key, e.target.value)}
+                            />
+                            <datalist id="invoice-category-options">
+                              {categoryOptions.map((option) => <option key={option} value={option} />)}
+                            </datalist>
+                          </>
                         ) : (
                           <input value={value} onChange={(e) => onFieldChange(current.id, def.key, e.target.value)} />
                         )}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Archive, Building2, CheckCircle2, Database, Download, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { Archive, Building2, CheckCircle2, Database, Download, ShieldCheck, Trash2, Upload, Wand2 } from "lucide-react";
 import type { InvoiceItem } from "../../lib/invoice/types";
 import type { CorrectionLogEntry } from "../../lib/invoice/localDb";
 import type { IssuerProfile } from "../../lib/invoice/issuerMaster";
@@ -22,6 +22,7 @@ interface Props {
   onDeleteMetadataData: () => void;
   onClearCorrections: () => void;
   onDeleteIssuer: (issuer: string) => void;
+  onApplyIssuerMaster: () => void;
   onClearAllData: () => void;
   onBackupData: () => void;
   onRestoreData: (file: File) => void;
@@ -43,6 +44,7 @@ export default function CompliancePanel({
   onDeleteMetadataData,
   onClearCorrections,
   onDeleteIssuer,
+  onApplyIssuerMaster,
   onClearAllData,
   onBackupData,
   onRestoreData,
@@ -184,6 +186,9 @@ export default function CompliancePanel({
         <div className="invoice-compliance-block invoice-issuer-master-block">
           <h3><Building2 size={15} /> {t("issuerMaster")}</h3>
           <p className="invoice-compliance-note">{t("issuerMasterHint")}</p>
+          <button className="btn-secondary" onClick={onApplyIssuerMaster} disabled={!issuerMaster.length}>
+            <Wand2 size={13} /> {t("applyIssuerMasterAll")}
+          </button>
           {issuerMaster.length === 0 ? (
             <p className="invoice-compliance-note">{t("issuerMasterEmpty")}</p>
           ) : (

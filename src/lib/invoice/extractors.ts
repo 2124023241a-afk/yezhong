@@ -26,6 +26,7 @@ export const EMPTY_INVOICE_FIELDS: InvoiceFields = {
   amount: "",
   taxIncluded: "",
   itemName: "",
+  category: "",
 };
 
 const FIELD_KEYS: InvoiceFieldKey[] = [

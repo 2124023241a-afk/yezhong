@@ -21,6 +21,7 @@ export interface InvoiceFields {
   amount: string;
   taxIncluded: string;
   itemName: string;
+  category: string;
 }
 
 export type InvoiceFieldKey = keyof InvoiceFields;

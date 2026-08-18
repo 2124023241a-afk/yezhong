@@ -63,8 +63,9 @@ import {
   buildDuplicateMap,
   ledgerCsv,
   TEMPLATE_HINT_FIELDS,
+  unpaidScheduleCsv,
 } from "../../lib/invoice/ledger.ts";
-import type { LedgerRow } from "../../lib/invoice/ledger";
+import type { LedgerRow, UnpaidScheduleRow } from "../../lib/invoice/ledger";
 import {
   applyIssuerProfile,
   deleteIssuerProfile,
@@ -194,6 +195,16 @@ export default function InvoiceWorkspace() {
     () => issuerMaster.filter((profile) => profile.clientId === activeClientId),
     [activeClientId, issuerMaster]
   );
+  const categoryOptions = useMemo(() => {
+    const options = new Set<string>();
+    for (const profile of clientIssuerMaster) {
+      if (profile.category) options.add(profile.category);
+    }
+    for (const item of clientAllItems) {
+      if (item.fields.category) options.add(item.fields.category);
+    }
+    return Array.from(options).sort((a, b) => a.localeCompare(b, "ja"));
+  }, [clientAllItems, clientIssuerMaster]);
   const batchCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const item of items) {
@@ -868,6 +879,48 @@ export default function InvoiceWorkspace() {
     trackEvent("invoice_export", { format: "ledger" });
   }, [exportBaseName, t, toast]);
 
+  const exportUnpaidSchedule = useCallback((rows: UnpaidScheduleRow[]) => {
+    if (!rows.length) {
+      toast("error", t("noItems"));
+      return;
+    }
+    const csv = unpaidScheduleCsv(rows);
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    saveAs(blob, `${exportBaseName}-unpaid-schedule.csv`);
+    toast("success", t("exported"));
+    trackEvent("invoice_export", { format: "unpaid_schedule" });
+  }, [exportBaseName, t, toast]);
+
+  const applyIssuerMasterToAll = useCallback(() => {
+    let changed = 0;
+    const nextItems = items.map((item) => {
+      if (item.clientId !== activeClientId || (item.status !== "review" && item.status !== "confirmed")) {
+        return item;
+      }
+      const profile = findIssuerProfile(issuerMasterRef.current, item.fields.issuer, activeClientId);
+      if (!profile) return item;
+      const applied = applyIssuerProfile(item.fields, profile);
+      if (!applied.applied.length) return item;
+      changed++;
+      return {
+        ...item,
+        fields: applied.fields,
+        confidence: {
+          ...item.confidence,
+          ...Object.fromEntries(applied.applied.map((field) => [field, 96])) as Record<InvoiceFieldKey, number>,
+        },
+        issuerMasterApplied: Array.from(new Set([...(item.issuerMasterApplied || []), ...applied.applied])),
+      };
+    });
+    if (!changed) {
+      toast("info", t("issuerMasterNothingToFill"));
+      return;
+    }
+    setItems(nextItems);
+    toast("success", t("fileCount", { count: changed }));
+    trackEvent("issuer_master_batch_apply", { count: changed });
+  }, [activeClientId, items, t, toast]);
+
   const exportEbunsho = useCallback(async () => {
     if (!exportable.length) {
       toast("error", t("noItems"));
@@ -1086,6 +1139,7 @@ export default function InvoiceWorkspace() {
         t={t}
         items={clientItems}
         duplicates={duplicateMap}
+        categoryOptions={categoryOptions}
         activeIndex={activeIndex}
         matchScores={matchScores}
         threshold={threshold}
@@ -1133,6 +1187,7 @@ export default function InvoiceWorkspace() {
         templates={clientTemplates}
         duplicateMap={duplicateMap}
         onExportCsv={exportLedger}
+        onExportSchedule={exportUnpaidSchedule}
         onTogglePayment={togglePayment}
       />
       <CompliancePanel
@@ -1149,6 +1204,7 @@ export default function InvoiceWorkspace() {
         onDeleteMetadataData={deleteMetadataData}
         onClearCorrections={clearCorrections}
         onDeleteIssuer={deleteIssuer}
+        onApplyIssuerMaster={applyIssuerMasterToAll}
         onClearAllData={clearAllData}
         onBackupData={backupData}
         onRestoreData={(file) => void restoreData(file)}

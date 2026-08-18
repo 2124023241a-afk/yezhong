@@ -68,6 +68,21 @@ Commands and results below were produced from the production build served by
 - `npm test` is 45/45; lint, build, check-dist, invoice e2e, create e2e, and the
   deep UI audit all pass.
 
+## 2026-08-18 third moat batch: category learning, receivables schedule, batch fill
+
+- Invoices and receipts now have a 勘定科目 (category) field with local datalist
+  suggestions. Categories are learned per issuer like other stable fields and
+  the freee import CSV uses the category for its 勘定科目 column (falling back to
+  売上高 when unset).
+- The transaction ledger now shows a 回収予定 (receivables schedule): unpaid
+  documents are grouped by month × issuer with counts and amounts, and the
+  schedule can be exported as a separate CSV (`format: unpaid_schedule`).
+- The compliance panel adds 発行元マスタで未入力欄を一括補完: learned issuer
+  fields are batch-applied to all review/confirmed documents of the active
+  client, with a toast counting updated documents.
+- `npm test` is 46/46; lint, build, check-dist, invoice e2e, create e2e, and the
+  deep UI audit all pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`
