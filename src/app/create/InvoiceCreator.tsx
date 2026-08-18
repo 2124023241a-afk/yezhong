@@ -213,6 +213,8 @@ export default function InvoiceCreator() {
   const active = drafts.find((entry) => entry.id === activeId) || drafts[0];
   const draft = active?.draft ?? emptyDraft();
   const totals = useMemo(() => draftTotals(draft), [draft]);
+  const unsentCount = drafts.filter((entry) => !entry.draft.sentAt).length;
+  const unpaidCount = drafts.filter((entry) => entry.draft.docType === "invoice" && !entry.draft.paidAt).length;
   const canExport =
     isPro ||
     isTrial ||
@@ -373,6 +375,9 @@ export default function InvoiceCreator() {
     setActiveId(id);
   };
 
+  const toggleSent = () => patch({ sentAt: draft.sentAt ? undefined : new Date().toISOString() });
+  const togglePaid = () => patch({ paidAt: draft.paidAt ? undefined : new Date().toISOString() });
+
   const convertActive = (docType: CreatorDocType) => {
     if (!active) return;
     const id = newDraftId();
@@ -483,6 +488,10 @@ export default function InvoiceCreator() {
         </div>
         <div className="create-toolbar-actions">
           <span className="create-saved">{saved ? "保存済み" : "保存中..."}</span>
+          <span className="create-status-summary" title="送付・入金の状況">
+            <span className={unsentCount ? "create-status-warn" : ""}>未送付 {unsentCount}</span>
+            <span className={unpaidCount ? "create-status-warn" : ""}>未入金 {unpaidCount}</span>
+          </span>
           <select
             className="create-draft-select"
             value={active?.id || ""}
@@ -636,6 +645,29 @@ export default function InvoiceCreator() {
               <span>備考</span>
               <textarea value={draft.notes} onChange={(e) => patch({ notes: e.target.value })} placeholder="但し書きや備考" rows={2} />
             </label>
+          </div>
+
+          <div className="create-section-title">送付・入金管理</div>
+          <div className="create-status-row">
+            <button
+              type="button"
+              className={"create-status-button " + (draft.sentAt ? "active" : "")}
+              onClick={toggleSent}
+            >
+              {draft.sentAt ? "送付済み" : "未送付"}
+            </button>
+            <button
+              type="button"
+              className={"create-status-button " + (draft.paidAt ? "active" : "")}
+              onClick={togglePaid}
+            >
+              {draft.paidAt ? "入金済み" : "未入金"}
+            </button>
+            <span className="create-status-time">
+              {draft.sentAt ? `送付日: ${draft.sentAt.slice(0, 10)}` : ""}
+              {draft.sentAt && draft.paidAt ? " / " : ""}
+              {draft.paidAt ? `入金日: ${draft.paidAt.slice(0, 10)}` : ""}
+            </span>
           </div>
 
           <div className="create-section-title">明細</div>

@@ -50,6 +50,7 @@ import {
   buildDuplicateMap,
   buildLedgerRows,
   findDuplicateCandidates,
+  itemQualityStats,
   ledgerCsv,
   ledgerTotals,
   TEMPLATE_HINT_FIELDS,
@@ -677,6 +678,26 @@ test("invoice checklist is skipped for non-invoice documents", () => {
   assert.equal(invoiceChecklist({ ...emptyDraft(), docType: "receipt" }).length, 0);
 });
 
+test("creator workflow status resets on duplicate and convert", () => {
+  const draft = emptyDraft();
+  draft.sentAt = "2026-08-18T00:00:00.000Z";
+  draft.paidAt = "2026-08-18T00:00:00.000Z";
+  assert.equal(duplicateDraft(draft).sentAt, undefined);
+  assert.equal(duplicateDraft(draft).paidAt, undefined);
+  assert.equal(convertDraft(draft, "receipt").sentAt, undefined);
+  assert.equal(convertDraft(draft, "receipt").paidAt, undefined);
+  const csv = draftsConsolidatedCsv([
+    { id: "a", name: "8月分", updatedAt: "", draft },
+    { id: "b", name: "9月分", updatedAt: "", draft: emptyDraft() },
+  ]);
+  assert.ok(csv.includes("送付状況"));
+  assert.ok(csv.includes("入金状況"));
+  assert.ok(csv.includes("送付済み"));
+  assert.ok(csv.includes("入金済み"));
+  assert.ok(csv.includes("未送付"));
+  assert.ok(csv.includes("未入金"));
+});
+
 test("ledger duplicate detection finds same number and same amount", () => {
   const base = makeItem().fields;
   const a = makeItem({ id: "a", fields: { ...base, issuer: "A社", invoiceNumber: "INV-001", total: "11000", issueDate: "2026-08-01" } });
@@ -746,6 +767,14 @@ test("unpaid schedule groups unpaid documents by month and issuer", () => {
   const csv = unpaidScheduleCsv(schedule);
   assert.ok(csv.startsWith("期間,発行元"));
   assert.ok(csv.includes("2026-08,A社,1,11000"));
+});
+
+test("item quality stats report average and low confidence", () => {
+  const stats = itemQualityStats({ issuer: 90, total: 50, tax: 0 });
+  assert.equal(stats.avg, 70);
+  assert.equal(stats.lowCount, 1);
+  assert.equal(itemQualityStats({}).avg, 0);
+  assert.equal(itemQualityStats({}).lowCount, 0);
 });
 
 test("template hints auto-fill stable fields and ignore changing fields", () => {

@@ -120,6 +120,20 @@ Commands and results below were produced from the production build served by
 - lint, build, check-dist, invoice e2e, create e2e, and the deep UI audit all
   pass.
 
+## 2026-08-18 workflow gap: send/payment tracking and pragmatic OCR quality
+
+- Creator drafts now carry 送付済み/入金済み timestamps. The creator toolbar shows
+  未送付 / 未入金 counts, the consolidated CSV adds 送付状況 and 入金状況 columns,
+  and duplicate/convert operations clear the status for the new document.
+- OCR image preprocessing was added for photo uploads: images are upscaled to at
+  least 1400px wide, drawn on a white background, converted to grayscale, and
+  contrast-stretched (capped at 20MP to bound memory) before recognition.
+- The review list and detail view flag documents whose average OCR confidence is
+  below 75 with a 低画質 badge and a Japanese hint to re-upload a higher-quality
+  image, giving users a practical path when local OCR is not confident.
+- `npm test` is 50/50; lint, build, check-dist, invoice e2e, create e2e, and the
+  deep UI audit all pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

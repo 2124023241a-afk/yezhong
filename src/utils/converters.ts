@@ -422,7 +422,6 @@ async function prepareOcrImage(
   height: number
 ): Promise<{ dataUrl: string; width: number; height: number }> {
   const MIN_WIDTH = 1400;
-  if (width >= MIN_WIDTH) return { dataUrl, width, height };
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -437,12 +436,49 @@ async function prepareOcrImage(
       }
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      if (canvas.width * canvas.height <= 20_000_000) {
+        enhanceOcrImage(ctx, canvas.width, canvas.height);
+      }
       resolve({ dataUrl: canvas.toDataURL("image/jpeg", 0.92), width: canvas.width, height: canvas.height });
     };
     img.onerror = () => resolve({ dataUrl, width, height });
     img.src = dataUrl;
   });
+}
+
+function enhanceOcrImage(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  let imageData: ImageData;
+  try {
+    imageData = ctx.getImageData(0, 0, width, height);
+  } catch {
+    return;
+  }
+  const pixels = imageData.data;
+  let min = 255;
+  let max = 0;
+  const grayscale = new Uint8ClampedArray(pixels.length);
+  for (let i = 0; i < pixels.length; i += 4) {
+    const v = Math.round(0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]);
+    grayscale[i] = v;
+    grayscale[i + 1] = v;
+    grayscale[i + 2] = v;
+    grayscale[i + 3] = 255;
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  const range = max - min;
+  const stretch = range < 12 ? 1 : 255 / range;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const v = Math.round((grayscale[i] - min) * stretch);
+    pixels[i] = v;
+    pixels[i + 1] = v;
+    pixels[i + 2] = v;
+    pixels[i + 3] = 255;
+  }
+  ctx.putImageData(imageData, 0, 0);
 }
 
 export async function htmlToPdf(html: string, filename: string): Promise<void> {

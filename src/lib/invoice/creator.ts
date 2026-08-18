@@ -31,6 +31,8 @@ export interface InvoiceDraft {
   notes: string;
   taxIncluded: boolean;
   rows: InvoiceDraftRow[];
+  sentAt?: string;
+  paidAt?: string;
 }
 
 export interface DraftAmounts {
@@ -70,6 +72,8 @@ export function convertDraft(draft: InvoiceDraft, docType: CreatorDocType): Invo
     ...draft,
     docType,
     rows: draft.rows.map((row) => ({ ...row })),
+    sentAt: undefined,
+    paidAt: undefined,
   };
 }
 
@@ -146,6 +150,8 @@ export function parseDraft(raw: string | null): InvoiceDraft | null {
       registrationNumber: String(parsed.registrationNumber || ""),
       notes: String(parsed.notes || ""),
       taxIncluded: parsed.taxIncluded !== false,
+      sentAt: typeof parsed.sentAt === "string" ? parsed.sentAt : undefined,
+      paidAt: typeof parsed.paidAt === "string" ? parsed.paidAt : undefined,
       rows: parsed.rows.slice(0, 200).map((row) => ({
         itemName: String(row.itemName || ""),
         quantity: Number(row.quantity) || 0,
@@ -220,6 +226,8 @@ export function duplicateDraft(draft: InvoiceDraft): InvoiceDraft {
     ...draft,
     invoiceNumber: draft.invoiceNumber ? `${draft.invoiceNumber}（コピー）` : "",
     rows: draft.rows.map((row) => ({ ...row })),
+    sentAt: undefined,
+    paidAt: undefined,
   };
 }
 
@@ -407,6 +415,8 @@ export function draftsConsolidatedCsv(drafts: StoredDraft[]): string {
       "番号",
       "発行日",
       "支払期限",
+      "送付状況",
+      "入金状況",
       "品名",
       "数量",
       "単価",
@@ -426,6 +436,8 @@ export function draftsConsolidatedCsv(drafts: StoredDraft[]): string {
         draft.invoiceNumber,
         draft.issueDate,
         draft.dueDate,
+        draft.sentAt ? "送付済み" : "未送付",
+        draft.paidAt ? "入金済み" : "未入金",
         "",
         "",
         "",
@@ -444,6 +456,8 @@ export function draftsConsolidatedCsv(drafts: StoredDraft[]): string {
         draft.invoiceNumber,
         draft.issueDate,
         draft.dueDate,
+        draft.sentAt ? "送付済み" : "未送付",
+        draft.paidAt ? "入金済み" : "未入金",
         row.itemName,
         row.quantity,
         row.unitPrice,

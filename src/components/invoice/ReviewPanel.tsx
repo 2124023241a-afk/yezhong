@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, RotateCw } from "lucide-react";
 import { requiredFieldKeys } from "../../lib/invoice/extractors";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
+import { itemQualityStats } from "../../lib/invoice/ledger";
 import type { DuplicateMatch } from "../../lib/invoice/ledger";
 import { FIELD_LABELS } from "../../lib/invoice/fieldLabels";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
@@ -108,6 +109,8 @@ export default function ReviewPanel({
 }: Props) {
   const [statusFilter, setStatusFilter] = useState<"all" | InvoiceItemStatus>("all");
   const current = items[activeIndex] || null;
+  const currentQuality = current ? itemQualityStats(current.confidence) : { avg: 0, lowCount: 0 };
+  const currentLowQuality = currentQuality.avg > 0 && currentQuality.avg < 75;
   const required = current ? requiredFieldKeys(current.fields.docType) : [];
   const visibleFields = current
     ? fieldsFor(current.fields.docType).filter((def) => !lowOnly || (current.confidence[def.key] ?? 0) < threshold)
@@ -178,6 +181,8 @@ export default function ReviewPanel({
           )}
           {visibleItems.map((item) => {
             const index = items.indexOf(item);
+            const itemQuality = itemQualityStats(item.confidence);
+            const lowQuality = itemQuality.avg > 0 && itemQuality.avg < 75;
             return (
               <div
                 key={item.id}
@@ -207,6 +212,11 @@ export default function ReviewPanel({
                     {t("duplicate")}
                   </span>
                 ) : null}
+                {lowQuality && (
+                  <span className="invoice-quality-badge" title={t("lowQualityHint")}>
+                    {t("lowQuality")}
+                  </span>
+                )}
                 {item.status === "error" && (
                   <button className="invoice-retry" onClick={(e) => { e.stopPropagation(); onRetry(item.id); }}>
                     <RotateCw size={12} /> {t("retry")}
@@ -247,6 +257,9 @@ export default function ReviewPanel({
                       })}
                     </span>
                   ) : null}
+                  {currentLowQuality && (
+                    <span className="invoice-quality-note">{t("lowQualityHint")}</span>
+                  )}
                 </div>
                 <div className="invoice-detail-actions">
                   <button className="btn-secondary" onClick={() => onSelect(Math.max(0, activeIndex - 1))} disabled={activeIndex === 0}>

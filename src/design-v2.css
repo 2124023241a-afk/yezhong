@@ -2440,6 +2440,29 @@ button.home-upgrade:hover {
   line-height: 1.5;
 }
 
+.invoice-quality-badge {
+  display: inline-flex;
+  align-items: center;
+  margin: 1px 3px 1px 0;
+  padding: 2px 8px;
+  border: 1px solid var(--warn);
+  border-radius: 999px;
+  background: rgba(166, 106, 23, 0.08);
+  color: var(--warn);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.invoice-quality-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .invoice-template-memory {
   margin-left: 6px;
   padding: 2px 7px;
@@ -2877,6 +2900,60 @@ button.home-upgrade:hover {
 .create-client-row .btn-secondary {
   min-height: 34px;
   padding: 6px 10px;
+}
+
+.create-status-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.create-status-summary .create-status-warn {
+  color: var(--warn);
+}
+
+.create-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.create-status-button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.create-status-button:hover {
+  border-color: var(--accent-strong);
+  color: var(--accent-strong);
+}
+
+.create-status-button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.create-status-time {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .create-rows {

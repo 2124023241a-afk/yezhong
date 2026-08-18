@@ -72,12 +72,12 @@ function itemAmount(item: InvoiceItem): string {
   return item.fields.total || item.fields.amount || item.fields.subtotal || "";
 }
 
-function confidenceStats(item: InvoiceItem): { avg: number; low: number } {
-  const values = Object.values(item.confidence).filter((value) => typeof value === "number" && value > 0);
-  if (!values.length) return { avg: 0, low: 0 };
+export function itemQualityStats(confidence: Record<InvoiceFieldKey, number>): { avg: number; lowCount: number } {
+  const values = Object.values(confidence).filter((value) => typeof value === "number" && value > 0);
+  if (!values.length) return { avg: 0, lowCount: 0 };
   const avg = Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
-  const low = values.filter((value) => value < LOW_CONFIDENCE_THRESHOLD).length;
-  return { avg, low };
+  const lowCount = values.filter((value) => value < LOW_CONFIDENCE_THRESHOLD).length;
+  return { avg, lowCount };
 }
 
 export function findDuplicateCandidates(item: InvoiceItem, history: InvoiceItem[]): DuplicateMatch[] {
@@ -161,7 +161,7 @@ export function buildLedgerRows(
   const rows = items
     .filter((item) => item.status === "review" || item.status === "confirmed")
     .map((item) => {
-      const stats = confidenceStats(item);
+      const stats = itemQualityStats(item.confidence);
       return {
         id: item.id,
         date: item.fields.issueDate || "",
@@ -175,7 +175,7 @@ export function buildLedgerRows(
         duplicateReasons: (duplicateMap[item.id] || []).map((match) => match.reason),
         paymentStatus: item.paymentStatus || "unpaid",
         avgConfidence: stats.avg,
-        lowConfidenceCount: stats.low,
+        lowConfidenceCount: stats.lowCount,
       };
     });
   rows.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
