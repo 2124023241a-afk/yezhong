@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookMarked, Save, Trash2 } from "lucide-react";
+import { BookMarked, FileUp, Save, Trash2 } from "lucide-react";
 import type { InvoiceClient, InvoiceItem, InvoiceTemplate } from "../../lib/invoice/types";
 import type { TemplateMatchReason } from "../../lib/invoice/extractors";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
@@ -97,10 +97,19 @@ export default function TemplatePanel({ t, templates, clients, currentItem, matc
           </div>
         ))}
         {templates.length === 0 && (
-          <p className="invoice-template-empty">
-            {t("templateEmpty")}
-            <small>{t("templateEmptyHint")}</small>
-          </p>
+          <div className="invoice-empty-state">
+            <p className="invoice-template-empty">
+              {t("templateEmpty")}
+              <small>{t("templateEmptyHint")}</small>
+            </p>
+            <button
+              className="btn-secondary"
+              type="button"
+              onClick={() => document.querySelector(".invoice-review")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            >
+              <FileUp size={13} /> {t("goReview")}
+            </button>
+          </div>
         )}
       </div>
     </section>

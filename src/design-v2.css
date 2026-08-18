@@ -4713,3 +4713,36 @@ button.home-upgrade:hover {
 .create-compliance svg {
   flex-shrink: 0;
 }
+
+button.home-quick-action.secondary {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 var(--inner-hi), var(--shadow-sm);
+  color: var(--text);
+}
+
+button.home-quick-action.secondary:hover {
+  border-color: var(--accent-strong);
+  box-shadow: inset 0 1px 0 var(--inner-hi), var(--shadow-md);
+}
+
+button.home-quick-action.secondary svg:last-child {
+  color: var(--accent-strong);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.invoice-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+}

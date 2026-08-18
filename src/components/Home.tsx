@@ -114,7 +114,7 @@ export default function Home({
               <span>{t("invoiceEntryTitle")}</span>
               <ArrowRight size={14} />
             </button>
-            <button className="home-quick-action primary" onClick={onCreate}>
+            <button className="home-quick-action secondary" onClick={onCreate}>
               <Plus size={16} />
               <span>{t("createDoc")}</span>
               <ArrowRight size={14} />

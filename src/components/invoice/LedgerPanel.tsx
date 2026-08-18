@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, Table2 } from "lucide-react";
+import { Download, Table2, Upload } from "lucide-react";
 import { buildLedgerRows, ledgerTotals, unpaidSchedule } from "../../lib/invoice/ledger.ts";
 import type { DuplicateMatch, LedgerRow, UnpaidScheduleRow } from "../../lib/invoice/ledger";
 import type { InvoiceItem, InvoiceTemplate } from "../../lib/invoice/types";
@@ -87,7 +87,16 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
       </div>
       {view === "ledger" ? (
         rows.length === 0 ? (
-          <p className="invoice-empty">{t("ledgerEmpty")}</p>
+          <div className="invoice-empty-state">
+            <p className="invoice-empty">{t("ledgerEmpty")}</p>
+            <button
+              className="btn-secondary"
+              type="button"
+              onClick={() => document.querySelector(".invoice-upload")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            >
+              <Upload size={13} /> {t("selectFiles")}
+            </button>
+          </div>
         ) : (
           <div className="invoice-ledger-scroll">
             <table className="invoice-ledger-table">
@@ -160,7 +169,16 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
           </div>
         )
       ) : schedule.length === 0 ? (
-        <p className="invoice-empty">{t("ledgerEmpty")}</p>
+        <div className="invoice-empty-state">
+          <p className="invoice-empty">{t("ledgerEmpty")}</p>
+          <button
+            className="btn-secondary"
+            type="button"
+            onClick={() => document.querySelector(".invoice-upload")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            <Upload size={13} /> {t("selectFiles")}
+          </button>
+        </div>
       ) : (
         <div className="invoice-ledger-schedule">
           <div className="invoice-ledger-schedule-head">

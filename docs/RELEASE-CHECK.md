@@ -198,6 +198,20 @@ Commands and results below were produced from the production build served by
 - `npm test` is 53/53; lint, build, check-dist, invoice e2e, and `ui-audit:deep`
   all pass.
 
+## 2026-08-19 experience and visual pass
+
+- The homepage now has a clear CTA hierarchy: 請求書AI stays the solid primary
+  action while 作成 becomes an outlined secondary action, so the first viewport
+  reads as a work launchpad instead of two competing buttons.
+- A global `:focus-visible` ring was added for buttons, inputs, selects,
+  textareas, and tabbable elements, making keyboard navigation visible and
+  consistent with the accent system.
+- Empty states gained next actions: the template panel offers 確認画面へ and the
+  ledger/schedule tabs offer ファイルを追加 (scrolls to upload), so empty pages
+  never dead-end.
+- Lint, tests (53), build, check-dist, invoice e2e, and `ui-audit:deep` all
+  pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`
