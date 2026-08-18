@@ -752,10 +752,10 @@ export default function InvoiceCreator() {
                   <input type="number" min="0" step="0.1" value={row.taxRate} onChange={(e) => patchRow(index, { taxRate: +e.target.value })} />
                   <span className="create-row-amount">{amounts.subtotal ? formatYen(amounts.subtotal) : "-"}</span>
                   <span className="create-row-controls">
-                    <button onClick={() => moveRow(index, -1)} title="上へ"><ChevronUp size={13} /></button>
-                    <button onClick={() => moveRow(index, 1)} title="下へ"><ChevronDown size={13} /></button>
-                    <button onClick={() => duplicateRow(index)} title="複製"><Copy size={13} /></button>
-                    <button onClick={() => removeRow(index)} title="削除"><Trash2 size={13} /></button>
+                    <button onClick={() => moveRow(index, -1)} title="上へ" aria-label="上へ"><ChevronUp size={13} /></button>
+                    <button onClick={() => moveRow(index, 1)} title="下へ" aria-label="下へ"><ChevronDown size={13} /></button>
+                    <button onClick={() => duplicateRow(index)} title="複製" aria-label="複製"><Copy size={13} /></button>
+                    <button onClick={() => removeRow(index)} title="削除" aria-label="削除"><Trash2 size={13} /></button>
                   </span>
                 </div>
               );

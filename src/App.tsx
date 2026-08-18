@@ -422,7 +422,7 @@ function AppInner() {
             <span className='topnav-plan' title={isPro || isTrial ? t("proActiveDevice") : isTokenUser ? t("tokenPackActive") : t("freeLeftToday", { done: remaining, limit })}>
               {isPro || isTrial ? <><Crown size={13} /> Pro</> : isTokenUser ? <><Zap size={13} /> {tokenBalance}</> : <><Zap size={13} /> {remaining}/{limit}</>}
             </span>
-            <button className='topnav-feedback' onClick={() => setFeedbackOpen(true)} title="フィードバック">
+            <button className='topnav-feedback' onClick={() => setFeedbackOpen(true)} title="フィードバック" aria-label="フィードバック">
               <MessageSquareText size={15} />
             </button>
           </div>

@@ -197,7 +197,12 @@ export default function CompliancePanel({
                 <div key={profile.issuer} className="invoice-issuer-master-row">
                   <span className="invoice-issuer-master-name" title={profile.issuer}>{profile.issuer}</span>
                   <span className="invoice-issuer-master-count">{t("issuerMasterLearned", { count: profile.count })}</span>
-                  <button className="btn-secondary" onClick={() => onDeleteIssuer(profile.issuer)} title={t("deleted")}>
+                  <button
+                    className="btn-secondary"
+                    onClick={() => onDeleteIssuer(profile.issuer)}
+                    title={t("deleted")}
+                    aria-label={t("deleted")}
+                  >
                     <Trash2 size={13} />
                   </button>
                 </div>

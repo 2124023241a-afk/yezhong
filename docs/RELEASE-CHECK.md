@@ -172,6 +172,17 @@ Commands and results below were produced from the production build served by
 - `ui-audit:deep` reports zero issues at all four viewports; lint, tests, build,
   check-dist, and both E2E suites pass.
 
+## 2026-08-18 accessibility: labels for icon-only controls
+
+- Every icon-only button now exposes an `aria-label` in addition to its
+  `title`: topnav feedback, feedback modal close, template delete, issuer-master
+  delete, and the creator line-item move/duplicate/delete controls.
+- The feedback dialog gets an accessible dialog name, and the template copy
+  select gets an `aria-label`, so screen readers no longer rely on tooltip-only
+  labels.
+- Lint, tests (51), build, check-dist, both E2E suites, and `ui-audit:deep`
+  all pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

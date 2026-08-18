@@ -79,13 +79,19 @@ export default function TemplatePanel({ t, templates, clients, currentItem, matc
                 }
               }}
               title={t("copyTemplate")}
+              aria-label={t("copyTemplate")}
             >
               <option value="">{t("copyTemplate")}</option>
               {clients.filter((client) => client.id !== template.clientId).map((client) => (
                 <option key={client.id} value={client.id}>{client.name}</option>
               ))}
             </select>
-            <button className="btn-secondary" onClick={() => onDeleteTemplate(template.id)} title={t("deleted")}>
+            <button
+              className="btn-secondary"
+              onClick={() => onDeleteTemplate(template.id)}
+              title={t("deleted")}
+              aria-label={t("deleted")}
+            >
               <Trash2 size={13} />
             </button>
           </div>
