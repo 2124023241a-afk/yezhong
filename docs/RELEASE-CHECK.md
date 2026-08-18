@@ -212,6 +212,19 @@ Commands and results below were produced from the production build served by
 - Lint, tests (53), build, check-dist, invoice e2e, and `ui-audit:deep` all
   pass.
 
+## 2026-08-19 pricing current-plan highlight and ledger column selector
+
+- Pricing cards now visually mark the user's current plan: Pro users/trials see
+  both Pro cards highlighted, token users see the 50回パック highlighted, and
+  free users keep the existing current-plan button. The highlight uses the
+  accent outline plus a 現在のプラン badge.
+- The transaction ledger adds a 列を選択 menu so any of the 12 columns can be
+  hidden; at least one column always remains. The table renders from a single
+  column definition list, and the mobile card layout follows the visible
+  columns via `data-label`.
+- Lint, tests (53), build, check-dist, invoice e2e, and `ui-audit:deep` all
+  pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

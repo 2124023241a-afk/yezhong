@@ -1,9 +1,39 @@
 import { useState } from "react";
-import { Download, Table2, Upload } from "lucide-react";
+import { Columns, Download, Table2, Upload } from "lucide-react";
 import { buildLedgerRows, ledgerTotals, unpaidSchedule } from "../../lib/invoice/ledger.ts";
 import type { DuplicateMatch, LedgerRow, UnpaidScheduleRow } from "../../lib/invoice/ledger";
+import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
 import type { InvoiceItem, InvoiceTemplate } from "../../lib/invoice/types";
 import type { InvoiceT } from "./InvoiceHeader";
+
+type LedgerColumnKey =
+  | "date"
+  | "docType"
+  | "issuer"
+  | "category"
+  | "number"
+  | "total"
+  | "status"
+  | "templateName"
+  | "duplicate"
+  | "paymentStatus"
+  | "avgConfidence"
+  | "lowConfidenceCount";
+
+const LEDGER_COLUMNS: { key: LedgerColumnKey; labelKey: InvoiceI18nKey }[] = [
+  { key: "date", labelKey: "issueDate" },
+  { key: "docType", labelKey: "docType" },
+  { key: "issuer", labelKey: "issuer" },
+  { key: "category", labelKey: "category" },
+  { key: "number", labelKey: "invoiceNumber" },
+  { key: "total", labelKey: "total" },
+  { key: "status", labelKey: "allStatus" },
+  { key: "templateName", labelKey: "templates" },
+  { key: "duplicate", labelKey: "duplicate" },
+  { key: "paymentStatus", labelKey: "paymentStatus" },
+  { key: "avgConfidence", labelKey: "ledgerAvgConfidence" },
+  { key: "lowConfidenceCount", labelKey: "ledgerLowConfidence" },
+];
 
 interface Props {
   t: InvoiceT;
@@ -21,6 +51,8 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
   const [unpaidOnly, setUnpaidOnly] = useState(false);
   const [view, setView] = useState<"ledger" | "schedule">("ledger");
+  const [hiddenColumns, setHiddenColumns] = useState<Set<LedgerColumnKey>>(new Set());
+  const [columnMenuOpen, setColumnMenuOpen] = useState(false);
 
   const allRows = buildLedgerRows(items, duplicateMap, templates);
   const months = Array.from(new Set(allRows.map((row) => row.date.slice(0, 7)).filter(Boolean))).sort().reverse();
@@ -34,6 +66,74 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
   const totals = ledgerTotals(rows);
   const schedule = unpaidSchedule(rows);
   const confidenceClass = (value: number) => value >= 90 ? "high" : value >= 75 ? "medium" : value > 0 ? "low" : "";
+  const visibleColumns = LEDGER_COLUMNS.filter((column) => !hiddenColumns.has(column.key));
+
+  const toggleColumn = (key: LedgerColumnKey) => {
+    setHiddenColumns((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        if (LEDGER_COLUMNS.length - prev.size <= 1) return prev;
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
+  const renderLedgerCell = (row: LedgerRow, key: LedgerColumnKey) => {
+    switch (key) {
+      case "date":
+        return row.date || "—";
+      case "docType":
+        return row.docType === "invoice" ? t("invoice") : row.docType === "receipt" ? t("receipt") : t("unknown");
+      case "issuer":
+        return row.issuer;
+      case "category":
+        return row.category || "—";
+      case "number":
+        return row.number || "—";
+      case "total":
+        return row.total || "—";
+      case "status":
+        return (
+          <span className={"invoice-ledger-status status-" + row.status}>
+            {row.status === "confirmed" ? t("confirmed") : t("review")}
+          </span>
+        );
+      case "templateName":
+        return row.templateName || "—";
+      case "duplicate":
+        return row.duplicateReasons.map((reason) => (
+          <span key={reason} className="invoice-duplicate-badge">
+            {reason === "number" ? t("duplicateNumber") : t("duplicateAmount")}
+          </span>
+        ));
+      case "paymentStatus":
+        return (
+          <button
+            className={"invoice-ledger-paid status-" + row.paymentStatus}
+            onClick={() => onTogglePayment(row.id, row.paymentStatus !== "paid")}
+          >
+            {row.paymentStatus === "paid" ? t("paid") : t("unpaid")}
+          </button>
+        );
+      case "avgConfidence":
+        return row.avgConfidence ? `${row.avgConfidence}%` : "—";
+      case "lowConfidenceCount":
+        return row.lowConfidenceCount || "—";
+    }
+  };
+
+  const ledgerCellClass = (row: LedgerRow, key: LedgerColumnKey) => {
+    if (key === "issuer") return "invoice-ledger-issuer";
+    if (key === "total") return "invoice-ledger-number";
+    if (key === "avgConfidence") return "invoice-ledger-number invoice-ledger-confidence " + confidenceClass(row.avgConfidence);
+    if (key === "lowConfidenceCount") {
+      return "invoice-ledger-number" + (row.lowConfidenceCount ? " invoice-ledger-confidence low" : "");
+    }
+    return "";
+  };
 
   return (
     <section className="invoice-ledger">
@@ -63,6 +163,25 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
           <input type="checkbox" checked={unpaidOnly} onChange={(e) => setUnpaidOnly(e.target.checked)} />
           {t("ledgerUnpaidOnly")}
         </label>
+        <div className="invoice-ledger-columns">
+          <button className="btn-secondary" onClick={() => setColumnMenuOpen((open) => !open)} aria-expanded={columnMenuOpen}>
+            <Columns size={14} /> {t("ledgerColumns")}
+          </button>
+          {columnMenuOpen && (
+            <div className="invoice-ledger-column-menu">
+              {LEDGER_COLUMNS.map((column) => (
+                <label key={column.key}>
+                  <input
+                    type="checkbox"
+                    checked={!hiddenColumns.has(column.key)}
+                    onChange={() => toggleColumn(column.key)}
+                  />
+                  {t(column.labelKey)}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
         <button className="btn-secondary" onClick={() => onExportCsv(rows)} disabled={rows.length === 0}>
           <Download size={14} /> {t("ledgerExport")}
         </button>
@@ -102,66 +221,24 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
             <table className="invoice-ledger-table">
               <thead>
                 <tr>
-                  <th>{t("issueDate")}</th>
-                  <th>{t("docType")}</th>
-                  <th>{t("issuer")}</th>
-                  <th>{t("category")}</th>
-                  <th>{t("invoiceNumber")}</th>
-                  <th>{t("total")}</th>
-                  <th>{t("allStatus")}</th>
-                  <th>{t("templates")}</th>
-                  <th>{t("duplicate")}</th>
-                  <th>{t("paymentStatus")}</th>
-                  <th>{t("ledgerAvgConfidence")}</th>
-                  <th>{t("ledgerLowConfidence")}</th>
+                  {visibleColumns.map((column) => (
+                    <th key={column.key}>{t(column.labelKey)}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id}>
-                    <td data-label={t("issueDate")}>{row.date || "—"}</td>
-                    <td data-label={t("docType")}>
-                      {row.docType === "invoice" ? t("invoice") : row.docType === "receipt" ? t("receipt") : t("unknown")}
-                    </td>
-                    <td data-label={t("issuer")} className="invoice-ledger-issuer" title={row.issuer}>{row.issuer}</td>
-                    <td data-label={t("category")}>{row.category || "—"}</td>
-                    <td data-label={t("invoiceNumber")}>{row.number || "—"}</td>
-                    <td data-label={t("total")} className="invoice-ledger-number">{row.total || "—"}</td>
-                    <td data-label={t("allStatus")}>
-                      <span className={"invoice-ledger-status status-" + row.status}>
-                        {row.status === "confirmed" ? t("confirmed") : t("review")}
-                      </span>
-                    </td>
-                    <td data-label={t("templates")}>{row.templateName || "—"}</td>
-                    <td data-label={t("duplicate")}>
-                      {row.duplicateReasons.map((reason) => (
-                        <span key={reason} className="invoice-duplicate-badge">
-                          {reason === "number" ? t("duplicateNumber") : t("duplicateAmount")}
-                        </span>
-                      ))}
-                    </td>
-                    <td data-label={t("paymentStatus")}>
-                      <button
-                        className={"invoice-ledger-paid status-" + row.paymentStatus}
-                        onClick={() => onTogglePayment(row.id, row.paymentStatus !== "paid")}
+                    {visibleColumns.map((column) => (
+                      <td
+                        key={column.key}
+                        data-label={t(column.labelKey)}
+                        className={ledgerCellClass(row, column.key)}
+                        title={column.key === "issuer" ? row.issuer : undefined}
                       >
-                        {row.paymentStatus === "paid" ? t("paid") : t("unpaid")}
-                      </button>
-                    </td>
-                    <td
-                      data-label={t("ledgerAvgConfidence")}
-                      className={"invoice-ledger-number invoice-ledger-confidence " + confidenceClass(row.avgConfidence)}
-                    >
-                      {row.avgConfidence ? `${row.avgConfidence}%` : "—"}
-                    </td>
-                    <td
-                      data-label={t("ledgerLowConfidence")}
-                      className={
-                        "invoice-ledger-number" + (row.lowConfidenceCount ? " invoice-ledger-confidence low" : "")
-                      }
-                    >
-                      {row.lowConfidenceCount || "—"}
-                    </td>
+                        {renderLedgerCell(row, column.key)}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>

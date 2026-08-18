@@ -71,6 +71,15 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
   const dateLabel = trialEndsAt
     ? new Date(trialEndsAt).toLocaleDateString(locale === "en" ? "en-US" : locale === "zh" ? "zh-CN" : "ja-JP")
     : "";
+  const currentPlans = new Set<string>();
+  if (isPro || isTrial) {
+    currentPlans.add("pro-monthly");
+    currentPlans.add("pro-annual");
+  } else if (isTokenUser) {
+    currentPlans.add("tokens");
+  } else {
+    currentPlans.add("free");
+  }
 
   return (
     <div className="pricing-page">
@@ -117,8 +126,19 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
       <h3 className="pricing-section-title">{t("plans")}</h3>
       <div className="plan-grid">
         {PLANS.map((plan) => (
-          <div key={plan.id} className={"plan-card" + (plan.recommended ? " recommended" : "") + (plan.id === "free" || plan.id === "tokens" ? " secondary" : "")}>
+          <div
+            key={plan.id}
+            className={
+              "plan-card" +
+              (plan.recommended ? " recommended" : "") +
+              (plan.id === "free" || plan.id === "tokens" ? " secondary" : "") +
+              (currentPlans.has(plan.id) ? " current" : "")
+            }
+          >
             {plan.recommended && <span className="plan-flag">おすすめ</span>}
+            {currentPlans.has(plan.id) && plan.id !== "free" && (
+              <span className="plan-current">{t("currentPlan")}</span>
+            )}
             <h3>{plan.name}</h3>
             <p className="plan-tagline">{plan.tagline}</p>
             <div className="plan-price">
