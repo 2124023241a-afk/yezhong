@@ -1,5 +1,14 @@
 import { validateRegistrationNumber } from "./validators.ts";
 
+export type CreatorDocType = "invoice" | "receipt" | "quotation" | "delivery";
+
+export const DOC_TYPE_LABELS: Record<CreatorDocType, string> = {
+  invoice: "請求書",
+  receipt: "領収書",
+  quotation: "見積書",
+  delivery: "納品書",
+};
+
 export interface InvoiceDraftRow {
   itemName: string;
   quantity: number;
@@ -8,7 +17,7 @@ export interface InvoiceDraftRow {
 }
 
 export interface InvoiceDraft {
-  docType: "invoice" | "receipt";
+  docType: CreatorDocType;
   issuer: string;
   clientName: string;
   clientAddress: string;
@@ -53,6 +62,14 @@ export function emptyDraft(): InvoiceDraft {
     rows: [
       { itemName: "", quantity: 1, unitPrice: 0, taxRate: 10 },
     ],
+  };
+}
+
+export function convertDraft(draft: InvoiceDraft, docType: CreatorDocType): InvoiceDraft {
+  return {
+    ...draft,
+    docType,
+    rows: draft.rows.map((row) => ({ ...row })),
   };
 }
 
@@ -111,7 +128,12 @@ export function parseDraft(raw: string | null): InvoiceDraft | null {
     const parsed = JSON.parse(raw) as Partial<InvoiceDraft>;
     if (!parsed || !Array.isArray(parsed.rows)) return null;
     return {
-      docType: parsed.docType === "receipt" ? "receipt" : "invoice",
+      docType:
+        parsed.docType === "receipt" ||
+        parsed.docType === "quotation" ||
+        parsed.docType === "delivery"
+          ? parsed.docType
+          : "invoice",
       issuer: String(parsed.issuer || ""),
       clientName: String(parsed.clientName || ""),
       clientAddress: String(parsed.clientAddress || ""),
@@ -514,6 +536,7 @@ export interface InvoiceCheckItem {
 }
 
 export function invoiceChecklist(draft: InvoiceDraft): InvoiceCheckItem[] {
+  if (draft.docType !== "invoice") return [];
   const totals = draftTotals(draft);
   const hasItem = draft.rows.some((row) => row.itemName.trim() !== "" && row.unitPrice > 0);
   const hasTaxRate = draft.rows.some((row) => row.taxRate > 0);

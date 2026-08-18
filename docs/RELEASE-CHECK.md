@@ -105,6 +105,21 @@ Commands and results below were produced from the production build served by
 - `npm test` is 46/46; lint, build, check-dist, invoice e2e, create e2e, and the
   deep UI audit all pass.
 
+## 2026-08-18 creator document types and one-click conversion
+
+- The 請求書・帳票作成 page now supports four document types: 見積書, 納品書,
+  請求書, and 領収書. The preview, PDF filename, client label (見積先 / 納品先 /
+  請求先 / 宛名), number field label, and CSV exports follow the active type.
+- A 帳票変換 control duplicates the current draft as another document type
+  (見積 → 納品 → 請求 → 領収書 flow), keeping the line items and switching to the
+  new draft (`invoice_draft_convert` event).
+- 適格請求書チェック is now only shown for 請求書; quotation/delivery/receipt
+  drafts skip the checklist.
+- Pure helpers (`CreatorDocType`, `DOC_TYPE_LABELS`, `convertDraft`) live in
+  `src/lib/invoice/creator.ts` and are covered by `npm test` (48 tests).
+- lint, build, check-dist, invoice e2e, create e2e, and the deep UI audit all
+  pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

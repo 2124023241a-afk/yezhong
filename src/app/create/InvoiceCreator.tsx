@@ -24,6 +24,8 @@ import {
   applyCompanyProfile,
   applyClientEntry,
   companyProfileFromDraft,
+  convertDraft,
+  DOC_TYPE_LABELS,
   draftTaxBreakdown,
   draftCsv,
   draftTotals,
@@ -50,6 +52,7 @@ import {
   upsertClientEntry,
   type InvoiceCompanyProfile,
   type InvoiceClientEntry,
+  type CreatorDocType,
   type InvoiceDraft,
   type InvoiceDraftRow,
   type StoredDraft,
@@ -83,6 +86,27 @@ function safeFilename(value: string): string {
   return value.replace(/[\\/:*?"<>|]/g, "-").replace(/^\.+|\.+$/g, "").slice(0, 80) || "draft";
 }
 
+function previewClientLabel(docType: CreatorDocType): string {
+  if (docType === "invoice") return "請求先";
+  if (docType === "quotation") return "見積先";
+  if (docType === "delivery") return "納品先";
+  return "宛名";
+}
+
+function clientFieldLabel(docType: CreatorDocType): string {
+  if (docType === "invoice") return "請求先（得意先名）";
+  if (docType === "quotation") return "見積先（得意先名）";
+  if (docType === "delivery") return "納品先（得意先名）";
+  return "宛名";
+}
+
+function numberFieldLabel(docType: CreatorDocType): string {
+  if (docType === "invoice") return "番号";
+  if (docType === "quotation") return "見積番号";
+  if (docType === "delivery") return "納品番号";
+  return "領収書番号";
+}
+
 function buildHtml(draft: InvoiceDraft): string {
   const totals = draftTotals(draft);
   const taxRows = draftTaxBreakdown(draft)
@@ -91,7 +115,8 @@ function buildHtml(draft: InvoiceDraft): string {
         `<tr><td style="padding:4px 8px">${bucket.rate > 0 ? `消費税（${bucket.rate}%）` : "非課税"}</td><td style="text-align:right;padding:4px 8px">${formatYen(bucket.tax)}</td></tr>`
     )
     .join("");
-  const typeLabel = draft.docType === "invoice" ? "請求書" : "領収書";
+  const typeLabel = DOC_TYPE_LABELS[draft.docType];
+  const showRegistration = draft.docType === "invoice" || draft.docType === "receipt";
   const rows = draft.rows
     .map((row) => {
       const amounts = rowAmounts(row);
@@ -115,11 +140,11 @@ function buildHtml(draft: InvoiceDraft): string {
       </div>
       <div style="text-align:right;font-size:13px">
         <div style="font-weight:700">${esc(draft.issuer || "発行元未設定")}</div>
-        ${draft.registrationNumber ? `<div style="margin-top:2px">登録番号: ${esc(draft.registrationNumber)}</div>` : ""}
+        ${showRegistration && draft.registrationNumber ? `<div style="margin-top:2px">登録番号: ${esc(draft.registrationNumber)}</div>` : ""}
       </div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:18px 0;font-size:13px">
-      <div><strong>${draft.docType === "invoice" ? "請求先" : "発行元"}</strong><div style="margin-top:2px">${esc(draft.clientName || "-")}</div>${draft.clientAddress ? `<div style="margin-top:2px;color:#4b5563">${esc(draft.clientAddress)}</div>` : ""}</div>
+      <div><strong>${previewClientLabel(draft.docType)}</strong><div style="margin-top:2px">${esc(draft.clientName || "-")}</div>${draft.clientAddress ? `<div style="margin-top:2px;color:#4b5563">${esc(draft.clientAddress)}</div>` : ""}</div>
       <div style="text-align:right">
         <div>発行日: ${esc(draft.issueDate || "-")}</div>
         ${dueRow}
@@ -348,6 +373,20 @@ export default function InvoiceCreator() {
     setActiveId(id);
   };
 
+  const convertActive = (docType: CreatorDocType) => {
+    if (!active) return;
+    const id = newDraftId();
+    const converted = convertDraft(active.draft, docType);
+    const name = `${DOC_TYPE_LABELS[docType]}（${active.name}）`;
+    setDrafts((prev) => [
+      ...prev,
+      { id, name, updatedAt: new Date().toISOString(), draft: converted },
+    ]);
+    setActiveId(id);
+    toast("success", `${name}を作成しました`);
+    trackEvent("invoice_draft_convert", { from: active.draft.docType, to: docType });
+  };
+
   const deleteActive = () => {
     if (!active) return;
     if (!window.confirm(`「${active.name}」を削除しますか？`)) return;
@@ -375,7 +414,7 @@ export default function InvoiceCreator() {
     }
     setBusy(true);
     try {
-      const label = draft.docType === "invoice" ? "請求書" : "領収書";
+      const label = DOC_TYPE_LABELS[draft.docType];
       const filename = `${label}_${safeFilename(draft.invoiceNumber || draft.issueDate || active?.name || "draft")}.pdf`;
       await htmlToPdf(buildHtml(draft), filename);
       toast("success", "PDFを作成しました");
@@ -439,8 +478,8 @@ export default function InvoiceCreator() {
     <div className="create-workspace">
       <div className="create-toolbar">
         <div>
-          <h2>請求書・領収書作成</h2>
-          <p>複数の書類を管理できます。入力内容はこの端末に自動保存されます。</p>
+          <h2>請求書・帳票作成</h2>
+          <p>見積書・納品書・請求書・領収書を管理できます。入力内容はこの端末に自動保存されます。</p>
         </div>
         <div className="create-toolbar-actions">
           <span className="create-saved">{saved ? "保存済み" : "保存中..."}</span>
@@ -502,7 +541,31 @@ export default function InvoiceCreator() {
               <select value={draft.docType} onChange={(e) => patch({ docType: e.target.value as InvoiceDraft["docType"] })}>
                 <option value="invoice">請求書</option>
                 <option value="receipt">領収書</option>
+                <option value="quotation">見積書</option>
+                <option value="delivery">納品書</option>
               </select>
+            </label>
+            <label className="create-field create-field-wide">
+              <span>帳票変換</span>
+              <div className="create-client-row">
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      convertActive(e.target.value as CreatorDocType);
+                      e.target.value = "";
+                    }
+                  }}
+                  aria-label="変換先を選択"
+                >
+                  <option value="">変換先を選択</option>
+                  {(["quotation", "delivery", "invoice", "receipt"] as CreatorDocType[])
+                    .filter((type) => type !== draft.docType)
+                    .map((type) => (
+                      <option key={type} value={type}>{DOC_TYPE_LABELS[type]}に変換して複製</option>
+                    ))}
+                </select>
+              </div>
             </label>
             {field("発行元（自社名）", draft.issuer, (value) => patch({ issuer: value }), "株式会社サンプル商事")}
             <div className="create-client-row">
@@ -528,12 +591,12 @@ export default function InvoiceCreator() {
                 </button>
               )}
             </div>
-            {field(draft.docType === "invoice" ? "請求先（得意先名）" : "宛名", draft.clientName, (value) => patch({ clientName: value }), "株式会社サンプルクライアント")}
+            {field(clientFieldLabel(draft.docType), draft.clientName, (value) => patch({ clientName: value }), "株式会社サンプルクライアント")}
             <label className="create-field create-field-wide">
               <span>住所</span>
               <input type="text" value={draft.clientAddress} onChange={(e) => patch({ clientAddress: e.target.value })} placeholder="東京都千代田区丸の内1-1-1" />
             </label>
-            {field("番号", draft.invoiceNumber, (value) => patch({ invoiceNumber: value }), "INV-2026-0001")}
+            {field(numberFieldLabel(draft.docType), draft.invoiceNumber, (value) => patch({ invoiceNumber: value }), "INV-2026-0001")}
             {field(
               "発行日",
               draft.issueDate,

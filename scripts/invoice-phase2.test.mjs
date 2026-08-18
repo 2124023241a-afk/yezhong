@@ -80,6 +80,8 @@ import {
   applyCompanyProfile,
   applyClientEntry,
   companyProfileFromDraft,
+  convertDraft,
+  DOC_TYPE_LABELS,
   draftTaxBreakdown,
   loadCompanyProfile,
   loadClientEntries,
@@ -653,6 +655,26 @@ test("invoice checklist passes a complete invoice", () => {
   draft.rows = [{ itemName: "システム導入支援", quantity: 1, unitPrice: 100000, taxRate: 10 }];
   const checks = invoiceChecklist(draft);
   assert.ok(checks.every((item) => item.ok));
+});
+
+test("creator supports quotation and delivery document types", () => {
+  const quotation = { ...emptyDraft(), docType: "quotation" };
+  const delivery = { ...emptyDraft(), docType: "delivery" };
+  assert.equal(parseDraft(serializeDraft(quotation))?.docType, "quotation");
+  assert.equal(parseDraft(serializeDraft(delivery))?.docType, "delivery");
+  assert.equal(DOC_TYPE_LABELS.invoice, "請求書");
+  assert.equal(DOC_TYPE_LABELS.receipt, "領収書");
+  assert.equal(DOC_TYPE_LABELS.quotation, "見積書");
+  assert.equal(DOC_TYPE_LABELS.delivery, "納品書");
+  const converted = convertDraft(quotation, "invoice");
+  assert.equal(converted.docType, "invoice");
+  assert.deepEqual(converted.rows, quotation.rows);
+});
+
+test("invoice checklist is skipped for non-invoice documents", () => {
+  assert.equal(invoiceChecklist({ ...emptyDraft(), docType: "quotation" }).length, 0);
+  assert.equal(invoiceChecklist({ ...emptyDraft(), docType: "delivery" }).length, 0);
+  assert.equal(invoiceChecklist({ ...emptyDraft(), docType: "receipt" }).length, 0);
 });
 
 test("ledger duplicate detection finds same number and same amount", () => {
