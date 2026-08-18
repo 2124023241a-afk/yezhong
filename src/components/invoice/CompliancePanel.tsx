@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Archive, Building2, CheckCircle2, Database, Download, ShieldCheck, Trash2, Upload, Wand2 } from "lucide-react";
+import { Archive, Building2, CheckCircle2, Database, Download, Lock, ShieldCheck, Trash2, Upload, Wand2 } from "lucide-react";
 import type { InvoiceItem } from "../../lib/invoice/types";
 import type { CorrectionLogEntry } from "../../lib/invoice/localDb";
 import type { IssuerProfile } from "../../lib/invoice/issuerMaster";
@@ -25,7 +25,9 @@ interface Props {
   onApplyIssuerMaster: () => void;
   onClearAllData: () => void;
   onBackupData: () => void;
+  onEncryptedBackup: () => void;
   onRestoreData: (file: File) => void;
+  onEncryptedRestore: (file: File) => void;
   onLookupRegistration: (file: File) => void;
   onExportEbunsho: () => void;
 }
@@ -47,7 +49,9 @@ export default function CompliancePanel({
   onApplyIssuerMaster,
   onClearAllData,
   onBackupData,
+  onEncryptedBackup,
   onRestoreData,
+  onEncryptedRestore,
   onLookupRegistration,
   onExportEbunsho,
 }: Props) {
@@ -154,6 +158,21 @@ export default function CompliancePanel({
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) onRestoreData(file);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            <button className="btn-secondary" onClick={onEncryptedBackup}>
+              <Lock size={13} /> {t("encryptedBackup")}
+            </button>
+            <label className="btn-secondary invoice-restore-label">
+              <Lock size={13} /> {t("encryptedRestore")}
+              <input
+                type="file"
+                accept="application/json,.json"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onEncryptedRestore(file);
                   e.target.value = "";
                 }}
               />

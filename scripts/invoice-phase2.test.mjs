@@ -45,7 +45,12 @@ import {
   estimateBatchMemoryMB,
   imageTooLarge,
 } from "../src/lib/imageGuard.ts";
-import { applyTemplate, matchTemplate } from "../src/lib/invoice/extractors.ts";
+import { applyTemplate, matchTemplate, parseAmountText, parseDateText } from "../src/lib/invoice/extractors.ts";
+import {
+  decryptBackupJson,
+  encryptBackupJson,
+  isEncryptedBackup,
+} from "../src/lib/invoice/backupCrypto.ts";
 import {
   buildDuplicateMap,
   buildLedgerRows,
@@ -816,6 +821,20 @@ test("template hints auto-fill stable fields and ignore changing fields", () => 
   assert.equal(result.fields.invoiceNumber, "");
   assert.equal(result.confidence.issuer, 96);
   assert.equal(TEMPLATE_HINT_FIELDS.includes("invoiceNumber"), false);
+});
+
+test("OCR digit cleanup fixes common O/l/I misreads", () => {
+  assert.equal(parseAmountText("1O,O0O"), "10000");
+  assert.equal(parseAmountText("金額 1,000円"), "1000");
+  assert.equal(parseDateText("2O26年08月01日"), "2026-08-01");
+});
+
+test("encrypted backup round-trips with password", async () => {
+  const payload = await encryptBackupJson('{"clients":[]}', "pass123");
+  assert.equal(isEncryptedBackup(payload), true);
+  assert.equal(await decryptBackupJson(payload, "pass123"), '{"clients":[]}');
+  assert.equal(await decryptBackupJson(payload, "wrong"), null);
+  assert.equal(isEncryptedBackup({ version: 1 }), false);
 });
 
 test("issuer master learns stable fields from confirmed items", () => {

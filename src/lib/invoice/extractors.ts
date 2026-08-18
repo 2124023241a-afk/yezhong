@@ -97,8 +97,15 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+function cleanOcrDigits(value: string): string {
+  return value
+    .replace(/[Oo]/g, "0")
+    .replace(/[l]/g, "1")
+    .replace(/[I]/g, "1");
+}
+
 export function parseAmountText(value: string): string | null {
-  const normalized = normalizeText(value);
+  const normalized = cleanOcrDigits(normalizeText(value));
   let match = normalized.match(/[¥￥]?\s*([\d,]+(?:[.,]\d+)?)/);
   if (!match) return null;
   let raw = match[1];
@@ -109,7 +116,7 @@ export function parseAmountText(value: string): string | null {
 }
 
 export function parseDateText(value: string): string | null {
-  const text = normalizeText(value);
+  const text = cleanOcrDigits(normalizeText(value));
   const match = text.match(/(令和|平成|昭和)?\s*(\d{2,4})\s*[年/.-]\s*(\d{1,2})\s*[月/.-]\s*(\d{1,2})\s*日?/);
   if (!match) return null;
   let year = parseInt(match[2], 10);

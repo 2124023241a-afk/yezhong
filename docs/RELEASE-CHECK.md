@@ -183,6 +183,21 @@ Commands and results below were produced from the production build served by
 - Lint, tests (51), build, check-dist, both E2E suites, and `ui-audit:deep`
   all pass.
 
+## 2026-08-18 competitiveness pass: OCR digit cleanup and encrypted backup
+
+- Amount and date extraction now clean common OCR confusions (`O`/`o` → 0,
+  `l`/`I` → 1) before parsing, so misread numbers like `1O,O0O` become
+  `10000` and `2O26年08月01日` becomes `2026-08-01`. Covered by `npm test`.
+- Encrypted backup/restore was added in the compliance panel: backups are
+  encrypted with AES-256-GCM and a PBKDF2-derived key (100k iterations) and
+  downloaded as `*.enc.json`; restoring prompts for the password, validates the
+  format, and reuses the same sanitized restore path as plaintext backups.
+  Wrong passwords fail cleanly with a Japanese error.
+- This partially addresses the no-account/no-cloud-sync gap: users can now move
+  their full local dataset between devices without exposing it as plaintext.
+- `npm test` is 53/53; lint, build, check-dist, invoice e2e, and `ui-audit:deep`
+  all pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

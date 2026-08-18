@@ -79,8 +79,14 @@ import {
   downloadBackupFile,
   parseBackup,
   sanitizeBackup,
+  serializeBackup,
   type InvoiceBackup,
 } from "../../lib/invoice/backup";
+import {
+  decryptBackupJson,
+  encryptBackupJson,
+  isEncryptedBackup,
+} from "../../lib/invoice/backupCrypto";
 import {
   deleteSharedMetadata,
   flushMetadataQueue,
@@ -1024,14 +1030,7 @@ export default function InvoiceWorkspace() {
     trackEvent("invoice_backup");
   }, [batches, clients, corrections, items, issuerMaster, t, templates, toast]);
 
-  const restoreData = useCallback(async (file: File) => {
-    const text = await file.text();
-    const backup = parseBackup(text);
-    if (!backup) {
-      toast("error", t("restoreInvalid"));
-      return;
-    }
-    if (!window.confirm(t("restoreConfirm"))) return;
+  const applyRestoredBackup = useCallback(async (backup: InvoiceBackup) => {
     const sanitized = sanitizeBackup(backup);
     const restoredClients = sanitized.clients as InvoiceClient[];
     const restoredBatches = sanitized.batches as InvoiceBatch[];
@@ -1059,6 +1058,69 @@ export default function InvoiceWorkspace() {
     setActiveIndex(0);
     toast("success", t("restoreComplete"));
   }, [t, toast]);
+
+  const restoreData = useCallback(async (file: File) => {
+    const text = await file.text();
+    const backup = parseBackup(text);
+    if (!backup) {
+      toast("error", t("restoreInvalid"));
+      return;
+    }
+    if (!window.confirm(t("restoreConfirm"))) return;
+    await applyRestoredBackup(backup);
+  }, [applyRestoredBackup, t, toast]);
+
+  const backupEncrypted = useCallback(async () => {
+    const password = window.prompt(t("backupPasswordPrompt"));
+    if (!password) return;
+    const payload: InvoiceBackup = {
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      clients,
+      batches,
+      items: items.map(({ previewDataUrl: _preview, ...item }) => item),
+      templates,
+      corrections,
+      issuerMaster,
+    };
+    const encrypted = await encryptBackupJson(serializeBackup(payload), password);
+    const date = new Date().toISOString().slice(0, 10);
+    saveAs(
+      new Blob([JSON.stringify(encrypted, null, 2)], { type: "application/json;charset=utf-8" }),
+      `invoice-ai-backup-${date}.enc.json`
+    );
+    toast("success", t("backupCreated"));
+    trackEvent("invoice_backup_encrypted");
+  }, [batches, clients, corrections, items, issuerMaster, t, templates, toast]);
+
+  const restoreEncrypted = useCallback(async (file: File) => {
+    const text = await file.text();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      toast("error", t("encryptedRestoreInvalid"));
+      return;
+    }
+    if (!isEncryptedBackup(parsed)) {
+      toast("error", t("encryptedRestoreInvalid"));
+      return;
+    }
+    const password = window.prompt(t("backupPasswordConfirm"));
+    if (!password) return;
+    const json = await decryptBackupJson(parsed, password);
+    if (!json) {
+      toast("error", t("encryptedRestorePasswordError"));
+      return;
+    }
+    const backup = parseBackup(json);
+    if (!backup) {
+      toast("error", t("encryptedRestoreInvalid"));
+      return;
+    }
+    if (!window.confirm(t("restoreConfirm"))) return;
+    await applyRestoredBackup(backup);
+  }, [applyRestoredBackup, t, toast]);
 
   const lookupRegistration = useCallback(async (file: File) => {
     if (file.size > 10 * 1024 * 1024) {
@@ -1222,7 +1284,9 @@ export default function InvoiceWorkspace() {
         onApplyIssuerMaster={applyIssuerMasterToAll}
         onClearAllData={clearAllData}
         onBackupData={backupData}
+        onEncryptedBackup={() => void backupEncrypted()}
         onRestoreData={(file) => void restoreData(file)}
+        onEncryptedRestore={(file) => void restoreEncrypted(file)}
         onLookupRegistration={(file) => void lookupRegistration(file)}
         onExportEbunsho={() => void exportEbunsho()}
       />
