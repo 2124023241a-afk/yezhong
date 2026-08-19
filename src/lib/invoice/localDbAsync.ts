@@ -1,6 +1,7 @@
 import type { InvoiceBatch, InvoiceClient, InvoiceItem, InvoiceTemplate } from "./types";
 import type { CorrectionLogEntry } from "./localDb";
 import type { IssuerProfile } from "./issuerMaster.ts";
+import type { CustomCategoryMap } from "./categoryMaster.ts";
 import {
   loadInvoiceBatches,
   loadInvoiceClients,
@@ -8,11 +9,13 @@ import {
   loadInvoiceTemplates,
   loadCorrectionLog,
   loadIssuerMaster,
+  loadCustomCategoryMap,
   saveInvoiceBatches,
   saveInvoiceClients,
   saveInvoiceItems,
   saveInvoiceTemplates,
   saveIssuerMaster,
+  saveCustomCategoryMap,
 } from "./localDb";
 
 const DB_NAME = "ft-invoice-ai";
@@ -63,6 +66,7 @@ const TEMPLATES_KEY = "templates";
 const CLIENTS_KEY = "clients";
 const CORRECTIONS_KEY = "corrections";
 const ISSUER_MASTER_KEY = "issuerMaster";
+const CUSTOM_CATEGORIES_KEY = "customCategories";
 
 async function loadOrMigrate<T>(key: string, legacy: () => T): Promise<T> {
   try {
@@ -98,6 +102,10 @@ export async function loadCorrectionsAsync(): Promise<CorrectionLogEntry[]> {
 
 export async function loadIssuerMasterAsync(): Promise<IssuerProfile[]> {
   return loadOrMigrate<IssuerProfile[]>(ISSUER_MASTER_KEY, loadIssuerMaster);
+}
+
+export async function loadCustomCategoryMapAsync(): Promise<CustomCategoryMap> {
+  return loadOrMigrate<CustomCategoryMap>(CUSTOM_CATEGORIES_KEY, loadCustomCategoryMap);
 }
 
 export async function saveInvoiceItemsAsync(items: InvoiceItem[]): Promise<void> {
@@ -145,6 +153,14 @@ export async function saveIssuerMasterAsync(profiles: IssuerProfile[]): Promise<
     await dbPut(ISSUER_MASTER_KEY, profiles);
   } catch {
     saveIssuerMaster(profiles);
+  }
+}
+
+export async function saveCustomCategoryMapAsync(map: CustomCategoryMap): Promise<void> {
+  try {
+    await dbPut(CUSTOM_CATEGORIES_KEY, map);
+  } catch {
+    saveCustomCategoryMap(map);
   }
 }
 

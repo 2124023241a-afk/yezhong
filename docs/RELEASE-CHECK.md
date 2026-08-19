@@ -225,6 +225,21 @@ Commands and results below were produced from the production build served by
 - Lint, tests (53), build, check-dist, invoice e2e, and `ui-audit:deep` all
   pass.
 
+## 2026-08-19 category master, A4 preview, and contrast
+
+- A new 科目マスタ block in the compliance panel lets users add/remove custom
+  account categories per client (capped at 50, deduped, stored locally, included
+  in plain and encrypted backups). Category suggestions are now built-in +
+  custom + learned categories.
+- The creator preview now renders with A4 page proportions, white paper surface,
+  a page shadow, and internal scrolling when content is long, instead of looking
+  like a generic web card.
+- Muted text contrast was improved: `--text-muted` is darkened from `#7f7f7f`
+  to `#5f5f5f`, and the homepage vertical brand label opacity rises from 0.6 to
+  0.9.
+- `npm test` is 54/54; lint, build, check-dist, invoice e2e, and `ui-audit:deep`
+  all pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`

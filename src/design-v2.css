@@ -12,7 +12,7 @@
   --border: #e5e2d9;
   --border-strong: #c9c4b8;
   --text: #141414;
-  --text-muted: #7f7f7f;
+  --text-muted: #5f5f5f;
   --accent: #8ab98f;
   --accent-hover: #79a97f;
   --accent-strong: #42614b;
@@ -2677,6 +2677,25 @@ button.home-upgrade:hover {
   white-space: nowrap;
 }
 
+.invoice-category-add {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.invoice-category-add input {
+  flex: 1 1 180px;
+  min-width: 0;
+  height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
 .invoice-compliance {
   padding-top: 12px;
 }
@@ -3216,12 +3235,15 @@ button.home-upgrade:hover {
 }
 
 .create-preview {
-  border: none;
-  border-radius: var(--radius-sm);
+  border: 1px solid rgba(20, 20, 20, 0.06);
+  border-radius: 2px;
   background: #fff;
-  box-shadow: var(--shadow-md);
-  padding: 18px;
-  overflow-x: auto;
+  box-shadow: 0 2px 4px rgba(20, 20, 20, 0.08), 0 18px 44px rgba(20, 20, 20, 0.12);
+  padding: 26px 30px;
+  aspect-ratio: 210 / 297;
+  max-height: 780px;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 /* ---- Pricing ---- */
@@ -4340,7 +4362,7 @@ button.home-upgrade:hover {
   font-weight: 700;
   line-height: 1.4;
   letter-spacing: 0;
-  opacity: 0.6;
+  opacity: 0.9;
 }
 
 .home-eyebrow::after {

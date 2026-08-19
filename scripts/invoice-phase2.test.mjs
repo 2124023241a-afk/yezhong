@@ -69,6 +69,11 @@ import {
   profileFromItem,
   upsertIssuerProfile,
 } from "../src/lib/invoice/issuerMaster.ts";
+import {
+  addCategoryForClient,
+  mergeCategoryOptions,
+  removeCategoryForClient,
+} from "../src/lib/invoice/categoryMaster.ts";
 import { sanitizeCssValue } from "../src/lib/css.ts";
 import {
   buildInvoiceSummary,
@@ -362,6 +367,10 @@ test("invoice backup sanitizer drops malformed records", () => {
       { issuer: "A社", clientId: "client-1", count: 2, lastSeen: "2026-08-12T00:00:00.000Z", paymentMethod: "振込" },
       { issuer: "B社", count: "bad" },
     ],
+    customCategories: {
+      "client-1": ["消耗品費", "", 123],
+      "client-2": "bad",
+    },
   };
   const sanitized = sanitizeBackup(backup);
   assert.equal(sanitized.clients.length, 1);
@@ -370,6 +379,7 @@ test("invoice backup sanitizer drops malformed records", () => {
   assert.equal(sanitized.templates.length, 1);
   assert.equal(sanitized.corrections.length, 1);
   assert.equal(sanitized.issuerMaster.length, 1);
+  assert.deepEqual(sanitized.customCategories, { "client-1": ["消耗品費"] });
 });
 
 test("pro quota counts only on successful conversion", () => {
@@ -796,6 +806,20 @@ test("item quality stats report average and low confidence", () => {
   assert.equal(stats.lowCount, 1);
   assert.equal(itemQualityStats({}).avg, 0);
   assert.equal(itemQualityStats({}).lowCount, 0);
+});
+
+test("category master adds, removes, and merges custom categories", () => {
+  let map = addCategoryForClient({}, "client-1", " 消耗品費 ");
+  map = addCategoryForClient(map, "client-1", "消耗品費");
+  assert.deepEqual(map["client-1"], ["消耗品費"]);
+  map = addCategoryForClient(map, "client-1", "通信費");
+  assert.deepEqual(map["client-1"], ["消耗品費", "通信費"]);
+  map = removeCategoryForClient(map, "client-1", "通信費");
+  assert.deepEqual(map["client-1"], ["消耗品費"]);
+  const options = mergeCategoryOptions(["消耗品費", "カスタム科目"]);
+  assert.ok(options.includes("消耗品費"));
+  assert.ok(options.includes("カスタム科目"));
+  assert.ok(options.includes("仕入高"));
 });
 
 test("template hints auto-fill stable fields and ignore changing fields", () => {

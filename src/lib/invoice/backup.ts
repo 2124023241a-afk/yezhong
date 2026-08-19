@@ -7,6 +7,7 @@ export interface InvoiceBackup {
   templates: unknown[];
   corrections: unknown[];
   issuerMaster: unknown[];
+  customCategories: unknown;
 }
 
 export function serializeBackup(data: InvoiceBackup): string {
@@ -29,6 +30,7 @@ export function parseBackup(text: string): InvoiceBackup | null {
       templates: parsed.templates,
       corrections: parsed.corrections,
       issuerMaster: parsed.issuerMaster ?? [],
+      customCategories: parsed.customCategories ?? {},
     };
   } catch {
     return null;
@@ -113,6 +115,20 @@ function sanitizeIssuerMaster(value: unknown[]): unknown[] {
   });
 }
 
+function sanitizeCustomCategories(value: unknown): Record<string, string[]> {
+  const record = asRecord(value);
+  if (!record) return {};
+  const out: Record<string, string[]> = {};
+  for (const [clientId, list] of Object.entries(record)) {
+    if (!Array.isArray(list)) continue;
+    const names = list
+      .filter((item): item is string => typeof item === "string" && item.trim() !== "")
+      .slice(0, 50);
+    if (names.length) out[clientId] = names;
+  }
+  return out;
+}
+
 export function sanitizeBackup(backup: InvoiceBackup): InvoiceBackup {
   return {
     schemaVersion: 1,
@@ -123,6 +139,7 @@ export function sanitizeBackup(backup: InvoiceBackup): InvoiceBackup {
     templates: sanitizeTemplates(backup.templates),
     corrections: sanitizeCorrections(backup.corrections),
     issuerMaster: sanitizeIssuerMaster(backup.issuerMaster),
+    customCategories: sanitizeCustomCategories(backup.customCategories),
   };
 }
 

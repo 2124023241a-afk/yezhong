@@ -1,5 +1,6 @@
 import type { InvoiceBatch, InvoiceClient, InvoiceItem, InvoiceTemplate } from "./types";
 import type { IssuerProfile } from "./issuerMaster.ts";
+import type { CustomCategoryMap } from "./categoryMaster.ts";
 
 const ITEMS_KEY = "ft-invoice-items-v1";
 const BATCHES_KEY = "ft-invoice-batches-v1";
@@ -8,6 +9,7 @@ const CLIENTS_KEY = "ft-invoice-clients-v1";
 const USAGE_KEY = "ft-invoice-usage-v1";
 const CORRECTIONS_KEY = "ft-invoice-corrections-v1";
 const ISSUER_MASTER_KEY = "ft-invoice-issuer-master-v1";
+const CUSTOM_CATEGORIES_KEY = "ft-invoice-custom-categories-v1";
 const METADATA_CONSENT_KEY = "ft-invoice-metadata-consent";
 const METADATA_QUEUE_KEY = "ft-invoice-metadata-queue-v1";
 const METADATA_SENT_KEY = "ft-invoice-metadata-sent-v1";
@@ -153,6 +155,15 @@ export function loadIssuerMaster(): IssuerProfile[] {
 
 export function saveIssuerMaster(profiles: IssuerProfile[]): void {
   writeJson(ISSUER_MASTER_KEY, profiles.slice(0, 200));
+}
+
+export function loadCustomCategoryMap(): CustomCategoryMap {
+  const map = readJson<CustomCategoryMap>(CUSTOM_CATEGORIES_KEY, {});
+  return map && typeof map === "object" ? map : {};
+}
+
+export function saveCustomCategoryMap(map: CustomCategoryMap): void {
+  writeJson(CUSTOM_CATEGORIES_KEY, map);
 }
 
 export function getMetadataConsent(): boolean {

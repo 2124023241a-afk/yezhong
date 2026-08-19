@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Archive, Building2, CheckCircle2, Database, Download, Lock, ShieldCheck, Trash2, Upload, Wand2 } from "lucide-react";
+import { Archive, Building2, CheckCircle2, Database, Download, Lock, Plus, ShieldCheck, Tag, Trash2, Upload, Wand2 } from "lucide-react";
 import type { InvoiceItem } from "../../lib/invoice/types";
 import type { CorrectionLogEntry } from "../../lib/invoice/localDb";
 import type { IssuerProfile } from "../../lib/invoice/issuerMaster";
@@ -13,6 +13,7 @@ interface Props {
   items: InvoiceItem[];
   corrections: CorrectionLogEntry[];
   issuerMaster: IssuerProfile[];
+  customCategories: string[];
   metadataConsent: boolean;
   metadataSentCount: number;
   exporting: boolean;
@@ -23,6 +24,8 @@ interface Props {
   onClearCorrections: () => void;
   onDeleteIssuer: (issuer: string) => void;
   onApplyIssuerMaster: () => void;
+  onAddCustomCategory: (category: string) => void;
+  onRemoveCustomCategory: (category: string) => void;
   onClearAllData: () => void;
   onBackupData: () => void;
   onEncryptedBackup: () => void;
@@ -37,6 +40,7 @@ export default function CompliancePanel({
   items,
   corrections,
   issuerMaster,
+  customCategories,
   metadataConsent,
   metadataSentCount,
   exporting,
@@ -47,6 +51,8 @@ export default function CompliancePanel({
   onClearCorrections,
   onDeleteIssuer,
   onApplyIssuerMaster,
+  onAddCustomCategory,
+  onRemoveCustomCategory,
   onClearAllData,
   onBackupData,
   onEncryptedBackup,
@@ -56,6 +62,7 @@ export default function CompliancePanel({
   onExportEbunsho,
 }: Props) {
   const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const [categoryInput, setCategoryInput] = useState("");
   const exportableCount = items.filter((item) => item.status === "review" || item.status === "confirmed").length;
   let validCount = 0;
   let invalidCount = 0;
@@ -219,6 +226,56 @@ export default function CompliancePanel({
                   <button
                     className="btn-secondary"
                     onClick={() => onDeleteIssuer(profile.issuer)}
+                    title={t("deleted")}
+                    aria-label={t("deleted")}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="invoice-compliance-block invoice-issuer-master-block">
+          <h3><Tag size={15} /> {t("categoryMaster")}</h3>
+          <p className="invoice-compliance-note">{t("categoryMasterHint")}</p>
+          <div className="invoice-category-add">
+            <input
+              value={categoryInput}
+              onChange={(e) => setCategoryInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && categoryInput.trim()) {
+                  onAddCustomCategory(categoryInput.trim());
+                  setCategoryInput("");
+                }
+              }}
+              placeholder={t("addCategory")}
+              aria-label={t("addCategory")}
+            />
+            <button
+              className="btn-secondary"
+              onClick={() => {
+                if (categoryInput.trim()) {
+                  onAddCustomCategory(categoryInput.trim());
+                  setCategoryInput("");
+                }
+              }}
+              disabled={!categoryInput.trim()}
+            >
+              <Plus size={13} /> {t("addCategory")}
+            </button>
+          </div>
+          {customCategories.length === 0 ? (
+            <p className="invoice-compliance-note">{t("categoryMasterEmpty")}</p>
+          ) : (
+            <div className="invoice-issuer-master-list">
+              {customCategories.map((category) => (
+                <div key={category} className="invoice-issuer-master-row">
+                  <span className="invoice-issuer-master-name" title={category}>{category}</span>
+                  <button
+                    className="btn-secondary"
+                    onClick={() => onRemoveCustomCategory(category)}
                     title={t("deleted")}
                     aria-label={t("deleted")}
                   >

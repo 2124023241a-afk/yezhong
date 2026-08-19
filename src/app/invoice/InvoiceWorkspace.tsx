@@ -36,12 +36,14 @@ import {
   loadInvoiceItemsAsync,
   loadInvoiceTemplatesAsync,
   loadIssuerMasterAsync,
+  loadCustomCategoryMapAsync,
   saveCorrectionsAsync,
   saveInvoiceBatchesAsync,
   saveInvoiceClientsAsync,
   saveInvoiceItemsAsync,
   saveInvoiceTemplatesAsync,
   saveIssuerMasterAsync,
+  saveCustomCategoryMapAsync,
 } from "../../lib/invoice/localDbAsync";
 import type {
   InvoiceBatch,
@@ -63,7 +65,6 @@ import { buildInvoiceSummary, invoiceSummaryCsv } from "../../lib/invoice/summar
 import {
   buildDuplicateMap,
   ledgerCsv,
-  PRESET_INVOICE_CATEGORIES,
   TEMPLATE_HINT_FIELDS,
   unpaidScheduleCsv,
 } from "../../lib/invoice/ledger.ts";
@@ -75,6 +76,12 @@ import {
   upsertIssuerProfile,
 } from "../../lib/invoice/issuerMaster.ts";
 import type { IssuerProfile } from "../../lib/invoice/issuerMaster";
+import {
+  addCategoryForClient,
+  mergeCategoryOptions,
+  removeCategoryForClient,
+} from "../../lib/invoice/categoryMaster.ts";
+import type { CustomCategoryMap } from "../../lib/invoice/categoryMaster";
 import {
   downloadBackupFile,
   parseBackup,
@@ -141,6 +148,7 @@ export default function InvoiceWorkspace() {
   const [templates, setTemplates] = useState<InvoiceTemplate[]>([]);
   const [corrections, setCorrections] = useState<CorrectionLogEntry[]>([]);
   const [issuerMaster, setIssuerMaster] = useState<IssuerProfile[]>([]);
+  const [customCategoryMap, setCustomCategoryMap] = useState<CustomCategoryMap>({});
   const [activeIndex, setActiveIndex] = useState(0);
   const [dataReady, setDataReady] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -203,8 +211,12 @@ export default function InvoiceWorkspace() {
     () => issuerMaster.filter((profile) => profile.clientId === activeClientId),
     [activeClientId, issuerMaster]
   );
+  const clientCustomCategories = useMemo(
+    () => customCategoryMap[activeClientId] || [],
+    [activeClientId, customCategoryMap]
+  );
   const categoryOptions = useMemo(() => {
-    const options = new Set<string>(PRESET_INVOICE_CATEGORIES);
+    const options = new Set<string>(mergeCategoryOptions(clientCustomCategories));
     for (const profile of clientIssuerMaster) {
       if (profile.category) options.add(profile.category);
     }
@@ -212,7 +224,7 @@ export default function InvoiceWorkspace() {
       if (item.fields.category) options.add(item.fields.category);
     }
     return Array.from(options).sort((a, b) => a.localeCompare(b, "ja"));
-  }, [clientAllItems, clientIssuerMaster]);
+  }, [clientAllItems, clientCustomCategories, clientIssuerMaster]);
   const batchCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const item of items) {
@@ -230,7 +242,8 @@ export default function InvoiceWorkspace() {
       loadInvoiceClientsAsync(),
       loadCorrectionsAsync(),
       loadIssuerMasterAsync(),
-    ]).then(([loadedItems, loadedBatches, loadedTemplates, loadedClients, loadedCorrections, loadedIssuerMaster]) => {
+      loadCustomCategoryMapAsync(),
+    ]).then(([loadedItems, loadedBatches, loadedTemplates, loadedClients, loadedCorrections, loadedIssuerMaster, loadedCustomCategories]) => {
       if (cancelled) return;
       setItems(loadedItems);
       setBatches(loadedBatches);
@@ -238,6 +251,7 @@ export default function InvoiceWorkspace() {
       setClients(loadedClients);
       setCorrections(loadedCorrections);
       setIssuerMaster(loadedIssuerMaster);
+      setCustomCategoryMap(loadedCustomCategories);
       setActiveClientId(loadedClients[0]?.id || DEFAULT_CLIENT_ID);
       setDataReady(true);
     });
@@ -255,6 +269,10 @@ export default function InvoiceWorkspace() {
     issuerMasterRef.current = issuerMaster;
     if (dataReady) void saveIssuerMasterAsync(issuerMaster);
   }, [dataReady, issuerMaster]);
+
+  useEffect(() => {
+    if (dataReady) void saveCustomCategoryMapAsync(customCategoryMap);
+  }, [customCategoryMap, dataReady]);
 
   useEffect(() => {
     if (dataReady) void saveInvoiceItemsAsync(items);
@@ -355,6 +373,12 @@ export default function InvoiceWorkspace() {
     const nextMaster = issuerMaster.filter((profile) => profile.clientId !== id);
     setIssuerMaster(nextMaster);
     void saveIssuerMasterAsync(nextMaster);
+    setCustomCategoryMap((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      void saveCustomCategoryMapAsync(next);
+      return next;
+    });
     if (activeClientId === id) {
       const fallback = clients.find((client) => client.id !== id);
       setActiveClientId(fallback?.id || DEFAULT_CLIENT_ID);
@@ -765,6 +789,12 @@ export default function InvoiceWorkspace() {
       void saveIssuerMasterAsync(next);
       return next;
     });
+    setCustomCategoryMap((prev) => {
+      const next = { ...prev };
+      delete next[activeClientId];
+      void saveCustomCategoryMapAsync(next);
+      return next;
+    });
     setActiveBatchId("");
     setActiveIndex(0);
     setMatchScores({});
@@ -994,6 +1024,22 @@ export default function InvoiceWorkspace() {
     toast("success", t("deleted"));
   }, [activeClientId, t, toast]);
 
+  const addCustomCategory = useCallback((category: string) => {
+    setCustomCategoryMap((prev) => {
+      const next = addCategoryForClient(prev, activeClientId, category);
+      void saveCustomCategoryMapAsync(next);
+      return next;
+    });
+  }, [activeClientId]);
+
+  const removeCustomCategory = useCallback((category: string) => {
+    setCustomCategoryMap((prev) => {
+      const next = removeCategoryForClient(prev, activeClientId, category);
+      void saveCustomCategoryMapAsync(next);
+      return next;
+    });
+  }, [activeClientId]);
+
   const clearAllData = useCallback(() => {
     if (!window.confirm(t("clearAllDataConfirm"))) return;
     const keys = [
@@ -1003,6 +1049,7 @@ export default function InvoiceWorkspace() {
       "ft-invoice-clients-v1",
       "ft-invoice-corrections-v1",
       "ft-invoice-issuer-master-v1",
+      "ft-invoice-custom-categories-v1",
       "ft-invoice-usage-v1",
       "ft-invoice-metadata-consent",
       "ft-invoice-metadata-queue-v1",
@@ -1023,12 +1070,13 @@ export default function InvoiceWorkspace() {
       templates,
       corrections,
       issuerMaster,
+      customCategories: customCategoryMap,
     };
     const date = new Date().toISOString().slice(0, 10);
     downloadBackupFile(payload, `invoice-ai-backup-${date}.json`);
     toast("success", t("backupCreated"));
     trackEvent("invoice_backup");
-  }, [batches, clients, corrections, items, issuerMaster, t, templates, toast]);
+  }, [batches, clients, corrections, customCategoryMap, items, issuerMaster, t, templates, toast]);
 
   const applyRestoredBackup = useCallback(async (backup: InvoiceBackup) => {
     const sanitized = sanitizeBackup(backup);
@@ -1038,6 +1086,7 @@ export default function InvoiceWorkspace() {
     const restoredTemplates = sanitized.templates as InvoiceTemplate[];
     const restoredCorrections = sanitized.corrections as CorrectionLogEntry[];
     const restoredIssuerMaster = sanitized.issuerMaster as IssuerProfile[];
+    const restoredCustomCategories = sanitized.customCategories as CustomCategoryMap;
     fileMapRef.current.clear();
     setClients(restoredClients);
     setBatches(restoredBatches);
@@ -1045,6 +1094,7 @@ export default function InvoiceWorkspace() {
     setTemplates(restoredTemplates);
     setCorrections(restoredCorrections);
     setIssuerMaster(restoredIssuerMaster);
+    setCustomCategoryMap(restoredCustomCategories);
     await Promise.all([
       saveInvoiceClientsAsync(restoredClients),
       saveInvoiceBatchesAsync(restoredBatches),
@@ -1052,6 +1102,7 @@ export default function InvoiceWorkspace() {
       saveInvoiceTemplatesAsync(restoredTemplates),
       saveCorrectionsAsync(restoredCorrections),
       saveIssuerMasterAsync(restoredIssuerMaster),
+      saveCustomCategoryMapAsync(restoredCustomCategories),
     ]);
     setActiveClientId(restoredClients[0]?.id || DEFAULT_CLIENT_ID);
     setActiveBatchId("");
@@ -1082,6 +1133,7 @@ export default function InvoiceWorkspace() {
       templates,
       corrections,
       issuerMaster,
+      customCategories: customCategoryMap,
     };
     const encrypted = await encryptBackupJson(serializeBackup(payload), password);
     const date = new Date().toISOString().slice(0, 10);
@@ -1091,7 +1143,7 @@ export default function InvoiceWorkspace() {
     );
     toast("success", t("backupCreated"));
     trackEvent("invoice_backup_encrypted");
-  }, [batches, clients, corrections, items, issuerMaster, t, templates, toast]);
+  }, [batches, clients, corrections, customCategoryMap, items, issuerMaster, t, templates, toast]);
 
   const restoreEncrypted = useCallback(async (file: File) => {
     const text = await file.text();
@@ -1272,6 +1324,9 @@ export default function InvoiceWorkspace() {
         items={clientItems}
         corrections={clientCorrections}
         issuerMaster={clientIssuerMaster}
+        customCategories={clientCustomCategories}
+        onAddCustomCategory={addCustomCategory}
+        onRemoveCustomCategory={removeCustomCategory}
         metadataConsent={metadataConsent}
         metadataSentCount={metadataSentCount}
         exporting={exporting}
