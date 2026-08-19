@@ -612,7 +612,7 @@ export default function InvoiceCreator() {
         <section className="create-form">
           <div className="create-section-title">基本情報</div>
           <div className="create-form-grid">
-            <label className="create-field create-field-wide">
+            <label className="create-field">
               <span>種別</span>
               <select value={draft.docType} onChange={(e) => patch({ docType: e.target.value as InvoiceDraft["docType"] })}>
                 <option value="invoice">請求書</option>
@@ -621,27 +621,25 @@ export default function InvoiceCreator() {
                 <option value="delivery">納品書</option>
               </select>
             </label>
-            <label className="create-field create-field-wide">
+            <label className="create-field">
               <span>帳票変換</span>
-              <div className="create-client-row">
-                <select
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      convertActive(e.target.value as CreatorDocType);
-                      e.target.value = "";
-                    }
-                  }}
-                  aria-label="変換先を選択"
-                >
-                  <option value="">変換先を選択</option>
-                  {(["quotation", "delivery", "invoice", "receipt"] as CreatorDocType[])
-                    .filter((type) => type !== draft.docType)
-                    .map((type) => (
-                      <option key={type} value={type}>{DOC_TYPE_LABELS[type]}に変換して複製</option>
-                    ))}
-                </select>
-              </div>
+              <select
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) {
+                    convertActive(e.target.value as CreatorDocType);
+                    e.target.value = "";
+                  }
+                }}
+                aria-label="変換先を選択"
+              >
+                <option value="">変換先を選択</option>
+                {(["quotation", "delivery", "invoice", "receipt"] as CreatorDocType[])
+                  .filter((type) => type !== draft.docType)
+                  .map((type) => (
+                    <option key={type} value={type}>{DOC_TYPE_LABELS[type]}に変換して複製</option>
+                  ))}
+              </select>
             </label>
             {field("発行元（自社名）", draft.issuer, (value) => patch({ issuer: value }), "株式会社サンプル商事")}
             <div className="create-client-row">
@@ -714,29 +712,6 @@ export default function InvoiceCreator() {
             </label>
           </div>
 
-          <div className="create-section-title">送付・入金管理</div>
-          <div className="create-status-row">
-            <button
-              type="button"
-              className={"create-status-button " + (draft.sentAt ? "active" : "")}
-              onClick={toggleSent}
-            >
-              {draft.sentAt ? "送付済み" : "未送付"}
-            </button>
-            <button
-              type="button"
-              className={"create-status-button " + (draft.paidAt ? "active" : "")}
-              onClick={togglePaid}
-            >
-              {draft.paidAt ? "入金済み" : "未入金"}
-            </button>
-            <span className="create-status-time">
-              {draft.sentAt ? `送付日: ${draft.sentAt.slice(0, 10)}` : ""}
-              {draft.sentAt && draft.paidAt ? " / " : ""}
-              {draft.paidAt ? `入金日: ${draft.paidAt.slice(0, 10)}` : ""}
-            </span>
-          </div>
-
           <div className="create-section-title">明細</div>
           <div className="create-rows">
             <div className="create-row head">
@@ -773,6 +748,30 @@ export default function InvoiceCreator() {
             ))}
             <div><span>合計</span><b>{formatYen(totals.total)}</b></div>
           </div>
+
+          <div className="create-section-title">送付・入金管理</div>
+          <div className="create-status-row">
+            <button
+              type="button"
+              className={"create-status-button " + (draft.sentAt ? "active" : "")}
+              onClick={toggleSent}
+            >
+              {draft.sentAt ? "送付済み" : "未送付"}
+            </button>
+            <button
+              type="button"
+              className={"create-status-button " + (draft.paidAt ? "active" : "")}
+              onClick={togglePaid}
+            >
+              {draft.paidAt ? "入金済み" : "未入金"}
+            </button>
+            <span className="create-status-time">
+              {draft.sentAt ? `送付日: ${draft.sentAt.slice(0, 10)}` : ""}
+              {draft.sentAt && draft.paidAt ? " / " : ""}
+              {draft.paidAt ? `入金日: ${draft.paidAt.slice(0, 10)}` : ""}
+            </span>
+          </div>
+
           {draft.docType === "invoice" && (
             <div className="create-compliance">
               <h4 className="create-compliance-title">適格請求書チェック</h4>

@@ -240,6 +240,22 @@ Commands and results below were produced from the production build served by
 - `npm test` is 54/54; lint, build, check-dist, invoice e2e, and `ui-audit:deep`
   all pass.
 
+## 2026-08-19 creator layout rework
+
+- 種別 and 帳票変換 now sit side by side as a two-column pair instead of two
+  stacked full-width rows, and the conversion select no longer looks like an
+  empty field with an inner toolbar wrapper.
+- 送付・入金管理 moved after 明細 and 合計, so the form reads
+  基本情報 → 明細 → 合計 → 送付・入金 → 適格請求書チェック.
+- The line-item grid gives the four row-control buttons a real column
+  (`minmax(108px, auto)` instead of 30px) so they no longer squeeze or overlap;
+  numeric inputs keep their widths and the controls align right.
+- The preview wrapper becomes a neutral workbench surface with the A4 page
+  centered on it, and the form/preview columns are rebalanced to `1fr /
+  0.92fr` with a 380px minimum preview.
+- `ui-audit:deep` reports zero issues at all four viewports; lint, tests (54),
+  build, check-dist, and the create E2E all pass.
+
 ## 2026-08-14 increment
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`
