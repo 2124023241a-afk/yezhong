@@ -1,4 +1,4 @@
-const CACHE = "ft-v5";
+const CACHE = "ft-v7";
 const PRECACHE = ["/", "/index.html", "/manifest.json", "/icons/icon-512.svg"];
 
 self.addEventListener("install", (e) => {
@@ -8,9 +8,24 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys().then((keys) => {
+      // An update replaces an older cache name; a fresh install has none.
+      const isUpdate = keys.some((k) => k !== CACHE);
+      return Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+        .then(() => self.clients.claim())
+        .then(async () => {
+          if (!isUpdate) return;
+          // Only on updates: force every open tab to reload so it picks up the
+          // new index.html and chunk hashes. This heals tabs opened against an
+          // older build that would otherwise fail to lazy-load deleted chunks.
+          const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+          for (const client of clients) {
+            try {
+              await client.navigate(client.url);
+            } catch {}
+          }
+        });
+    })
   );
 });
 

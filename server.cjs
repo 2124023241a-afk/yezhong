@@ -106,6 +106,45 @@ function getMetadataCore() {
   return metadataCorePromise;
 }
 
+let analyticsCorePromise;
+function getAnalyticsCore() {
+  analyticsCorePromise ||= import("./server/core/analytics-core.mjs");
+  return analyticsCorePromise;
+}
+
+async function handleAnalytics(req, res) {
+  if (!["POST", "GET"].includes(req.method)) {
+    sendJson(res, 405, { ok: false, error: "Method not allowed" });
+    return;
+  }
+  if (isRateLimited("analytics:" + (req.socket.remoteAddress || "unknown"), 120)) {
+    sendJson(res, 429, { ok: false, error: "Too many analytics requests. Try again later." });
+    return;
+  }
+  const core = await getAnalyticsCore();
+  let body = null;
+  if (req.method === "POST") {
+    let raw = "";
+    for await (const chunk of req) {
+      raw += chunk;
+      if (Buffer.byteLength(raw, "utf8") > core.ANALYTICS_MAX_BODY_BYTES) {
+        sendJson(res, 413, { ok: false, error: "Request body is too large" });
+        return;
+      }
+    }
+    const parsed = core.parseJsonBody(raw, core.ANALYTICS_MAX_BODY_BYTES);
+    if (!parsed.ok) {
+      sendJson(res, parsed.status, { ok: false, error: parsed.error });
+      return;
+    }
+    body = parsed.body;
+  }
+  const url = new URL(req.url, "http://localhost");
+  const token = url.searchParams.get("token") || "";
+  const result = await core.processAnalyticsRequest({ method: req.method, body, token });
+  sendJson(res, result.status, result.json);
+}
+
 async function handleMetadata(req, res) {
   if (!["POST", "DELETE"].includes(req.method)) {
     sendJson(res, 405, { ok: false, error: "Method not allowed" });
@@ -136,6 +175,51 @@ async function handleMetadata(req, res) {
   const url = new URL(req.url, "http://localhost");
   const installId = url.searchParams.get("installId") || "";
   const result = await core.processMetadataRequest({ method: req.method, body, installId });
+  sendJson(res, result.status, result.json);
+}
+
+let sharedFilesCorePromise;
+function getSharedFilesCore() {
+  sharedFilesCorePromise ||= import("./server/core/shared-files-core.mjs");
+  return sharedFilesCorePromise;
+}
+
+async function handleSharedFiles(req, res) {
+  if (!["POST", "GET", "DELETE"].includes(req.method)) {
+    sendJson(res, 405, { ok: false, error: "Method not allowed" });
+    return;
+  }
+  if (isRateLimited("sf:" + (req.socket.remoteAddress || "unknown"), 120)) {
+    sendJson(res, 429, { ok: false, error: "Too many shared file requests. Try again later." });
+    return;
+  }
+  const core = await getSharedFilesCore();
+  let body = null;
+  if (req.method === "POST") {
+    let raw = "";
+    for await (const chunk of req) {
+      raw += chunk;
+      if (Buffer.byteLength(raw, "utf8") > core.SHARED_FILES_MAX_BODY_BYTES) {
+        sendJson(res, 413, { ok: false, error: "Request body is too large" });
+        return;
+      }
+    }
+    const parsed = core.parseJsonBody(raw, core.SHARED_FILES_MAX_BODY_BYTES);
+    if (!parsed.ok) {
+      sendJson(res, parsed.status, { ok: false, error: parsed.error });
+      return;
+    }
+    body = parsed.body;
+  }
+  const url = new URL(req.url, "http://localhost");
+  const query = {
+    action: url.searchParams.get("action") || "",
+    id: url.searchParams.get("id") || "",
+    company: url.searchParams.get("company") || "",
+    department: url.searchParams.get("department") || "",
+    key: url.searchParams.get("key") || "",
+  };
+  const result = await core.processSharedFilesRequest({ method: req.method, body, query });
   sendJson(res, result.status, result.json);
 }
 
@@ -173,6 +257,18 @@ const server = http.createServer((req, res) => {
   if (pathname === "/api/metadata") {
     handleMetadata(req, res).catch((err) => {
       sendJson(res, 500, { ok: false, error: err.message || "Metadata server error" });
+    });
+    return;
+  }
+  if (pathname === "/api/shared-files") {
+    handleSharedFiles(req, res).catch((err) => {
+      sendJson(res, 500, { ok: false, error: err.message || "Shared files server error" });
+    });
+    return;
+  }
+  if (pathname === "/api/analytics") {
+    handleAnalytics(req, res).catch((err) => {
+      sendJson(res, 500, { ok: false, error: err.message || "Analytics server error" });
     });
     return;
   }

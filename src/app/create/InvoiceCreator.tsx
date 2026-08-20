@@ -21,6 +21,8 @@ import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { htmlToPdf } from "../../utils/converters";
 import { trackEvent } from "../../lib/analytics";
+import { loadInvoiceClientsAsync } from "../../lib/invoice/localDbAsync";
+import type { InvoiceClient } from "../../lib/invoice/types";
 import {
   applyCompanyProfile,
   applyClientEntry,
@@ -36,6 +38,7 @@ import {
   emailTemplate,
   emptyDraft,
   formatYen,
+  INDUSTRY_TEMPLATES,
   invoiceChecklist,
   loadClientEntries,
   loadCompanyProfile,
@@ -233,12 +236,57 @@ export default function InvoiceCreator() {
     loadClientEntries(localStorage.getItem(CLIENT_MASTER_KEY))
   );
   const [selectedClientId, setSelectedClientId] = useState("");
+  const [workspaceClients, setWorkspaceClients] = useState<InvoiceClient[]>([]);
   const [activeId, setActiveId] = useState<string>(() => drafts[0]?.id || "");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(true);
   const prevSavedRef = useRef(saved);
+  const [industryId, setIndustryId] = useState<string>(() => {
+    try {
+      return localStorage.getItem("ft-industry") || "";
+    } catch {
+      return "";
+    }
+  });
   const active = drafts.find((entry) => entry.id === activeId) || drafts[0];
   const draft = active?.draft ?? emptyDraft();
+
+  useEffect(() => {
+    if (!industryId) return;
+    const template = INDUSTRY_TEMPLATES.find((t) => t.id === industryId);
+    if (!template) return;
+    setDrafts((prev) =>
+      prev.map((entry) => {
+        const existing = entry.draft;
+        const isEmpty = !existing.clientName && !existing.issuer && existing.rows.every((r) => !r.itemName && !r.unitPrice);
+        if (!isEmpty) return entry;
+        return {
+          ...entry,
+          draft: {
+            ...existing,
+            paymentMethod: template.paymentMethod,
+            paymentTerm: template.paymentTerm,
+            dueDate: template.paymentTerm === "custom" ? existing.dueDate : dueDateForPaymentTerm(existing.issueDate, template.paymentTerm),
+            notes: template.notes,
+            rows: template.defaultRows.map((row) => ({ ...row })),
+          },
+        };
+      })
+    );
+  }, [industryId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadInvoiceClientsAsync()
+      .then((clients) => {
+        if (!cancelled) setWorkspaceClients(clients.filter((c) => c && c.name && c.name.trim()));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const totals = useMemo(() => draftTotals(draft), [draft]);
   const unsentCount = drafts.filter((entry) => !entry.draft.sentAt).length;
   const unpaidCount = drafts.filter((entry) => entry.draft.docType === "invoice" && !entry.draft.paidAt).length;
@@ -274,6 +322,19 @@ export default function InvoiceCreator() {
     setDrafts((prev) =>
       prev.map((entry) => (entry.id === active.id ? { ...entry, draft: { ...entry.draft, ...part } } : entry))
     );
+  };
+
+  const applyIndustryTemplate = (industryId: string) => {
+    if (!active) return;
+    const template = INDUSTRY_TEMPLATES.find((t) => t.id === industryId);
+    if (!template) return;
+    patch({
+      paymentMethod: template.paymentMethod,
+      paymentTerm: template.paymentTerm,
+      dueDate: template.paymentTerm === "custom" ? active.draft.dueDate : dueDateForPaymentTerm(active.draft.issueDate, template.paymentTerm),
+      notes: template.notes,
+      rows: template.defaultRows.map((row) => ({ ...row })),
+    });
   };
 
   const patchRow = (index: number, part: Partial<InvoiceDraftRow>) => {
@@ -365,6 +426,17 @@ export default function InvoiceCreator() {
     setSelectedClientId(id);
     patch(applyClientEntry(draft, entry));
     toast("success", "取引先を適用しました");
+  };
+
+  const applyWorkspaceClient = (id: string) => {
+    const client = workspaceClients.find((item) => item.id === id);
+    if (!client) return;
+    setSelectedClientId(id);
+    patch({
+      clientName: client.name,
+      clientAddress: "",
+    });
+    toast("success", "請求書AIの顧客を適用しました");
   };
 
   const saveClientEntry = () => {
@@ -543,6 +615,12 @@ export default function InvoiceCreator() {
         </div>
         <div className="create-toolbar-actions">
           <span className="create-saved">{saved ? "保存済み" : "保存中..."}</span>
+          {industryId && (
+            <span className="create-industry-badge">
+              <span className="create-industry-dot" />
+              {INDUSTRY_TEMPLATES.find((t) => t.id === industryId)?.label || industryId}
+            </span>
+          )}
           <span className="create-status-summary" title="送付・入金の状況">
             <span className={unsentCount ? "create-status-warn" : ""}>未送付 {unsentCount}</span>
             <span className={unpaidCount ? "create-status-warn" : ""}>未入金 {unpaidCount}</span>
@@ -641,6 +719,24 @@ export default function InvoiceCreator() {
                   ))}
               </select>
             </label>
+            <label className="create-field">
+              <span>業種テンプレート</span>
+              <select
+                value={industryId}
+                onChange={(e) => {
+                  setIndustryId(e.target.value);
+                  if (e.target.value) {
+                    applyIndustryTemplate(e.target.value);
+                  }
+                }}
+                aria-label="業種テンプレートを適用"
+              >
+                <option value="">業種テンプレートを適用</option>
+                {INDUSTRY_TEMPLATES.map((template) => (
+                  <option key={template.id} value={template.id}>{template.label}</option>
+                ))}
+              </select>
+            </label>
             {field("発行元（自社名）", draft.issuer, (value) => patch({ issuer: value }), "株式会社サンプル商事")}
             <div className="create-client-row">
               <select value={selectedClientId} onChange={(e) => applyClient(e.target.value)} aria-label="取引先">
@@ -665,6 +761,26 @@ export default function InvoiceCreator() {
                 </button>
               )}
             </div>
+            {workspaceClients.length > 0 && (
+              <label className="create-field">
+                <span>請求書AIの顧客から選択</span>
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      applyWorkspaceClient(e.target.value);
+                      e.target.value = "";
+                    }
+                  }}
+                  aria-label="請求書AIの顧客から選択"
+                >
+                  <option value="">請求書AIの顧客を選択</option>
+                  {workspaceClients.map((client) => (
+                    <option key={client.id} value={client.id}>{client.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             {field(clientFieldLabel(draft.docType), draft.clientName, (value) => patch({ clientName: value }), "株式会社サンプルクライアント")}
             <label className="create-field create-field-wide">
               <span>住所</span>

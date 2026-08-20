@@ -721,7 +721,7 @@ body {
   max-width: 640px;
 }
 
-button:not(.nav-item):not(.tool-card):not(.featured-card):not(.invoice-entry-card):not(.invoice-item-row):not(.sidebar-toggle):not(.topnav-feedback):not(.theme-toggle) {
+button:not(.home-quick-action):not(.nav-item):not(.tool-card):not(.featured-card):not(.invoice-entry-card):not(.invoice-item-row):not(.sidebar-toggle):not(.topnav-feedback):not(.theme-toggle) {
   transition: all var(--transition);
   display: inline-flex;
   align-items: center;
@@ -737,7 +737,7 @@ button:not(.nav-item):not(.tool-card):not(.featured-card):not(.invoice-entry-car
   cursor: pointer;
 }
 
-button:not(.nav-item):not(.tool-card):not(.featured-card):not(.invoice-entry-card):not(.invoice-item-row):not(.sidebar-toggle):not(.topnav-feedback):not(.theme-toggle):hover {
+button:not(.home-quick-action):not(.nav-item):not(.tool-card):not(.featured-card):not(.invoice-entry-card):not(.invoice-item-row):not(.sidebar-toggle):not(.topnav-feedback):not(.theme-toggle):hover {
   background: var(--accent-hover);
   transform: translateY(-1px);
 }

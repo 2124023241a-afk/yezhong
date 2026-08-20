@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckCheck, Download, Upload } from "lucide-react";
+import { Check, CheckCheck, Download, FileUp, Upload } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { useAppLocale } from "../../components/useAppLocale";
@@ -124,6 +124,8 @@ import LedgerPanel from "../../components/invoice/LedgerPanel";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
 import CompliancePanel from "../../components/invoice/CompliancePanel";
+import ImportPanel from "../../components/invoice/ImportPanel";
+import type { ImportedItem } from "../../lib/invoice/importers";
 
 function emptyConfidence(): Record<InvoiceFieldKey, number> {
   return Object.fromEntries(
@@ -446,6 +448,43 @@ export default function InvoiceWorkspace() {
     ));
     toast("success", t("fileCount", { count: created.length }));
   }, [activeBatchId, activeClientId, batchName, batches, createBatch, fileSizeMB, invoicePlan, invoiceTokenBalance, isPro, isTrial, items, t, toast]);
+
+  const importCsvItems = useCallback((imported: ImportedItem[]) => {
+    if (!imported.length || !activeClientId) return;
+    const now = new Date().toISOString();
+    const batchId = activeBatchId && batches.some((batch) => batch.id === activeBatchId)
+      ? activeBatchId
+      : createBatch(batchName, activeClientId);
+    const created: InvoiceItem[] = imported.map((row) => ({
+      id: uid("inv"),
+      batchId,
+      clientId: activeClientId,
+      fileName: row.notes ? `CSV: ${row.issuer || "取引"} (${row.issueDate || ""})` : `CSV: ${row.issuer || "取引"}`,
+      fileType: "image",
+      status: "confirmed",
+      ocrText: "",
+      fields: {
+        ...EMPTY_INVOICE_FIELDS,
+        docType: row.docType,
+        issuer: row.issuer,
+        issueDate: row.issueDate,
+        category: row.category,
+        total: row.total,
+        registrationNumber: row.registrationNumber || "",
+        notes: row.notes || "",
+      },
+      confidence: emptyConfidence(),
+      paymentStatus: "unpaid",
+      createdAt: now,
+    } as InvoiceItem));
+    setItems((prev) => [...prev, ...created]);
+    setBatches((prev) => prev.map((batch) =>
+      batch.id === batchId
+        ? { ...batch, itemIds: [...batch.itemIds, ...created.map((item) => item.id)], status: "done", updatedAt: now }
+        : batch
+    ));
+    toast("success", t("importedCount", { count: created.length }));
+  }, [activeBatchId, activeClientId, batchName, batches, createBatch, t, toast]);
 
   const processOne = useCallback(async (itemId: string): Promise<boolean> => {
     const file = fileMapRef.current.get(itemId);
@@ -1310,6 +1349,7 @@ export default function InvoiceWorkspace() {
         summaryAllowed={summaryAllowed}
         exporting={exporting}
       />
+      <ImportPanel t={t} onImportItems={importCsvItems} />
       <LedgerPanel
         t={t}
         items={clientAllItems}
@@ -1364,6 +1404,9 @@ export default function InvoiceWorkspace() {
         )}
         <button className="btn-secondary" onClick={() => scrollToPanel(".invoice-export")} disabled={!exportable.length}>
           <Download size={14} /> {t("exportNow")}
+        </button>
+        <button className="btn-secondary" onClick={() => scrollToPanel(".invoice-import")}>
+          <FileUp size={14} /> {t("importTitle")}
         </button>
       </div>
     </div>

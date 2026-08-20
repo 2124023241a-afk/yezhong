@@ -1,6 +1,8 @@
-import { ArrowRight, FileText, Globe, Plus, ShieldCheck, Table2 } from "lucide-react";
+import { ArrowRight, FileText, Plus, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAppLocale } from "./useAppLocale";
+import SharedFiles from "./SharedFiles";
+import IndustryPacks from "./IndustryPacks";
 
 const TOOL_GROUPS: Record<string, string> = {
   docx2pdf: "pdf",
@@ -37,6 +39,7 @@ interface Props {
   onUpgrade: () => void;
   onInvoice: () => void;
   onCreate: () => void;
+  onCreateIndustry: (industryId: string) => void;
   proRemaining: number;
   proLimit: number;
   isPro: boolean;
@@ -53,6 +56,7 @@ export default function Home({
   onUpgrade,
   onInvoice,
   onCreate,
+  onCreateIndustry,
   proRemaining,
   proLimit,
   isPro,
@@ -138,18 +142,11 @@ export default function Home({
           </div>
           <div className="home-trust-strip">
             <span><ShieldCheck size={14} /> {t("localProcessing")}</span>
-            <span><Globe size={14} /> {t("localPointUpload")}</span>
-            <span><Table2 size={14} /> {t("localPointNoSend")}</span>
+            <span>{t("complianceInvoice")}</span>
+            <span>{t("complianceBookkeeping")}</span>
+            <span>{t("accountingIntegration")}</span>
           </div>
         </div>
-      </section>
-
-      <section className="home-steps" aria-label={t("invoiceEntryTitle")}>
-        <span>{t("stepPickTitle")}</span>
-        <i aria-hidden="true">→</i>
-        <span>{t("stepReviewTitle")}</span>
-        <i aria-hidden="true">→</i>
-        <span>{t("stepExportTitle")}</span>
       </section>
 
       {recent.length > 0 && (
@@ -169,6 +166,10 @@ export default function Home({
           </div>
         </section>
       )}
+
+      <IndustryPacks onCreateDoc={onCreateIndustry} />
+
+      <SharedFiles />
 
       <section className="home-catalog">
         {groups.map((group) => (

@@ -110,6 +110,12 @@ import {
   upsertClientEntry,
   upsertStoredDraft,
 } from "../src/lib/invoice/creator.ts";
+import {
+  parseCsvText,
+  parseInvoiceCsvToItems,
+  validateInvoiceCsv,
+} from "../src/lib/invoice/importers.ts";
+import { INDUSTRY_TEMPLATES } from "../src/lib/invoice/creator.ts";
 
 function makeItem(overrides = {}) {
   return {
@@ -925,4 +931,127 @@ test("issuer master auto-fills empty stable fields and respects client isolation
   const removed = deleteIssuerProfile([profile], "A社", "client-2");
   assert.equal(removed.length, 1);
   assert.equal(deleteIssuerProfile([profile], "A社", "client-1").length, 0);
+});
+
+test("CSV importer detects freee format and validates rows", () => {
+  const csv = [
+    "収支区分,取引日,決済日,取引先,勘定科目,税区分,金額,税額,備考",
+    "支出,2026/08/01,2026/08/01,株式会社A,消耗品費,10%,1100,100,備考1",
+    "収入,2026/08/02,2026/08/02,株式会社B,売上高,10%,5500,500,備考2",
+    "支出,2026/13/99,2026/13/99,株式会社C,不明科目,99%,100,10,備考3",
+  ].join("\n");
+  const result = validateInvoiceCsv(csv);
+  assert.equal(result.format, "freee");
+  assert.equal(result.totalRows, 3);
+  assert.equal(result.parsedRows, 2);
+  const errors = result.issues.filter((issue) => issue.severity === "error");
+  const warnings = result.issues.filter((issue) => issue.severity === "warning");
+  assert.ok(errors.some((issue) => issue.message.includes("日付の形式")));
+  assert.ok(warnings.some((issue) => issue.message.includes("不明な税区分")));
+  assert.ok(warnings.some((issue) => issue.message.includes("未登録の勘定科目")));
+});
+
+test("CSV importer detects Money Forward format and checks balance", () => {
+  const balanced = [
+    "取引No,取引日,借方勘定科目,借方補助科目,借方金額(円),貸方勘定科目,貸方補助科目,貸方金額(円),摘要",
+    "1,2026/08/01,現金,,1100,売上高,,1100,売上",
+    "2,2026/08/02,消耗品費,,500,現金,,500,購入",
+  ].join("\n");
+  const result = validateInvoiceCsv(balanced);
+  assert.equal(result.format, "moneyforward");
+  assert.equal(result.balanced, true);
+  assert.equal(result.debitTotal, 1600);
+  assert.equal(result.creditTotal, 1600);
+
+  const unbalanced = [
+    "取引No,取引日,借方勘定科目,借方補助科目,借方金額(円),貸方勘定科目,貸方補助科目,貸方金額(円),摘要",
+    "1,2026/08/01,現金,,1100,売上高,,1000,売上",
+  ].join("\n");
+  const bad = validateInvoiceCsv(unbalanced);
+  assert.equal(bad.balanced, false);
+  assert.ok(bad.issues.some((issue) => issue.severity === "error" && issue.message.includes("一致しません")));
+});
+
+test("CSV importer detects Yayoi format and parses dates", () => {
+  const csv = [
+    "日付,借方勘定科目,借方補助科目,借方金額,貸方勘定科目,貸方補助科目,貸方金額,摘要",
+    "2026年08月01日,消耗品費,,1100,現金,,1100,備考",
+    "2026-08-02,通信費,,3000,現金,,3000,通信",
+  ].join("\n");
+  const result = validateInvoiceCsv(csv);
+  assert.equal(result.format, "yayoi");
+  assert.equal(result.balanced, true);
+  assert.equal(result.totalRows, 2);
+  assert.equal(result.issues.filter((issue) => issue.severity === "error").length, 0);
+});
+
+test("CSV importer handles quoted cells and CRLF", () => {
+  const csv = '収支区分,取引日,決済日,取引先,勘定科目,税区分,金額,税額,備考\r\n支出,2026/08/01,2026/08/01,"株式会社,テスト",消耗品費,10%,1100,100,"備考, with comma"\r\n';
+  const rows = parseCsvText(csv);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1][3], "株式会社,テスト");
+  assert.equal(rows[1][8], "備考, with comma");
+  const result = validateInvoiceCsv(csv);
+  assert.equal(result.format, "freee");
+});
+
+test("CSV importer reports unknown format and empty input", () => {
+  const unknown = validateInvoiceCsv("名前,年齢\n田中,30");
+  assert.ok(unknown.issues.some((issue) => issue.severity === "warning" && issue.message.includes("判定")));
+  const empty = validateInvoiceCsv("");
+  assert.equal(empty.totalRows, 0);
+  assert.ok(empty.issues.some((issue) => issue.severity === "error" && issue.message.includes("空")));
+});
+
+test("industry templates preset payment terms, notes, and rows for common businesses", () => {
+  assert.ok(INDUSTRY_TEMPLATES.length >= 6);
+  const construction = INDUSTRY_TEMPLATES.find((t) => t.id === "construction");
+  assert.ok(construction);
+  assert.equal(construction.paymentTerm, "end_next_month");
+  assert.ok(construction.notes.includes("ご検収"));
+  assert.ok(construction.defaultRows.length >= 1);
+  const ids = new Set(INDUSTRY_TEMPLATES.map((t) => t.id));
+  assert.equal(ids.size, INDUSTRY_TEMPLATES.length);
+  const labels = new Set(INDUSTRY_TEMPLATES.map((t) => t.label));
+  assert.equal(labels.size, INDUSTRY_TEMPLATES.length);
+  for (const t of INDUSTRY_TEMPLATES) {
+    assert.ok(t.defaultRows.every((row) => typeof row.unitPrice === "number" && typeof row.taxRate === "number"));
+  }
+});
+
+test("CSV import converts validated freee rows into ledger items", () => {
+  const csv = [
+    "収支区分,取引日,決済日,取引先,勘定科目,税区分,金額,税額,備考",
+    "支出,2026/08/01,2026/08/01,株式会社A,消耗品費,10%,1100,100,備考1",
+    "収入,2026/08/02,2026/08/02,株式会社B,売上高,10%,5500,500,備考2",
+    "支出,2026/13/99,2026/13/99,株式会社C,不明科目,99%,100,10,備考3",
+  ].join("\n");
+  const items = parseInvoiceCsvToItems(csv);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].docType, "receipt");
+  assert.equal(items[0].issueDate, "2026-08-01");
+  assert.equal(items[0].issuer, "株式会社A");
+  assert.equal(items[0].category, "消耗品費");
+  assert.equal(items[0].total, "1100");
+  assert.equal(items[1].docType, "invoice");
+  assert.equal(items[1].issuer, "株式会社B");
+});
+
+test("CSV import parses Money Forward rows and normalizes dates", () => {
+  const csv = [
+    "取引No,取引日,借方勘定科目,借方補助科目,借方金額(円),貸方勘定科目,貸方補助科目,貸方金額(円),摘要",
+    "1,2026年08月01日,消耗品費,,1100,現金,,1100,備考A",
+    "2,2026-08-02,通信費,,3000,現金,,3000,通信",
+  ].join("\n");
+  const items = parseInvoiceCsvToItems(csv);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].issueDate, "2026-08-01");
+  assert.equal(items[0].total, "1100");
+  assert.equal(items[1].total, "3000");
+  assert.equal(items[0].category, "消耗品費");
+});
+
+test("CSV import returns empty for blank input", () => {
+  assert.deepEqual(parseInvoiceCsvToItems(""), []);
+  assert.deepEqual(parseInvoiceCsvToItems("名前,年齢\n田中,30"), []);
 });

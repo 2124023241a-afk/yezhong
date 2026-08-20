@@ -94,6 +94,39 @@ if (SITE_URL) {
   }
 }
 
+// Every asset referenced by index.html (hashed JS/CSS entrypoints) must exist.
+// A stale index.html pointing at a deleted chunk is the #1 cause of
+// "Failed to fetch dynamically imported module" in production.
+const indexHtml = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
+const referenced = new Set(
+  [...indexHtml.matchAll(/src="\.\/(assets\/[^"?]+\.js)"/g)].map((m) => m[1])
+    .concat([...indexHtml.matchAll(/href="\.\/(assets\/[^"?]+\.css)"/g)].map((m) => m[1]))
+    .concat([...indexHtml.matchAll(/href="\.\/(assets\/[^"?]+\.json)"/g)].map((m) => m[1]))
+);
+for (const rel of referenced) {
+  if (!fs.existsSync(path.join(DIST, rel))) {
+    errors.push(`index.html references missing asset: ${rel}`);
+  }
+}
+
+// Every hashed chunk imported by the entry bundle must exist. This catches
+// lazy-loaded modules (InvoiceCreator, tools, workspaces) whose chunks can be
+// pruned or renamed without a visible index.html change.
+const entryRefs = new Set();
+for (const js of [...indexHtml.matchAll(/src="\.\/(assets\/[^"?]+\.js)"/g)].map((m) => m[1])) {
+  const file = path.join(DIST, js);
+  if (!fs.existsSync(file)) continue;
+  const content = fs.readFileSync(file, "utf8");
+  for (const match of content.matchAll(/["']\.\/assets\/([A-Za-z0-9._-]+\.(?:js|mjs))["']/g)) {
+    entryRefs.add(`assets/${match[1]}`);
+  }
+}
+for (const rel of entryRefs) {
+  if (!fs.existsSync(path.join(DIST, rel))) {
+    errors.push(`entry bundle imports missing chunk: ${rel}`);
+  }
+}
+
 if (errors.length) {
   console.error("[check-dist] FAIL:\n- " + errors.join("\n- "));
   process.exit(1);

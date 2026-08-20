@@ -9,6 +9,21 @@
   status = 200
 
 [[redirects]]
+  from = "/api/metadata"
+  to = "/.netlify/functions/metadata"
+  status = 200
+
+[[redirects]]
+  from = "/api/analytics"
+  to = "/.netlify/functions/analytics"
+  status = 200
+
+[[redirects]]
+  from = "/api/shared-files"
+  to = "/.netlify/functions/shared-files"
+  status = 200
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

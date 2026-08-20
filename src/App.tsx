@@ -133,7 +133,7 @@ function Loading() {
 }
 
 function AppInner() {
-  const { t } = useAppLocale();
+  const { locale, setLocale, t } = useAppLocale();
   const { remaining, recordUse, limit, isTrial, trialEndsAt } = useProTrial();
   const [active, setActive] = useState<string | null>(() => parseHash());
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -369,7 +369,7 @@ function AppInner() {
     trialEndsAt,
     remaining,
     limit,
-    fileSizeMB: isPro || isTrial || (hasPaidTokenPlan && tokenBalance > 0) ? 200 : 20,
+    fileSizeMB: isPro || isTrial || (hasPaidTokenPlan && tokenBalance > 0) || licensePlan === "invoice_pro" || licensePlan === "invoice_tokens" ? 200 : 20,
     openUpgrade,
     activatePro,
     isTokenUser,
@@ -422,6 +422,13 @@ function AppInner() {
             <span className='topnav-plan' title={isPro || isTrial ? t("proActiveDevice") : isTokenUser ? t("tokenPackActive") : t("freeLeftToday", { done: remaining, limit })}>
               {isPro || isTrial ? <><Crown size={13} /> Pro</> : isTokenUser ? <><Zap size={13} /> {tokenBalance}</> : <><Zap size={13} /> {remaining}/{limit}</>}
             </span>
+            <label className='topnav-lang' aria-label={t("language")} title={t("language")}>
+              <select value={locale} onChange={(e) => setLocale(e.target.value as "ja" | "en" | "zh")}>
+                <option value="ja">日本語</option>
+                <option value="en">English</option>
+                <option value="zh">中文</option>
+              </select>
+            </label>
             <button className='topnav-feedback' onClick={() => setFeedbackOpen(true)} title="フィードバック" aria-label="フィードバック">
               <MessageSquareText size={15} />
             </button>
@@ -444,6 +451,12 @@ function AppInner() {
                 tokenBalance={tokenBalance}
                 onInvoice={() =>navigate('invoice')}
                 onCreate={() =>navigate('create')}
+                onCreateIndustry={(industryId) => {
+                  try {
+                    localStorage.setItem("ft-industry", industryId);
+                  } catch {}
+                  navigate("invoice");
+                }}
                 recentIds={recentTools}
               />
             ) : active === 'create' ? (

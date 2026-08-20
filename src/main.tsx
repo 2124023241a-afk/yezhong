@@ -18,6 +18,38 @@ createRoot(document.getElementById("root")!).render(
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then((reg) => {
+      const RELOAD_KEY = "ft-sw-reloaded";
+      let reloading = false;
+      const reloadOnce = () => {
+        if (reloading) return;
+        try {
+          if (sessionStorage.getItem(RELOAD_KEY)) return;
+          sessionStorage.setItem(RELOAD_KEY, "1");
+        } catch {}
+        reloading = true;
+        window.location.reload();
+      };
+      if (reg.waiting) {
+        reloadOnce();
+        return;
+      }
+      const onControllerChange = () => {
+        reloadOnce();
+        navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      };
+      navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+      navigator.serviceWorker.addEventListener("message", (e) => {
+        if (e.data && e.data.type === "SW_UPDATED") reloadOnce();
+      });
+      reg.addEventListener("updatefound", () => {
+        const worker = reg.installing;
+        if (worker) worker.addEventListener("statechange", () => {
+          if (worker.state === "installed" && navigator.serviceWorker.controller) {
+            reloadOnce();
+          }
+        });
+      });
+    }).catch(() => {});
   });
 }

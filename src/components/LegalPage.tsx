@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { BUSINESS_ADDRESS, BUSINESS_NAME, BUSINESS_PHONE, SUPPORT_EMAIL } from "../config/billing";
+import { useAppLocale } from "./useAppLocale";
 
 type PolicyId = "privacy" | "terms" | "refunds" | "spec" | "disclaimer";
 type BasePolicyId = "privacy" | "terms" | "refunds";
@@ -42,7 +43,7 @@ const CONTENT: Record<Lang, Record<BasePolicyId, PolicyDoc>> = {
         },
         {
           heading: "Local processing",
-          body: "The service runs conversion in your browser. Your documents, images, extracted text, and converted files are not uploaded to our server, are not stored by us, and are not used for model training. If you close or refresh the page, in-progress local work is lost unless you have already downloaded the output.",
+          body: "The service runs conversion in your browser. Your documents, images, extracted text, and converted files are not uploaded to our server, are not stored by us, and are not used for model training. If you close or refresh the page, in-progress local work is lost unless you have already downloaded the output. The one exception is company file sharing: when your workspace enables it, files you deliberately share with a company/department pool are uploaded to that organization's own storage (for example, a Supabase bucket you configure) and handled under its data-storage agreement. Locally processed files are never sent there automatically.",
         },
         {
           heading: "Data stored on your device",
@@ -115,7 +116,7 @@ const CONTENT: Record<Lang, Record<BasePolicyId, PolicyDoc>> = {
         },
         {
           heading: "No account or upload",
-          body: "The service does not require a user account and does not upload files to us. OCR engine and language data are served as static assets from this website, and license validation is performed through Creem as described in the Privacy Policy.",
+          body: "The service does not require a user account and does not upload files to us. Files you convert are processed locally on your device and are not sent to us. The one exception is company file sharing: when your workspace enables it, files you deliberately share with a company/department pool are uploaded to that organization's own storage (for example, a Supabase bucket you configure) and handled under its data-storage agreement. OCR engine and language data are served as static assets from this website, and license validation is performed through Creem as described in the Privacy Policy.",
         },
         {
           heading: "Free tier, trial, and limits",
@@ -215,7 +216,7 @@ const CONTENT: Record<Lang, Record<BasePolicyId, PolicyDoc>> = {
         },
         {
           heading: "本地处理",
-          body: "转换完全在你的浏览器中运行。你的文档、图片、提取文本和转换结果不会上传到我们的服务器，不会被我们保存，也不会用于模型训练。若未下载输出文件，刷新或关闭页面后未保存的本地处理结果会丢失。",
+          body: "转换完全在你的浏览器中运行。你的文档、图片、提取文本和转换结果不会上传到我们的服务器，不会被我们保存，也不会用于模型训练。若未下载输出文件，刷新或关闭页面后未保存的本地处理结果会丢失。唯一例外是公司内文件共享：当工作区启用时，只有你主动上传到公司/部门共享池的文件才会保存到你所在组织自有的存储（例如你自己配置的 Supabase 存储桶），并按照该组织的数据存储协议处理。本地处理的文件绝不会被自动发送。",
         },
         {
           heading: "设备端存储",
@@ -288,7 +289,7 @@ const CONTENT: Record<Lang, Record<BasePolicyId, PolicyDoc>> = {
         },
         {
           heading: "无需账户，不上传",
-          body: "服务不需要用户账户，也不会向服务器上传文件。部分功能（如 OCR 语言数据和 License 校验）会向隐私政策中说明的第三方服务发起网络请求。",
+          body: "服务不需要用户账户，也不会向我们的服务器上传文件。你转换的文件会在本机处理，不会发送给我们。唯一例外是公司内文件共享：当工作区启用时，只有你主动上传到公司/部门共享池的文件才会保存到你所在组织自有的存储（例如你自己配置的 Supabase 存储桶），并按该组织的数据存储协议处理。部分功能（如 OCR 语言数据和 License 校验）会向隐私政策中说明的第三方服务发起网络请求。",
         },
         {
           heading: "免费额度、试用与限制",
@@ -388,7 +389,7 @@ const CONTENT: Record<Lang, Record<BasePolicyId, PolicyDoc>> = {
         },
         {
           heading: "端末内処理",
-          body: "変換はすべてブラウザ内で実行されます。文書、画像、抽出テキスト、変換結果は当社のサーバーにアップロードされず、保存もされず、モデル学習にも使用されません。出力をダウンロードしていない場合、ページを更新または閉じると未保存の処理結果は失われます。",
+          body: "変換はすべてブラウザ内で実行されます。文書、画像、抽出テキスト、変換結果は当社のサーバーにアップロードされず、保存もされず、モデル学習にも使用されません。出力をダウンロードしていない場合、ページを更新または閉じると未保存の処理結果は失われます。唯一の例外は社内ファイル共有です。ワークスペースで有効化されている場合、会社・部署の共有プールに意図的にアップロードしたファイルのみが、その組織が管理するストレージ（例：ご自身で設定する Supabase バケット）に保存され、その組織のデータ管理規約に従って扱われます。ローカル処理されたファイルが自動的に送信されることはありません。",
         },
         {
           heading: "端末内保存",
@@ -461,7 +462,7 @@ const CONTENT: Record<Lang, Record<BasePolicyId, PolicyDoc>> = {
         },
         {
           heading: "アカウント不要・アップロードなし",
-          body: "ユーザーアカウントは不要で、ファイルは当社にアップロードされません。OCR 言語データやライセンス検証など一部の機能は、プライバシーポリシーに記載の第三者サービスへのネットワークリクエストを行います。",
+          body: "ユーザーアカウントは不要で、ファイルは当社にアップロードされません。変換するファイルはお客様の端末上でローカル処理され、当社へ送信されることはありません。唯一の例外は社内ファイル共有です。ワークスペースで有効化されている場合、会社・部署の共有プールに意図的にアップロードしたファイルのみが、その組織が管理するストレージ（例：ご自身で設定する Supabase バケット）に保存され、その組織のデータ管理規約に従って扱われます。OCR 言語データやライセンス検証など一部の機能は、プライバシーポリシーに記載の第三者サービスへのネットワークリクエストを行います。",
         },
         {
           heading: "無料枠、試用、制限",
@@ -734,7 +735,8 @@ const LEGAL_EXTRA: Record<Lang, Record<Exclude<PolicyId, BasePolicyId>, PolicyDo
 
 export default function LegalPage() {
   const [policy, setPolicy] = useState<PolicyId>("privacy");
-  const lang: Lang = "ja";
+  const { locale } = useAppLocale();
+  const lang: Lang = locale;
   const content = { ...CONTENT[lang], ...LEGAL_EXTRA[lang] }[policy];
 
   const isUnset = (value: string): boolean =>

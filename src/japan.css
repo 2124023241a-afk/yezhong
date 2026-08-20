@@ -597,7 +597,7 @@ textarea {
 }
 
 /* Buttons and shared controls */
-button:not(.topnav-link):not(.catalog-row):not(.home-invoice-cta button):not(.home-upgrade):not(.nav-item):not(.tool-card):not(.featured-card):not(.invoice-entry-card):not(.invoice-item-row):not(.sidebar-toggle):not(.topnav-feedback):not(.theme-toggle) {
+button:not(.home-quick-action):not(.topnav-link):not(.catalog-row):not(.home-invoice-cta button):not(.home-upgrade):not(.nav-item):not(.tool-card):not(.featured-card):not(.invoice-entry-card):not(.invoice-item-row):not(.sidebar-toggle):not(.topnav-feedback):not(.theme-toggle) {
   padding: 9px 16px;
   border: none;
   border-radius: var(--radius-sm);
@@ -609,7 +609,7 @@ button:not(.topnav-link):not(.catalog-row):not(.home-invoice-cta button):not(.ho
   transition: background 0.16s ease, transform 0.12s ease;
 }
 
-button:not(.topnav-link):not(.catalog-row):not(.home-invoice-cta button):not(.home-upgrade):not(.nav-item):not(.tool-card):not(.featured-card):not(.invoice-entry-card):not(.invoice-item-row):not(.sidebar-toggle):not(.topnav-feedback):not(.theme-toggle):hover {
+button:not(.home-quick-action):not(.topnav-link):not(.catalog-row):not(.home-invoice-cta button):not(.home-upgrade):not(.nav-item):not(.tool-card):not(.featured-card):not(.invoice-entry-card):not(.invoice-item-row):not(.sidebar-toggle):not(.topnav-feedback):not(.theme-toggle):hover {
   background: var(--accent-hover);
 }
 

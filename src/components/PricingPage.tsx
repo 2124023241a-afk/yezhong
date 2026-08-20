@@ -123,6 +123,20 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         </div>
       </div>
 
+      <section className="pricing-compliance">
+        <div className="pricing-compliance-inner">
+          <div className="pricing-compliance-copy">
+            <h3>{t("complianceTitle")}</h3>
+            <p>{t("complianceDesc")}</p>
+          </div>
+          <div className="pricing-compliance-points">
+            <span><ShieldCheck size={13} /> {t("compliancePoint1")}</span>
+            <span><CheckCircle2 size={13} /> {t("compliancePoint2")}</span>
+            <span><Globe size={13} /> {t("compliancePoint3")}</span>
+          </div>
+        </div>
+      </section>
+
       <h3 className="pricing-section-title">{t("plans")}</h3>
       <div className="plan-grid">
         {PLANS.map((plan) => (
@@ -165,17 +179,26 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         <div>
           <h3>{t("taxProfessionalTitle")}</h3>
           <p>{t("taxProfessionalDesc")}</p>
+          <p className="pricing-tax-price">{t("taxProPrice")}</p>
+        </div>
+        <div className="pricing-tax-features">
+          <h4>{t("taxProFeaturesTitle")}</h4>
+          <ul>
+            {t("taxProFeatures").split(/[、,]/).filter(Boolean).map((feature) => (
+              <li key={feature}><Check size={13} /> {feature}</li>
+            ))}
+          </ul>
         </div>
         {SUPPORT_EMAIL ? (
           <a
             className="plan-cta ghost"
             href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("書類AI 税理士版について")}`}
           >
-            {t("taxProfessionalCta")}
+            {t("taxProCta")}
           </a>
         ) : (
           <button className="plan-cta ghost" onClick={() => toast("info", "サポートメールが未設定です。")}>
-            {t("taxProfessionalCta")}
+            {t("taxProCta")}
           </button>
         )}
       </section>

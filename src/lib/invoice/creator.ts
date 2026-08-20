@@ -122,6 +122,126 @@ export function formatYen(value: number): string {
   return `${Math.round(value).toLocaleString("ja-JP")} 円`;
 }
 
+export interface IndustryTemplate {
+  id: string;
+  label: string;
+  paymentMethod: string;
+  paymentTerm: InvoicePaymentTermKey;
+  notes: string;
+  defaultRows: InvoiceDraftRow[];
+}
+
+export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
+  {
+    id: "construction",
+    label: "建設業",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "御請求申し上げます。ご検収の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "工事請負代金（詳細は見積書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "it",
+    label: "IT・ソフトウェア",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "ご請求申し上げます。お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "システム開発・保守サポート費用（詳細は見積書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "consulting",
+    label: "コンサルティング",
+    paymentMethod: "銀行振込",
+    paymentTerm: "15th_next_month",
+    notes: "ご請求申し上げます。ご確認の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "コンサルティングサービス料（時間単価×稼働時間）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "retail",
+    label: "小売・卸売",
+    paymentMethod: "銀行振込",
+    paymentTerm: "same_month_end",
+    notes: "商品代金のご請求です。納品後、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "商品代金（明細は納品書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "medical",
+    label: "医療・介護",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "診療報酬・サービス提供料のご請求です。ご確認の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "診療・サービス提供料（明細は明細書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "education",
+    label: "教育・研修",
+    paymentMethod: "銀行振込",
+    paymentTerm: "15th_next_month",
+    notes: "受講料のご請求です。ご確認の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "受講料（コース内容は案内の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "freelance",
+    label: "フリーランス",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "ご請求申し上げます。納品後、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "役務提供料（業務内容は納品物の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "hospitality",
+    label: "宿泊・観光",
+    paymentMethod: "銀行振込",
+    paymentTerm: "same_month_end",
+    notes: "ご宿泊・ご利用の代金を申し受けます。ご請求の通りお支払いをお願い申し上げます。",
+    defaultRows: [{ itemName: "宿泊・サービス利用料（明細は宿泊明細書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "realestate",
+    label: "不動産",
+    paymentMethod: "銀行振込",
+    paymentTerm: "same_month_end",
+    notes: "仲介手数料・管理費等のご請求です。ご確認の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "仲介手数料・管理サービス料（明細は別紙の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "manufacturing",
+    label: "製造業",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "製品・部品代金のご請求です。ご検収の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "製品・部品代金（明細は納品書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "logistics",
+    label: "物流",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "運送・配送料金のご請求です。ご確認の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "運送・配送サービス料（明細は配送明細の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "medical_admin",
+    label: "医療事務",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "診療・サービス提供に関する代金のご請求です。ご確認の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "診療報酬・サービス提供料（明細は診療明細書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "translation",
+    label: "多言語翻訳",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "翻訳・ローカライズ作業のご請求です。ご確認の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "翻訳・ローカライズ作業料（明細は見積書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+];
+
+export function findIndustryTemplate(id: string): IndustryTemplate | undefined {
+  return INDUSTRY_TEMPLATES.find((template) => template.id === id);
+}
+
 export function serializeDraft(draft: InvoiceDraft): string {
   return JSON.stringify(draft);
 }

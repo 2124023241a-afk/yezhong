@@ -111,9 +111,17 @@ export function sanitizeHtml(html: string): string {
         else if (safe !== attr.value) el.setAttribute(attr.name, safe);
         continue;
       }
-      const value = attr.value.trim().toLowerCase();
+      const value = attr.value.trim();
+      const lowerValue = value.toLowerCase();
+      const decoded = (() => {
+        try {
+          return decodeURIComponent(value).toLowerCase().replace(/\s/g, "");
+        } catch {
+          return value.toLowerCase().replace(/\s/g, "");
+        }
+      })();
       const dangerousUrl = (name === "href" || name === "src" || name === "xlink:href") &&
-        (value.startsWith("javascript:") || value.startsWith("data:text/html"));
+        (/^javascript:/i.test(decoded) || /^data:text\/html/i.test(decoded) || /^\s*javascript:/i.test(lowerValue) || /^\s*data:text\/html/i.test(lowerValue));
       if (name.startsWith("on") || name === "srcdoc" || name === "formaction" || dangerousUrl) {
         el.removeAttribute(attr.name);
       }

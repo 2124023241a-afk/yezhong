@@ -5,31 +5,13 @@ import {
   parseJsonBody,
   processMetadataRequest,
 } from "../server/core/metadata-core.mjs";
+import { clientIp, json } from "./helpers.mjs";
 
 export const config = {
   runtime: "nodejs",
 };
 
 const isRateLimited = createRateLimiter(120);
-
-function clientIp(request) {
-  const forwarded = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "";
-  return forwarded.split(",")[0].trim() || "unknown";
-}
-
-function json(status, body) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "Content-Type": "application/json",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "strict-origin-when-cross-origin",
-      "X-Frame-Options": "SAMEORIGIN",
-      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-    },
-  });
-}
 
 async function handle(request, method) {
   if (!metadataConfigured()) {

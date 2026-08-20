@@ -49,11 +49,28 @@ try {
     throw new Error(`unexpected metadata response: ${metadata.status} ${JSON.stringify(metadataJson)}`);
   }
 
+  const sharedFiles = await fetch(`${BASE_URL}/api/shared-files`);
+  const sharedFilesJson = await sharedFiles.json();
+  if (sharedFiles.status !== 200 || sharedFilesJson.disabled !== true) {
+    throw new Error(`unexpected shared-files response: ${sharedFiles.status} ${JSON.stringify(sharedFilesJson)}`);
+  }
+  const sharedFilesPost = await fetch(`${BASE_URL}/api/shared-files`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  const sharedFilesPostJson = await sharedFilesPost.json();
+  if (sharedFilesPost.status !== 200 || sharedFilesPostJson.disabled !== true) {
+    throw new Error(`unexpected shared-files POST response: ${sharedFilesPost.status} ${JSON.stringify(sharedFilesPostJson)}`);
+  }
+
   console.log(
     JSON.stringify({
       passed: true,
       licenseStatus: license.status,
       metadataStatus: metadata.status,
+      sharedFilesStatus: sharedFiles.status,
+      sharedFilesPostStatus: sharedFilesPost.status,
     })
   );
 } finally {

@@ -15,6 +15,20 @@ import {
   parseJsonBody as parseMetadataBody,
   processMetadataRequest,
 } from "./server/core/metadata-core.mjs";
+import {
+  ANALYTICS_MAX_BODY_BYTES,
+  createRateLimiter as createAnalyticsLimiter,
+  analyticsConfigured,
+  parseJsonBody as parseAnalyticsBody,
+  processAnalyticsRequest,
+} from "./server/core/analytics-core.mjs";
+import {
+  SHARED_FILES_MAX_BODY_BYTES,
+  createRateLimiter as createSharedFilesLimiter,
+  parseJsonBody as parseSharedFilesBody,
+  processSharedFilesRequest,
+  sharedFilesConfigured,
+} from "./server/core/shared-files-core.mjs";
 
 function siteUrl() {
   return (process.env.VITE_SITE_URL || "https://YOUR_DOMAIN").replace(/\/+$/, "");
@@ -231,7 +245,115 @@ function metadataApiDev(): Plugin {
   };
 }
 
+const analyticsLimiter = createAnalyticsLimiter(120);
+
+function analyticsApiDev(): Plugin {
+  return {
+    name: "analytics-api-dev",
+    configureServer(server) {
+      server.middlewares.use("/api/analytics", async (req, res) => {
+        const send = (status: number, body: unknown) => {
+          res.statusCode = status;
+          res.setHeader("Content-Type", "application/json");
+          res.setHeader("Cache-Control", "no-store");
+          res.end(JSON.stringify(body));
+        };
+        if (!analyticsConfigured()) {
+          send(200, { ok: true, disabled: true });
+          return;
+        }
+        if (analyticsLimiter(req.socket.remoteAddress || "unknown")) {
+          send(429, { ok: false, error: "Too many analytics requests. Try again later." });
+          return;
+        }
+
+        let body: Record<string, unknown> | Array<Record<string, unknown>> | null = null;
+        if (req.method === "POST") {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            if (chunks.reduce((sum, c) => sum + c.length, 0) > ANALYTICS_MAX_BODY_BYTES) {
+              send(413, { ok: false, error: "Request body is too large" });
+              return;
+            }
+          }
+          const parsed = parseAnalyticsBody(Buffer.concat(chunks).toString("utf8"), ANALYTICS_MAX_BODY_BYTES);
+          if (!parsed.ok) {
+            send(parsed.status, { ok: false, error: parsed.error });
+            return;
+          }
+          body = parsed.body;
+        }
+        if (req.method !== "POST" && req.method !== "GET") {
+          send(405, { ok: false, error: "Method not allowed" });
+          return;
+        }
+        const url = new URL(req.url || "", "http://localhost");
+        const token = url.searchParams.get("token") || "";
+        const result = await processAnalyticsRequest({ method: req.method, body, token });
+        send(result.status, result.json);
+      });
+    },
+  };
+}
+
+const sharedFilesLimiter = createSharedFilesLimiter(120);
+
+function sharedFilesApiDev(): Plugin {
+  return {
+    name: "shared-files-api-dev",
+    configureServer(server) {
+      server.middlewares.use("/api/shared-files", async (req, res) => {
+        const send = (status: number, body: unknown) => {
+          res.statusCode = status;
+          res.setHeader("Content-Type", "application/json");
+          res.setHeader("Cache-Control", "no-store");
+          res.end(JSON.stringify(body));
+        };
+        if (!sharedFilesConfigured()) {
+          send(200, { ok: true, disabled: true });
+          return;
+        }
+        if (sharedFilesLimiter(req.socket.remoteAddress || "unknown")) {
+          send(429, { ok: false, error: "Too many shared file requests. Try again later." });
+          return;
+        }
+        if (!["POST", "GET", "DELETE"].includes(req.method || "")) {
+          send(405, { ok: false, error: "Method not allowed" });
+          return;
+        }
+        let body: Record<string, unknown> | null = null;
+        if (req.method === "POST") {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            if (chunks.reduce((sum, c) => sum + c.length, 0) > SHARED_FILES_MAX_BODY_BYTES) {
+              send(413, { ok: false, error: "Request body is too large" });
+              return;
+            }
+          }
+          const parsed = parseSharedFilesBody(Buffer.concat(chunks).toString("utf8"), SHARED_FILES_MAX_BODY_BYTES);
+          if (!parsed.ok) {
+            send(parsed.status, { ok: false, error: parsed.error });
+            return;
+          }
+          body = parsed.body;
+        }
+        const url = new URL(req.url || "", "http://localhost");
+        const query = {
+          action: url.searchParams.get("action") || "",
+          id: url.searchParams.get("id") || "",
+          company: url.searchParams.get("company") || "",
+          department: url.searchParams.get("department") || "",
+        };
+        const result = await processSharedFilesRequest({ method: req.method || "GET", body, query });
+        send(result.status, result.json);
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), licenseApiDev(), metadataApiDev(), ocrAssetPlugin(), seoMetadata()],
+  plugins: [react(), licenseApiDev(), metadataApiDev(), analyticsApiDev(), sharedFilesApiDev(), ocrAssetPlugin(), seoMetadata()],
   base: "./",
 });

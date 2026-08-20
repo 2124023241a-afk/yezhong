@@ -1,10 +1,12 @@
-const ENDPOINT = (import.meta.env.VITE_ANALYTICS_ENDPOINT as string | undefined) || "";
+const ENDPOINT = (import.meta.env.VITE_ANALYTICS_ENDPOINT as string | undefined) || "/api/analytics";
 const ENABLED = import.meta.env.VITE_ANALYTICS_ENABLED === "1" || /^https:\/\//i.test(ENDPOINT);
 const EVENT_KEY = "ft-analytics-events-v1";
+const DID_KEY = "ft-analytics-did";
 
 interface AnalyticsEvent {
   name: string;
   ts: string;
+  did: string;
   [key: string]: string | number | boolean | undefined;
 }
 
@@ -17,8 +19,22 @@ function readLog(): AnalyticsEvent[] {
   }
 }
 
+function deviceId(): string {
+  let did = "";
+  try {
+    did = localStorage.getItem(DID_KEY) || "";
+    if (!did) {
+      did = "dev-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem(DID_KEY, did);
+    }
+  } catch {
+    did = did || "dev-" + Math.random().toString(36).slice(2, 12);
+  }
+  return did;
+}
+
 export function trackEvent(name: string, payload: Record<string, string | number | boolean> = {}): void {
-  const event: AnalyticsEvent = { name, ts: new Date().toISOString(), ...payload };
+  const event: AnalyticsEvent = { name, ts: new Date().toISOString(), did: deviceId(), ...payload };
   const next = readLog().concat(event).slice(-200);
   localStorage.setItem(EVENT_KEY, JSON.stringify(next));
   if (!ENABLED) return;
