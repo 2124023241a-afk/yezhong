@@ -30,6 +30,23 @@ import {
   uid,
 } from "../../lib/invoice/localDb";
 import type { CorrectionLogEntry } from "../../lib/invoice/localDb";
+
+// Debounce IndexedDB persistence so burst updates (e.g. batch OCR) coalesce
+// into a single write; flushes the latest value on unmount.
+function useDebouncedPersist<T>(dataReady: boolean, value: T, persist: (value: T) => void, delay = 400): void {
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const dataReadyRef = useRef(dataReady);
+  dataReadyRef.current = dataReady;
+  useEffect(() => {
+    if (!dataReady) return;
+    const timer = window.setTimeout(() => persist(valueRef.current), delay);
+    return () => window.clearTimeout(timer);
+  }, [dataReady, value, persist, delay]);
+  useEffect(() => () => {
+    if (dataReadyRef.current) persist(valueRef.current);
+  }, [persist]);
+}
 import {
   clearInvoiceDatabase,
   loadCorrectionsAsync,
@@ -268,19 +285,14 @@ export default function InvoiceWorkspace() {
     };
   }, []);
 
+  useDebouncedPersist(dataReady, templates, (next) => void saveInvoiceTemplatesAsync(next));
+  useDebouncedPersist(dataReady, issuerMaster, (next) => void saveIssuerMasterAsync(next));
+  useDebouncedPersist(dataReady, customCategoryMap, (next) => void saveCustomCategoryMapAsync(next));
+
   useEffect(() => {
     templatesRef.current = templates;
-    if (dataReady) void saveInvoiceTemplatesAsync(templates);
-  }, [dataReady, templates]);
-
-  useEffect(() => {
     issuerMasterRef.current = issuerMaster;
-    if (dataReady) void saveIssuerMasterAsync(issuerMaster);
-  }, [dataReady, issuerMaster]);
-
-  useEffect(() => {
-    if (dataReady) void saveCustomCategoryMapAsync(customCategoryMap);
-  }, [customCategoryMap, dataReady]);
+  }, [templates, issuerMaster]);
 
   const loadSampleData = useCallback(() => {
     const now = new Date().toISOString();
@@ -352,17 +364,9 @@ export default function InvoiceWorkspace() {
     toast("success", t("sampleRemoved"));
   }, [t, toast]);
 
-  useEffect(() => {
-    if (dataReady) void saveInvoiceItemsAsync(items);
-  }, [dataReady, items]);
-
-  useEffect(() => {
-    if (dataReady) void saveInvoiceBatchesAsync(batches);
-  }, [batches, dataReady]);
-
-  useEffect(() => {
-    if (dataReady) void saveInvoiceClientsAsync(clients);
-  }, [clients, dataReady]);
+  useDebouncedPersist(dataReady, items, (next) => void saveInvoiceItemsAsync(next));
+  useDebouncedPersist(dataReady, batches, (next) => void saveInvoiceBatchesAsync(next));
+  useDebouncedPersist(dataReady, clients, (next) => void saveInvoiceClientsAsync(next));
 
   useEffect(() => {
     if (activeIndex >= clientItems.length) setActiveIndex(Math.max(0, clientItems.length - 1));

@@ -486,6 +486,8 @@ async function prepareOcrImage(
 
 // Detect and correct small text skew via projection-profile search. Returns a
 // new canvas if an angle >= 0.4deg was found and applied, otherwise null.
+// Two-phase search: a tiny region sweep decides whether the page is skewed at
+// all (most scans are not), then a full-region refine pins down the angle.
 function tryDeskew(ctx: CanvasRenderingContext2D, width: number, height: number): HTMLCanvasElement | null {
   const THUMB = 400;
   const scale = THUMB / Math.max(width, height);
@@ -503,50 +505,74 @@ function tryDeskew(ctx: CanvasRenderingContext2D, width: number, height: number)
     grayscale[j] = 0.299 * thumb.data[i] + 0.587 * thumb.data[i + 1] + 0.114 * thumb.data[i + 2];
   }
 
-  // Candidate angles: coarse sweep then refine.
-  const candidates: number[] = [];
-  for (let a = -12; a <= 12; a += 1) candidates.push(a);
-  const score = (angle: number): number => {
+  const score = (gray: Uint8Array, w: number, h: number) => (angle: number): number => {
     const rad = (angle * Math.PI) / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
-    const cx = tw / 2;
-    const cy = th / 2;
-    const rows = new Float64Array(th);
-    for (let y = 0; y < th; y++) {
-      for (let x = 0; x < tw; x++) {
-        const g = grayscale[y * tw + x];
+    const cx = w / 2;
+    const cy = h / 2;
+    const rows = new Float64Array(h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const g = gray[y * w + x];
         if (g < 128) {
           const nx = Math.round((x - cx) * cos - (y - cy) * sin + cx);
           const ny = Math.round((x - cx) * sin + (y - cy) * cos + cy);
-          if (nx >= 0 && nx < tw && ny >= 0 && ny < th) rows[ny] += 1;
+          if (nx >= 0 && nx < w && ny >= 0 && ny < h) rows[ny] += 1;
         }
       }
     }
     let mean = 0;
-    for (let y = 0; y < th; y++) mean += rows[y];
-    mean /= th;
+    for (let y = 0; y < h; y++) mean += rows[y];
+    mean /= h;
     let variance = 0;
-    for (let y = 0; y < th; y++) variance += (rows[y] - mean) * (rows[y] - mean);
+    for (let y = 0; y < h; y++) variance += (rows[y] - mean) * (rows[y] - mean);
     return variance;
   };
 
+  // Phase 1: coarse sweep on a small corner region (160x160).
+  const REGION = 160;
+  const rw = Math.min(REGION, tw);
+  const rh = Math.min(REGION, th);
+  const regionGray = new Uint8Array(rw * rh);
+  for (let y = 0; y < rh; y++) {
+    regionGray.set(grayscale.subarray(y * tw, y * tw + rw), y * rw);
+  }
+  const scoreRegion = score(regionGray, rw, rh);
+
   let best = 0;
   let bestScore = -1;
-  for (const a of candidates) {
-    const s = score(a);
+  for (let a = -12; a <= 12; a += 3) {
+    const s = scoreRegion(a);
     if (s > bestScore) {
       bestScore = s;
       best = a;
     }
   }
-  // Refine around the coarse best angle.
+  // Fast path: zero degrees dominates; most upright scans never go further.
+  if (best === 0) {
+    const s1 = scoreRegion(1);
+    const s2 = scoreRegion(-1);
+    if (s1 <= bestScore && s2 <= bestScore) return null;
+  }
+
+  // Phase 2: refine +/-3deg at 1deg steps on the full region.
+  const scoreFull = score(grayscale, tw, th);
   let bestRefined = best;
-  for (const d of [-0.5, 0.5]) {
-    const s = score(best + d);
+  for (let a = best - 3; a <= best + 3; a += 1) {
+    const s = scoreFull(a);
     if (s > bestScore) {
       bestScore = s;
-      bestRefined = best + d;
+      bestRefined = a;
+    }
+  }
+  // Phase 3: half-degree polish.
+  const refinedBase = bestRefined;
+  for (const d of [-0.5, 0.5]) {
+    const s = scoreFull(refinedBase + d);
+    if (s > bestScore) {
+      bestScore = s;
+      bestRefined = refinedBase + d;
     }
   }
   if (Math.abs(bestRefined) < 0.4) return null;
