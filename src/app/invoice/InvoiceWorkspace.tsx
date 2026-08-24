@@ -10,7 +10,9 @@ import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
 import {
   buildFingerprint,
   EMPTY_INVOICE_FIELDS,
+  extractDetailRows,
   extractFields,
+  extractTaxBreakdown,
   matchTemplate,
   requiredFieldKeys,
   type TemplateMatchReason,
@@ -48,6 +50,7 @@ import {
 import type {
   InvoiceBatch,
   InvoiceClient,
+  InvoiceDetailRow,
   InvoiceDocType,
   InvoiceFieldKey,
   InvoiceItem,
@@ -588,6 +591,8 @@ export default function InvoiceWorkspace() {
       const matchResult = matchTemplate(fingerprint, clientTemplates);
       const matched = matchResult.match;
       const extracted = extractFields(result.lines, pageWidth, pageHeight, matched?.template);
+      const detailRows = extractDetailRows(result.lines);
+      const taxBreakdown = extractTaxBreakdown(result.lines);
       const issuerProfile = findIssuerProfile(issuerMasterRef.current, extracted.fields.issuer, activeClientId);
       const appliedMaster = issuerProfile ? applyIssuerProfile(extracted.fields, issuerProfile) : null;
       const masterConfidence = appliedMaster
@@ -612,6 +617,8 @@ export default function InvoiceWorkspace() {
               sourcePositions: extracted.sourcePositions,
               error: undefined,
               qualityHint,
+              detailRows: detailRows.length ? detailRows : undefined,
+              taxBreakdown: taxBreakdown.length ? taxBreakdown : undefined,
             }
           : item
       ));
@@ -855,6 +862,31 @@ export default function InvoiceWorkspace() {
         : item
     ));
   }, [clients, corrections, items, scheduleMetadataCountRefresh]);
+
+  const updateDetailRow = useCallback((itemId: string, index: number, field: keyof InvoiceDetailRow, value: string) => {
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== itemId || !item.detailRows) return item;
+      const rows = item.detailRows.map((row, i) => (i === index ? { ...row, [field]: value } : row));
+      return { ...item, detailRows: rows, status: item.status === "confirmed" ? "confirmed" : "review", correctedAt: new Date().toISOString() };
+    }));
+  }, []);
+
+  const addDetailRow = useCallback((itemId: string) => {
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== itemId) return item;
+      const rows = item.detailRows ? [...item.detailRows] : [];
+      rows.push({ itemName: "", quantity: "", unitPrice: "", amount: "", taxRate: item.fields.taxRate || "10%" });
+      return { ...item, detailRows: rows, status: item.status === "confirmed" ? "confirmed" : "review", correctedAt: new Date().toISOString() };
+    }));
+  }, []);
+
+  const removeDetailRow = useCallback((itemId: string, index: number) => {
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== itemId || !item.detailRows) return item;
+      const rows = item.detailRows.filter((_, i) => i !== index);
+      return { ...item, detailRows: rows.length ? rows : undefined, status: item.status === "confirmed" ? "confirmed" : "review", correctedAt: new Date().toISOString() };
+    }));
+  }, []);
 
   const batchApplyField = useCallback((field: InvoiceFieldKey, value: string) => {
     if (!activeClientId) return;
@@ -1514,6 +1546,9 @@ export default function InvoiceWorkspace() {
         onLowOnlyChange={setLowOnly}
         onSelect={setActiveIndex}
         onFieldChange={updateField}
+        onDetailRowChange={updateDetailRow}
+        onDetailRowAdd={addDetailRow}
+        onDetailRowRemove={removeDetailRow}
         onBatchApply={batchApplyField}
         onConfirm={confirmItem}
         onConfirmAll={confirmHighConfidence}

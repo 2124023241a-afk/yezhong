@@ -93,15 +93,44 @@ export function invoiceFreeeCsv(items: InvoiceItem[]): string {
     "部門",
     "メモタグ",
   ];
-  const rows = items.map((item) => {
-    const subtotal = amountNumber(item.fields.subtotal || item.fields.amount || item.fields.total);
-    const tax = amountNumber(item.fields.tax);
-    return [
+  const rows = items.flatMap((item) => {
+    const base = [
       incomeExpenseLabel(item),
       formatJournalDate(item.fields.issueDate),
       formatJournalDate(item.fields.dueDate),
       item.fields.issuer,
       accountCategory(item),
+    ] as (string | number)[];
+    const details = item.detailRows?.filter((row) => row.itemName.trim() || amountNumber(row.amount)) || [];
+    if (details.length) {
+      return details.map((row) => [
+        ...base,
+        row.taxRate || item.fields.taxRate || "10%",
+        amountNumber(row.amount) || (row.quantity && row.unitPrice ? amountNumber(row.quantity) * amountNumber(row.unitPrice) : ""),
+        "",
+        memoFor(item) + (row.itemName ? ` ${row.itemName}` : ""),
+        "",
+        "",
+        "",
+      ]);
+    }
+    const breakdown = item.taxBreakdown?.filter((entry) => amountNumber(entry.amount) > 0) || [];
+    if (breakdown.length >= 2) {
+      return breakdown.map((entry) => [
+        ...base,
+        entry.rate,
+        amountNumber(entry.amount) || "",
+        "",
+        memoFor(item) + `（税率${entry.rate}）`,
+        "",
+        "",
+        "",
+      ]);
+    }
+    const subtotal = amountNumber(item.fields.subtotal || item.fields.amount || item.fields.total);
+    const tax = amountNumber(item.fields.tax);
+    return [[
+      ...base,
       item.fields.taxRate || "10%",
       subtotal || "",
       tax || "",
@@ -109,7 +138,7 @@ export function invoiceFreeeCsv(items: InvoiceItem[]): string {
       "",
       "",
       "",
-    ];
+    ]];
   });
   return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
 }

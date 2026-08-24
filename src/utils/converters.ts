@@ -404,7 +404,7 @@ export async function ocrFileDetailed(
     let quality: OcrDetailedResult["quality"];
     for (let i = 0; i < images.length; i++) {
       if (i === 0) quality = await detectImageQuality(images[0].dataUrl);
-      const result = await w.recognize(images[i].dataUrl, {}, { blocks: true, text: true });
+      const result = await w.recognize(images[i].dataUrl, {}, { blocks: true, text: true, words: true } as never);
       text += (result.data.text || "") + "\n";
       for (const block of result.data.blocks || []) {
         for (const paragraph of block.paragraphs || []) {
@@ -414,6 +414,11 @@ export async function ocrFileDetailed(
               confidence: line.confidence,
               bbox: line.bbox,
               page: i + 1,
+              words: (line.words || []).map((word: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }) => ({
+                text: word.text,
+                confidence: word.confidence,
+                bbox: word.bbox,
+              })),
             });
           }
         }

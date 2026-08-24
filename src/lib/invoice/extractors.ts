@@ -1,11 +1,13 @@
 import type {
   FieldPosition,
+  InvoiceDetailRow,
   InvoiceDocType,
   InvoiceFieldKey,
   InvoiceFields,
   InvoiceTemplate,
   LayoutFingerprint,
   OcrLineData,
+  TaxBreakdownEntry,
 } from "./types";
 import { TEMPLATE_HINT_FIELDS } from "./ledger.ts";
 
@@ -350,6 +352,10 @@ export function extractFields(
         ? "income"
         : "unset";
   }
+  if (!fields.taxRate || fields.taxRate === "10%") {
+    const breakdown = extractTaxBreakdown(lines);
+    if (breakdown.length === 1) fields.taxRate = breakdown[0].rate;
+  }
   if (!fields.taxRate) fields.taxRate = "10%";
 
   if (!fields.issuer) {
@@ -555,4 +561,124 @@ export function requiredFieldKeys(docType: InvoiceDocType): InvoiceFieldKey[] {
     return ["issuer", "issueDate", "subtotal", "tax", "total"];
   }
   return ["issuer", "issueDate"];
+}
+
+const DETAIL_HEADER_LABELS = ["品名", "項目", "内容", "摘要"];
+const DETAIL_COLUMN_LABELS = ["数量", "単価", "単価（税抜）", "金額", "金額（税抜）", "税抜金額"];
+
+export function extractTaxBreakdown(lines: OcrLineData[]): TaxBreakdownEntry[] {
+  const out: TaxBreakdownEntry[] = [];
+  const seen = new Set<string>();
+  for (const line of lines) {
+    const normalized = normalizeText(line.text);
+    const rateMatch = normalized.match(/(\d{1,2})\s*[％%]/) || normalized.match(/税率[^\d]*(\d{1,2})/);
+    if (!rateMatch) continue;
+    const rate = rateMatch[1] + "%";
+    const amountMatch = normalized.match(/(\d[\d,]*)\s*円?$/);
+    const amount = amountMatch ? amountMatch[1] : "";
+    if (!amount) continue;
+    const key = rate + ":" + amount;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ rate, amount });
+  }
+  return out.slice(0, 4);
+}
+
+export function extractDetailRows(lines: OcrLineData[]): InvoiceDetailRow[] {
+  const candidates = lines.filter((line) => line.words && line.words.length > 1);
+  if (!candidates.length) return [];
+
+  // 1) Locate the header band: a row (or same-y sibling rows) carrying an
+  //    item-name label plus numeric column labels.
+  let header: OcrLineData | undefined;
+  let headerIndex = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const lineWords = (line.words || []).map((w) => normalizeText(w.text));
+    const hasNameLabel = lineWords.some((w) => DETAIL_HEADER_LABELS.some((label) => w.includes(label)));
+    const numericLabels = lineWords.filter((w) => DETAIL_COLUMN_LABELS.some((label) => w.includes(label)));
+    if (!hasNameLabel && numericLabels.length === 0) continue;
+    const band = lines.filter((other) => {
+      if (other === line) return false;
+      const overlapY = Math.min(line.bbox.y1, other.bbox.y1) - Math.max(line.bbox.y0, other.bbox.y0);
+      const headerHeight = Math.max(1, line.bbox.y1 - line.bbox.y0);
+      return overlapY / headerHeight >= 0.5;
+    });
+    const allWords = [line, ...band].flatMap((l) => (l.words || []).map((w) => ({ ...w, text: normalizeText(w.text) })));
+    const nameWord = allWords.find((w) => DETAIL_HEADER_LABELS.some((label) => w.text.includes(label)));
+    const columnWords = allWords.filter((w) => DETAIL_COLUMN_LABELS.some((label) => w.text.includes(label)));
+    if (nameWord && columnWords.length >= 2) {
+      header = line;
+      headerIndex = i;
+      break;
+    }
+  }
+  if (!header) return [];
+
+  // 2) Column boundaries from the header band words (label x centers).
+  const headerBand = [header, ...lines.filter((other) => {
+    if (other === header) return false;
+    const overlapY = Math.min(header.bbox.y1, other.bbox.y1) - Math.max(header.bbox.y0, other.bbox.y0);
+    const headerHeight = Math.max(1, header.bbox.y1 - header.bbox.y0);
+    return overlapY / headerHeight >= 0.5;
+  })];
+  const headerWords = headerBand
+    .flatMap((l) => (l.words || []).map((w) => ({ ...w, text: normalizeText(w.text) })))
+    .sort((a, b) => a.bbox.x0 - b.bbox.x0);
+  const nameColumn = headerWords.find((w) => DETAIL_HEADER_LABELS.some((label) => w.text.includes(label)));
+  const numericColumns = headerWords.filter((w) => DETAIL_COLUMN_LABELS.some((label) => w.text.includes(label)));
+  if (!nameColumn || numericColumns.length === 0) return [];
+
+  const boundaries: { kind: "quantity" | "unitPrice" | "amount"; x0: number; x1: number }[] = [];
+  for (let i = 0; i < numericColumns.length; i++) {
+    const current = numericColumns[i];
+    const next = numericColumns[i + 1];
+    const x1 = next ? (current.bbox.x1 + next.bbox.x0) / 2 : current.bbox.x1 + (current.bbox.x1 - current.bbox.x0) * 2;
+    const kind = current.text.includes("数量") ? "quantity" : current.text.includes("単価") ? "unitPrice" : "amount";
+    boundaries.push({ kind, x0: current.bbox.x0, x1 });
+  }
+
+  // 3) Body rows: lines below the header inside the table's x-range.
+  const tableX0 = nameColumn.bbox.x0;
+  const tableX1 = boundaries[boundaries.length - 1].x1;
+  const rows: InvoiceDetailRow[] = [];
+  for (let i = headerIndex + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.bbox.y0 > header.bbox.y1 + (header.bbox.y1 - header.bbox.y0) * 6) break;
+    if (line.bbox.x1 < tableX0 || line.bbox.x0 > tableX1) continue;
+    const words = (line.words || [])
+      .map((w) => ({ text: normalizeText(w.text), bbox: w.bbox, confidence: w.confidence }))
+      .filter((w) => w.text.length > 0)
+      .sort((a, b) => a.bbox.x0 - b.bbox.x0);
+    if (!words.length) continue;
+    const nameText = words
+      .filter((w) => w.bbox.x1 <= nameColumn.bbox.x1 + (boundaries[0] ? (boundaries[0].x0 - nameColumn.bbox.x1) * 0.4 : 0) || w.bbox.x0 < boundaries[0]?.x0)
+      .filter((w) => !/^[\d,.:円￥¥]+$/.test(w.text))
+      .map((w) => w.text)
+      .join(" ");
+    const numeric = words.filter((w) => /^\d[\d,.]*$/.test(w.text) && w.bbox.x0 >= boundaries[0]?.x0);
+    const name = nameText.trim();
+    if (!name || numeric.length === 0) continue;
+    if (/(合計|小計|総計|消費税|税額|差引|請求額|内訳)/.test(name)) continue;
+
+    const cells: Record<string, string> = {};
+    for (const word of numeric) {
+      const boundary = boundaries.find((b) => word.bbox.x0 >= b.x0 && word.bbox.x0 <= b.x1);
+      const kind = boundary ? boundary.kind : "amount";
+      cells[kind] = word.text;
+    }
+    const quantity = cells.quantity || "";
+    const unitPrice = cells.unitPrice || "";
+    const amount = cells.amount || "";
+    const taxRate = header.text.includes("10%") ? "10%" : header.text.includes("8%") ? "8%" : "";
+    rows.push({
+      itemName: name,
+      quantity,
+      unitPrice,
+      amount: amount || (quantity && unitPrice ? String(Math.round(Number(quantity.replace(/,/g, "")) * Number(unitPrice.replace(/,/g, "")))) : ""),
+      taxRate,
+    });
+  }
+  return rows.slice(0, 50);
 }

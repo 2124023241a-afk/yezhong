@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, RotateCw } from "lucide-react";
+import { Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, Plus, RotateCw, Table2, Trash2 } from "lucide-react";
 import { requiredFieldKeys } from "../../lib/invoice/extractors";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
 import { itemQualityStats } from "../../lib/invoice/ledger";
 import type { DuplicateMatch } from "../../lib/invoice/ledger";
 import { FIELD_LABELS } from "../../lib/invoice/fieldLabels";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
-import type { InvoiceDocType, InvoiceFieldKey, InvoiceItem, InvoiceItemStatus } from "../../lib/invoice/types";
+import type { InvoiceDetailRow, InvoiceDocType, InvoiceFieldKey, InvoiceItem, InvoiceItemStatus } from "../../lib/invoice/types";
 import type { InvoiceT } from "./InvoiceHeader";
 
 interface FieldDef {
@@ -83,6 +83,9 @@ interface Props {
   onLowOnlyChange: (value: boolean) => void;
   onSelect: (index: number) => void;
   onFieldChange: (itemId: string, field: InvoiceFieldKey, value: string) => void;
+  onDetailRowChange: (itemId: string, index: number, field: keyof InvoiceDetailRow, value: string) => void;
+  onDetailRowAdd: (itemId: string) => void;
+  onDetailRowRemove: (itemId: string, index: number) => void;
   onBatchApply: (field: InvoiceFieldKey, value: string) => void;
   onConfirm: (itemId: string) => void;
   onConfirmAll: () => void;
@@ -103,6 +106,9 @@ export default function ReviewPanel({
   onLowOnlyChange,
   onSelect,
   onFieldChange,
+  onDetailRowChange,
+  onDetailRowAdd,
+  onDetailRowRemove,
   onBatchApply,
   onConfirm,
   onConfirmAll,
@@ -364,6 +370,13 @@ export default function ReviewPanel({
                         ) : (
                           <input value={value} onChange={(e) => onFieldChange(current.id, def.key, e.target.value)} />
                         )}
+                        {def.key === "taxRate" && current.taxBreakdown && current.taxBreakdown.length >= 2 && (
+                          <span className="invoice-tax-breakdown">
+                            {t("taxBreakdownNote", {
+                              rates: current.taxBreakdown.map((entry) => `${entry.rate} ¥${entry.amount}`).join(" / "),
+                            })}
+                          </span>
+                        )}
                         {def.key === "registrationNumber" && (
                           <>
                             <span className={"invoice-reg-badge reg-" + (registration?.status || "empty")}>
@@ -381,6 +394,77 @@ export default function ReviewPanel({
                     );
                   })}
                 </div>
+              </div>
+
+              <div className="invoice-detail-rows">
+                <div className="invoice-detail-rows-head">
+                  <h4><Table2 size={14} /> {t("detailRows")}</h4>
+                  <button className="btn-secondary" onClick={() => onDetailRowAdd(current.id)}>
+                    <Plus size={13} /> {t("detailAddRow")}
+                  </button>
+                </div>
+                {current.detailRows && current.detailRows.length > 0 ? (
+                  <>
+                    <div className="invoice-detail-rows-table">
+                    <div className="invoice-detail-rows-row head">
+                      <span>{t("detailItemName")}</span>
+                      <span>{t("detailQuantity")}</span>
+                      <span>{t("detailUnitPrice")}</span>
+                      <span>{t("detailAmount")}</span>
+                      <span>{t("taxRate")}</span>
+                      <span></span>
+                    </div>
+                    {current.detailRows.map((row, index) => (
+                      <div key={index} className="invoice-detail-rows-row">
+                        <input
+                          value={row.itemName}
+                          onChange={(e) => onDetailRowChange(current.id, index, "itemName", e.target.value)}
+                          aria-label={t("detailItemName")}
+                        />
+                        <input
+                          value={row.quantity}
+                          onChange={(e) => onDetailRowChange(current.id, index, "quantity", e.target.value)}
+                          aria-label={t("detailQuantity")}
+                          inputMode="numeric"
+                        />
+                        <input
+                          value={row.unitPrice}
+                          onChange={(e) => onDetailRowChange(current.id, index, "unitPrice", e.target.value)}
+                          aria-label={t("detailUnitPrice")}
+                          inputMode="decimal"
+                        />
+                        <input
+                          value={row.amount}
+                          onChange={(e) => onDetailRowChange(current.id, index, "amount", e.target.value)}
+                          aria-label={t("detailAmount")}
+                          inputMode="decimal"
+                        />
+                        <select
+                          value={row.taxRate || "10%"}
+                          onChange={(e) => onDetailRowChange(current.id, index, "taxRate", e.target.value)}
+                          aria-label={t("taxRate")}
+                        >
+                          <option value="10%">10%</option>
+                          <option value="8%">8%</option>
+                          <option value="0%">0%</option>
+                          <option value="非課税">非課税</option>
+                        </select>
+                        <button
+                          className="invoice-detail-rows-remove"
+                          onClick={() => onDetailRowRemove(current.id, index)}
+                          aria-label={t("detailRemoveRow")}
+                          title={t("detailRemoveRow")}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="invoice-export-note">{t("detailRowsNote")}</p>
+                  </>
+                ) : (
+                  <p className="invoice-empty">{t("detailEmpty")}</p>
+                )}
               </div>
 
               <details className="invoice-batch-apply">
