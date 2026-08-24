@@ -6798,10 +6798,137 @@ textarea:focus-visible,
 }
 
 /* ============================================================
-   2026-08-21 定价页体验优化
-   Merged quota + trial status card, collapsible license entry,
-   and overall page compaction to reduce scrolling.
+   2026-08-21 明细行识别 UI
    ============================================================ */
+.invoice-detail-rows {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.invoice-detail-rows-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.invoice-detail-rows-head h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.invoice-detail-rows-head .btn-secondary {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+}
+.invoice-detail-rows-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.invoice-detail-rows-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(64px, 0.7fr) minmax(80px, 0.9fr) minmax(80px, 0.9fr) minmax(76px, 0.8fr) 30px;
+  gap: 6px;
+  align-items: center;
+}
+.invoice-detail-rows-row.head {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 0 2px;
+}
+.invoice-detail-rows-row input,
+.invoice-detail-rows-row select {
+  min-height: 34px;
+  padding: 5px 8px;
+  font-size: 12.5px;
+}
+.invoice-detail-rows-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0 !important;
+  min-height: 30px !important;
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--text-muted) !important;
+  box-shadow: none !important;
+}
+.invoice-detail-rows-remove:hover {
+  border-color: var(--danger) !important;
+  color: var(--danger) !important;
+}
+.invoice-tax-breakdown {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* 番号設定 panel (creator) */
+.create-numbering-settings {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.create-numbering-settings summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.create-numbering-settings-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.create-numbering-settings-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.create-numbering-settings-row input {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+  width: 130px;
+}
+.create-numbering-next {
+  align-self: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.create-numbering-settings-row .btn-secondary {
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+}
+@media (max-width: 640px) {
+  .invoice-detail-rows-row {
+    grid-template-columns: minmax(0, 1.6fr) 0.6fr 0.9fr 0.9fr 30px;
+  }
+  .invoice-detail-rows-row > :nth-child(5) {
+    display: none;
+  }
+}
 
 /* Hero: tighter vertical rhythm */
 .pricing-hero {

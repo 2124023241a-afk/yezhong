@@ -649,6 +649,75 @@ export function nextInvoiceNumber(drafts: StoredDraft[], now = new Date()): stri
   return `INV-${year}-${String(maxSequence + 1).padStart(4, "0")}`;
 }
 
+export interface InvoiceNumberingConfig {
+  prefix: string;
+  width: number;
+}
+
+export interface InvoiceNumberingCounter {
+  lastYear: number;
+  lastNumber: number;
+}
+
+export const DEFAULT_NUMBERING_CONFIG: InvoiceNumberingConfig = { prefix: "INV-", width: 4 };
+
+export function formatInvoiceNumber(
+  config: InvoiceNumberingConfig,
+  counter: InvoiceNumberingCounter,
+  now = new Date()
+): string {
+  return `${config.prefix}${now.getFullYear()}-${String(counter.lastNumber).padStart(config.width, "0")}`;
+}
+
+export function inferMaxSequence(drafts: StoredDraft[], year = new Date().getFullYear()): number {
+  let maxSequence = 0;
+  for (const entry of drafts) {
+    const match = String(entry.draft.invoiceNumber || "").match(
+      /(?:^|[^0-9])(20\d{2})[^0-9]*(\d{1,6})(?!\d)/
+    );
+    if (!match) continue;
+    if (Number(match[1]) !== year) continue;
+    maxSequence = Math.max(maxSequence, Number(match[2]));
+  }
+  return maxSequence;
+}
+
+export function loadNumberingConfig(raw: string | null): InvoiceNumberingConfig {
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Partial<InvoiceNumberingConfig>;
+      if (typeof parsed.prefix === "string" && typeof parsed.width === "number" && parsed.width >= 1 && parsed.width <= 9) {
+        return { prefix: parsed.prefix.slice(0, 12), width: parsed.width };
+      }
+    } catch {}
+  }
+  return { ...DEFAULT_NUMBERING_CONFIG };
+}
+
+export function serializeNumberingConfig(config: InvoiceNumberingConfig): string {
+  return JSON.stringify(config);
+}
+
+export function loadNumberingCounters(raw: string | null): Record<string, InvoiceNumberingCounter> {
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, Partial<InvoiceNumberingCounter>>;
+      const out: Record<string, InvoiceNumberingCounter> = {};
+      for (const [key, value] of Object.entries(parsed)) {
+        if (typeof value?.lastYear === "number" && typeof value.lastNumber === "number") {
+          out[key] = { lastYear: value.lastYear, lastNumber: value.lastNumber };
+        }
+      }
+      return out;
+    } catch {}
+  }
+  return {};
+}
+
+export function serializeNumberingCounters(map: Record<string, InvoiceNumberingCounter>): string {
+  return JSON.stringify(map);
+}
+
 function csvCell(value: string | number): string {
   const text = String(value ?? "");
   const neutralized = /^[=+@]/.test(text) || /^-(?![0-9])/.test(text) ? `'${text}` : text;

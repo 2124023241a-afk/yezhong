@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import {
   subtotalFromTotal,
@@ -46,7 +46,7 @@ import {
   estimateBatchMemoryMB,
   imageTooLarge,
 } from "../src/lib/imageGuard.ts";
-import { applyTemplate, matchTemplate, parseAmountText, parseDateText } from "../src/lib/invoice/extractors.ts";
+import { applyTemplate, extractDetailRows, extractFields, extractTaxBreakdown, matchTemplate, parseAmountText, parseDateText } from "../src/lib/invoice/extractors.ts";
 import {
   decryptBackupJson,
   encryptBackupJson,
@@ -101,6 +101,12 @@ import {
   loadClientEntries,
   nextInvoiceNumber,
   loadStoredDrafts,
+  formatInvoiceNumber,
+  inferMaxSequence,
+  loadNumberingConfig,
+  serializeNumberingConfig,
+  loadNumberingCounters,
+  serializeNumberingCounters,
   parseDraft,
   parseDraftCsv,
   removeClientEntry,
@@ -1146,4 +1152,192 @@ test("all-clients ledger CSV includes a client column", () => {
   assert.ok(csv.includes("顧客A"));
   assert.ok(csv.includes("顧客B"));
   assert.ok(csv.includes("11000"));
+});
+
+test("detail rows extract from a tabular OCR layout with word coordinates", () => {
+  const word = (text, x0, x1, y0, y1) => ({ text, confidence: 90, bbox: { x0, y0, x1, y1 } });
+  const line = (text, words, y0, y1) => ({
+    text,
+    confidence: 90,
+    bbox: { x0: Math.min(...words.map((w) => w.bbox.x0)), y0, x1: Math.max(...words.map((w) => w.bbox.x1)), y1 },
+    page: 1,
+    words,
+  });
+  const lines = [
+    line("品名", [word("品名", 100, 200, 100, 130)], 100, 130),
+    line("数量 単価 金額", [word("数量", 400, 480, 100, 130), word("単価", 550, 630, 100, 130), word("金額", 700, 780, 100, 130)], 100, 130),
+    line("商品A 2 1,000 2,000", [word("商品A", 100, 240, 160, 190), word("2", 400, 440, 160, 190), word("1,000", 560, 640, 160, 190), word("2,000", 700, 800, 160, 190)], 160, 190),
+    line("商品B 1 500 500", [word("商品B", 100, 240, 200, 230), word("1", 400, 440, 200, 230), word("500", 560, 640, 200, 230), word("500", 700, 800, 200, 230)], 200, 230),
+    line("合計 2,500", [word("合計", 100, 200, 260, 290), word("2,500", 700, 800, 260, 290)], 260, 290),
+  ];
+  const rows = extractDetailRows(lines);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].itemName, "商品A");
+  assert.equal(rows[0].quantity, "2");
+  assert.equal(rows[0].unitPrice, "1,000");
+  assert.equal(rows[0].amount, "2,000");
+  assert.equal(rows[1].itemName, "商品B");
+  assert.equal(rows[1].amount, "500");
+});
+
+test("detail rows skip header, totals, and lines without numbers", () => {
+  const word = (text, x0, x1, y0, y1) => ({ text, confidence: 90, bbox: { x0, y0, x1, y1 } });
+  const line = (text, words, y0, y1) => ({
+    text,
+    confidence: 90,
+    bbox: { x0: Math.min(...words.map((w) => w.bbox.x0)), y0, x1: Math.max(...words.map((w) => w.bbox.x1)), y1 },
+    page: 1,
+    words,
+  });
+  const lines = [
+    line("品名 数量 単価 金額", [word("品名", 100, 200, 100, 130), word("数量", 400, 480, 100, 130), word("単価", 550, 630, 100, 130), word("金額", 700, 780, 100, 130)], 100, 130),
+    line("備考メモ", [word("備考メモ", 100, 300, 160, 190)], 160, 190),
+    line("商品C 3 200 600", [word("商品C", 100, 240, 200, 230), word("3", 400, 440, 200, 230), word("200", 560, 640, 200, 230), word("600", 700, 800, 200, 230)], 200, 230),
+  ];
+  const rows = extractDetailRows(lines);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].itemName, "商品C");
+  assert.equal(rows[0].amount, "600");
+});
+
+test("detail rows infer amount from quantity x unit price", () => {
+  const word = (text, x0, x1, y0, y1) => ({ text, confidence: 90, bbox: { x0, y0, x1, y1 } });
+  const line = (text, words, y0, y1) => ({
+    text,
+    confidence: 90,
+    bbox: { x0: Math.min(...words.map((w) => w.bbox.x0)), y0, x1: Math.max(...words.map((w) => w.bbox.x1)), y1 },
+    page: 1,
+    words,
+  });
+  const lines = [
+    line("品名 数量 単価 金額", [word("品名", 100, 200, 100, 130), word("数量", 400, 480, 100, 130), word("単価", 550, 630, 100, 130), word("金額", 700, 780, 100, 130)], 100, 130),
+    line("商品D 4 300", [word("商品D", 100, 240, 160, 190), word("4", 400, 440, 160, 190), word("300", 560, 640, 160, 190)], 160, 190),
+  ];
+  const rows = extractDetailRows(lines);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].amount, "1200");
+});
+
+test("detail rows return empty without a header or word data", () => {
+  assert.deepEqual(extractDetailRows([]), []);
+  assert.deepEqual(extractDetailRows([{ text: "請求書", confidence: 90, bbox: { x0: 0, y0: 0, x1: 100, y1: 30 }, page: 1 }]), []);
+});
+
+test("freee CSV expands detail rows into per-line entries", () => {
+  const base = {
+    id: "i1",
+    batchId: "b1",
+    fileName: "doc.pdf",
+    fileType: "pdf",
+    status: "confirmed",
+    ocrText: "",
+    fields: {
+      docType: "invoice", issuer: "株式会社テスト", invoiceNumber: "INV-1", issueDate: "2026-08-01", dueDate: "2026-08-31",
+      subtotal: "2500", tax: "250", total: "2750", registrationNumber: "", paymentMethod: "", bankInfo: "", notes: "",
+      receiptNumber: "", amount: "", taxIncluded: "税込", itemName: "", category: "売上高", direction: "income", taxRate: "10%",
+    },
+    confidence: {},
+    detailRows: [
+      { itemName: "商品A", quantity: "2", unitPrice: "1,000", amount: "2,000", taxRate: "10%" },
+      { itemName: "商品B", quantity: "1", unitPrice: "500", amount: "500", taxRate: "10%" },
+    ],
+  };
+  const csv = invoiceFreeeCsv([base]);
+  const rows = csv.split("\r\n");
+  assert.equal(rows.length, 3);
+  assert.ok(rows[1].includes("商品A"));
+  assert.ok(rows[1].includes("2000"));
+  assert.ok(rows[2].includes("商品B"));
+  assert.ok(rows[2].includes("500"));
+  assert.ok(rows[1].startsWith("収入,2026/08/01"));
+});
+
+test("tax breakdown extracts rate/amount pairs from OCR lines", () => {
+  const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const breakdown = extractTaxBreakdown([
+    line("消費税 10% 対象 5,000円", 100),
+    line("消費税 8% 対象 2,000円", 140),
+    line("合計 7,000円", 200),
+  ]);
+  assert.equal(breakdown.length, 2);
+  assert.deepEqual(breakdown[0], { rate: "10%", amount: "5,000" });
+  assert.deepEqual(breakdown[1], { rate: "8%", amount: "2,000" });
+});
+
+test("tax breakdown deduplicates and skips lines without amounts", () => {
+  const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const breakdown = extractTaxBreakdown([
+    line("税率 10% の適用", 100),
+    line("税率 10% の適用", 120),
+    line("10% 5,000円", 140),
+    line("対象外 8%", 160),
+  ]);
+  assert.equal(breakdown.length, 1);
+  assert.equal(breakdown[0].rate, "10%");
+});
+
+test("single-rate extraction sets the field taxRate", () => {
+  const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([line("消費税 8% 1,600円", 100), line("請求書", 40)], 1000, 1400);
+  assert.equal(result.fields.taxRate, "8%");
+});
+
+test("freee CSV exports multi-rate breakdown as separate lines", () => {
+  const base = {
+    id: "i1",
+    batchId: "b1",
+    fileName: "doc.pdf",
+    fileType: "pdf",
+    status: "confirmed",
+    ocrText: "",
+    fields: {
+      docType: "invoice", issuer: "株式会社テスト", invoiceNumber: "INV-2", issueDate: "2026-08-01", dueDate: "2026-08-31",
+      subtotal: "7000", tax: "700", total: "7700", registrationNumber: "", paymentMethod: "", bankInfo: "", notes: "",
+      receiptNumber: "", amount: "", taxIncluded: "税込", itemName: "", category: "売上高", direction: "income", taxRate: "10%",
+    },
+    confidence: {},
+    taxBreakdown: [
+      { rate: "10%", amount: "5,000" },
+      { rate: "8%", amount: "2,000" },
+    ],
+  };
+  const csv = invoiceFreeeCsv([base]);
+  const rows = csv.split("\r\n");
+  assert.equal(rows.length, 3);
+  assert.ok(rows[1].includes("10%"));
+  assert.ok(rows[1].includes("5000"));
+  assert.ok(rows[2].includes("8%"));
+  assert.ok(rows[2].includes("2000"));
+});
+
+test("invoice numbering formats with configurable prefix and width", () => {
+  const now = new Date(2026, 7, 1);
+  assert.equal(formatInvoiceNumber({ prefix: "INV-", width: 4 }, { lastYear: 2026, lastNumber: 1 }, now), "INV-2026-0001");
+  assert.equal(formatInvoiceNumber({ prefix: "SH-", width: 3 }, { lastYear: 2026, lastNumber: 42 }, now), "SH-2026-042");
+  assert.equal(formatInvoiceNumber({ prefix: "", width: 4 }, { lastYear: 2026, lastNumber: 9999 }, now), "2026-9999");
+});
+
+test("invoice numbering config and counters persist through load/serialize", () => {
+  const config = { prefix: "REQ-", width: 5 };
+  const parsed = loadNumberingConfig(serializeNumberingConfig(config));
+  assert.deepEqual(parsed, config);
+  assert.deepEqual(loadNumberingConfig("garbage"), { prefix: "INV-", width: 4 });
+  assert.deepEqual(loadNumberingConfig(null), { prefix: "INV-", width: 4 });
+  const counters = { "顧客A": { lastYear: 2026, lastNumber: 3 }, "顧客B": { lastYear: 2025, lastNumber: 7 } };
+  const loaded = loadNumberingCounters(serializeNumberingCounters(counters));
+  assert.deepEqual(loaded, counters);
+  assert.deepEqual(loadNumberingCounters("bad"), {});
+  assert.deepEqual(loadNumberingCounters(JSON.stringify({ x: { lastYear: "no" } })), {});
+});
+
+test("inferMaxSequence scans draft invoice numbers for the current year", () => {
+  const now = new Date(2026, 7, 1);
+  const drafts = [
+    { id: "a", name: "A", updatedAt: "", draft: { invoiceNumber: "INV-2026-0003" } },
+    { id: "b", name: "B", updatedAt: "", draft: { invoiceNumber: "INV-2025-0099" } },
+    { id: "c", name: "C", updatedAt: "", draft: { invoiceNumber: "REQ-2026-0012" } },
+  ];
+  assert.equal(inferMaxSequence(drafts, 2026), 12);
+  assert.equal(inferMaxSequence(drafts, 2025), 99);
+  assert.equal(inferMaxSequence([], 2026), 0);
 });

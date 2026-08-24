@@ -13,6 +13,7 @@ import {
   Hash,
   Mail,
   Plus,
+  Settings2,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -45,6 +46,12 @@ import {
   loadStoredDrafts,
   newDraftId,
   nextInvoiceNumber,
+  formatInvoiceNumber,
+  inferMaxSequence,
+  loadNumberingConfig,
+  serializeNumberingConfig,
+  loadNumberingCounters,
+  serializeNumberingCounters,
   PAYMENT_TERM_LABELS,
   PAYMENT_TERM_OPTIONS,
   parseDraft,
@@ -57,11 +64,16 @@ import {
   upsertClientEntry,
   type InvoiceCompanyProfile,
   type InvoiceClientEntry,
+  type InvoiceNumberingConfig,
+  type InvoiceNumberingCounter,
   type CreatorDocType,
   type InvoiceDraft,
   type InvoiceDraftRow,
   type StoredDraft,
 } from "../../lib/invoice/creator";
+
+const NUMBERING_CONFIG_KEY = "ft-invoice-numbering-config";
+const NUMBERING_COUNTERS_KEY = "ft-invoice-numbering-counters";
 
 const COMPLIANCE_LABELS: Record<string, string> = {
   issuer: "発行元（自社名）",
@@ -248,6 +260,12 @@ export default function InvoiceCreator() {
       return "";
     }
   });
+  const [numberingConfig, setNumberingConfig] = useState<InvoiceNumberingConfig>(() =>
+    loadNumberingConfig(localStorage.getItem(NUMBERING_CONFIG_KEY))
+  );
+  const [numberingCounters, setNumberingCounters] = useState<Record<string, InvoiceNumberingCounter>>(() =>
+    loadNumberingCounters(localStorage.getItem(NUMBERING_COUNTERS_KEY))
+  );
   const active = drafts.find((entry) => entry.id === activeId) || drafts[0];
   const draft = active?.draft ?? emptyDraft();
 
@@ -403,9 +421,10 @@ export default function InvoiceCreator() {
   const createNew = () => {
     const id = newDraftId();
     setSelectedClientId("");
+    const number = makeNextNumber("");
     setDrafts((prev) => {
       const fresh = applyCompanyProfile(emptyDraft(), companyProfile);
-      fresh.invoiceNumber = nextInvoiceNumber(prev);
+      fresh.invoiceNumber = number || nextInvoiceNumber(prev);
       return [...prev, { id, name: "新規請求書", updatedAt: new Date().toISOString(), draft: fresh }];
     });
     setActiveId(id);
@@ -419,8 +438,33 @@ export default function InvoiceCreator() {
   };
 
   const applyNextNumber = () => {
-    patch({ invoiceNumber: nextInvoiceNumber(drafts) });
+    const number = makeNextNumber(draft.clientName);
+    if (!number) return;
+    patch({ invoiceNumber: number });
     toast("success", "請求番号を採番しました");
+  };
+
+  const makeNextNumber = (clientName: string): string | null => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const clientKey = (clientName || "").trim() || "（未設定）";
+    const counter = numberingCounters[clientKey] || { lastYear: year, lastNumber: 0 };
+    const base = counter.lastYear === year ? counter.lastNumber + 1 : 1;
+    const inferred = inferMaxSequence(drafts, year);
+    const sequence = Math.max(base, inferred + 1);
+    const nextCounters = { ...numberingCounters, [clientKey]: { lastYear: year, lastNumber: sequence } };
+    setNumberingCounters(nextCounters);
+    try {
+      localStorage.setItem(NUMBERING_COUNTERS_KEY, serializeNumberingCounters(nextCounters));
+    } catch {}
+    return formatInvoiceNumber(numberingConfig, { lastYear: year, lastNumber: sequence }, now);
+  };
+
+  const saveNumberingConfig = (next: InvoiceNumberingConfig) => {
+    setNumberingConfig(next);
+    try {
+      localStorage.setItem(NUMBERING_CONFIG_KEY, serializeNumberingConfig(next));
+    } catch {}
   };
 
   const applyClient = (id: string) => {
@@ -688,6 +732,48 @@ export default function InvoiceCreator() {
           />
         </div>
       </div>
+
+      <details className="create-numbering-settings">
+        <summary><Settings2 size={13} /> 番号設定</summary>
+        <div className="create-numbering-settings-row">
+          <label>
+            <span>プレフィックス</span>
+            <input
+              value={numberingConfig.prefix}
+              maxLength={12}
+              onChange={(e) => saveNumberingConfig({ ...numberingConfig, prefix: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>連番の桁数</span>
+            <input
+              type="number"
+              min="1"
+              max="9"
+              value={numberingConfig.width}
+              onChange={(e) =>
+                saveNumberingConfig({ ...numberingConfig, width: Math.max(1, Math.min(9, Number(e.target.value) || 4)) })
+              }
+            />
+          </label>
+          <span className="create-numbering-next">
+            次の番号:{" "}
+            {(() => {
+              const counter = numberingCounters[(draft.clientName || "").trim() || "（未設定）"] || {
+                lastYear: new Date().getFullYear(),
+                lastNumber: 0,
+              };
+              const now = new Date();
+              const base = counter.lastYear === now.getFullYear() ? counter.lastNumber + 1 : 1;
+              const sequence = Math.max(base, inferMaxSequence(drafts, now.getFullYear()) + 1);
+              return formatInvoiceNumber(numberingConfig, { lastYear: now.getFullYear(), lastNumber: sequence }, now);
+            })()}
+          </span>
+          <button className="btn-secondary" onClick={() => saveNumberingConfig({ prefix: "INV-", width: 4 })}>
+            既定に戻す
+          </button>
+        </div>
+      </details>
 
       <div className="create-grid">
         <section className="create-form">
