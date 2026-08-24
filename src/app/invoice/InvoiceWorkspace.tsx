@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, CheckCheck, Download, FileUp, Sparkles, Upload } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
-import { useAppLocale } from "../../components/useAppLocale";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
 import { ocrFileDetailed } from "../../utils/converters";
 import { translate } from "../../lib/invoice/i18n";
@@ -159,10 +158,9 @@ function emptyConfidence(): Record<InvoiceFieldKey, number> {
 export default function InvoiceWorkspace() {
   const { isPro, isTrial, invoicePlan, invoiceTokenBalance, consumeInvoiceToken, openUpgrade, activatePro, fileSizeMB } = useBilling();
   const { toast } = useToast();
-  const { locale } = useAppLocale();
   const t: InvoiceT = useCallback((key: InvoiceI18nKey, vars?: Record<string, string | number>) => {
-    return translate(locale, key, vars);
-  }, [locale]);
+    return translate("ja", key, vars);
+  }, []);
 
   const [clients, setClients] = useState<InvoiceClient[]>([]);
   const [activeClientId, setActiveClientId] = useState(DEFAULT_CLIENT_ID);
@@ -376,7 +374,7 @@ export default function InvoiceWorkspace() {
     const now = new Date().toISOString();
     const batch: InvoiceBatch = {
       id: uid("batch"),
-      name: name?.trim() || `${now.slice(0, 10)} ${translate(locale, "batch")}`,
+      name: name?.trim() || `${now.slice(0, 10)} ${translate("ja", "batch")}`,
       clientId,
       status: "processing",
       createdAt: now,
@@ -386,7 +384,7 @@ export default function InvoiceWorkspace() {
     setBatches((prev) => [...prev, batch]);
     setActiveBatchId(batch.id);
     return batch.id;
-  }, [activeClientId, locale]);
+  }, [activeClientId]);
 
   const selectClient = useCallback((id: string) => {
     setActiveClientId(id);

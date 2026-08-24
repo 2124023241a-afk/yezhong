@@ -15,7 +15,7 @@ function maskKey(key: string | null): string {
 export default function LicenseManager({ compact = false, collapsible = false }: { compact?: boolean; collapsible?: boolean }) {
   const { isPro, isTokenUser, tokenBalance, isTrial, trialEndsAt, licenseKey, licenseBusy, invoicePlan, invoiceTokenBalance, activateLicense, deactivateLicense, removeLicense } = useBilling();
   const { toast } = useToast();
-  const { locale, t } = useAppLocale();
+  const { t } = useAppLocale();
   const [key, setKey] = useState("");
   const [open, setOpen] = useState(!collapsible);
 
@@ -88,7 +88,7 @@ export default function LicenseManager({ compact = false, collapsible = false }:
           {isTrial && (
             <div className="license-trial-note">
               <Sparkles size={13} />
-              {trialEndsAt ? t("trialNote", { date: new Date(trialEndsAt).toLocaleDateString(locale === "en" ? "en-US" : locale === "zh" ? "zh-CN" : "ja-JP") }) : t("trialNoteSoon")}
+              {trialEndsAt ? t("trialNote", { date: new Date(trialEndsAt).toLocaleDateString("ja-JP") }) : t("trialNoteSoon")}
             </div>
           )}
           {collapsible && !open ? (

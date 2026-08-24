@@ -38,20 +38,14 @@ const ICONS: Record<string, LucideIcon> = {
   globe: Globe,
 };
 
-function labelsFor(pack: IndustryPack, locale: string) {
-  if (locale === "en") return { label: pack.labelEn, desc: pack.descriptionEn, docs: pack.documentsEn, compliance: pack.complianceEn };
-  if (locale === "zh") return { label: pack.labelZh, desc: pack.descriptionZh, docs: pack.documentsZh, compliance: pack.complianceZh };
-  return { label: pack.label, desc: pack.description, docs: pack.documents, compliance: pack.compliance };
-}
-
 export default function IndustryPacks({ onCreateDoc }: Props) {
-  const { locale, t } = useAppLocale();
+  const { t } = useAppLocale();
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const ready = INDUSTRY_PACKS.filter((pack) => pack.status === "ready");
 
   const renderCard = (pack: IndustryPack) => {
-    const l = labelsFor(pack, locale);
+    const l = { label: pack.label, desc: pack.description, docs: pack.documents, compliance: pack.compliance };
     const Icon = ICONS[pack.icon] || FileText;
     const isExpanded = expanded === pack.id;
     return (
