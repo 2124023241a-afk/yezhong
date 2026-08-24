@@ -15,6 +15,7 @@ import {
   invoiceYayoiCsv,
 } from "../src/lib/invoice/csv.ts";
 import {
+  computeChecksum,
   parseBackup,
   sanitizeBackup,
   serializeBackup,
@@ -1040,6 +1041,56 @@ test("industry templates preset payment terms, notes, and rows for common busine
   for (const t of INDUSTRY_TEMPLATES) {
     assert.ok(t.defaultRows.every((row) => typeof row.unitPrice === "number" && typeof row.taxRate === "number"));
   }
+});
+
+test("industry templates include the new 2026-08-21 industries", () => {
+  for (const id of ["accounting", "customer_service", "hr", "legal"]) {
+    const t = INDUSTRY_TEMPLATES.find((item) => item.id === id);
+    assert.ok(t, `missing industry template: ${id}`);
+    assert.ok(t.label.length > 0);
+    assert.ok(t.paymentMethod.includes("振込"));
+    assert.ok(t.defaultRows.length >= 1, `${id} should have default rows`);
+  }
+});
+
+test("hospitality and real-estate templates list concrete default line items", () => {
+  const hotel = INDUSTRY_TEMPLATES.find((t) => t.id === "hospitality");
+  assert.ok(hotel);
+  assert.ok(hotel.defaultRows.length >= 2, "hotel should list stay + breakfast rows");
+  assert.ok(hotel.defaultRows.some((row) => row.itemName.includes("宿泊料")));
+  assert.ok(hotel.defaultRows.some((row) => row.itemName.includes("朝食")));
+  const realestate = INDUSTRY_TEMPLATES.find((t) => t.id === "realestate");
+  assert.ok(realestate);
+  assert.ok(realestate.defaultRows.length >= 2);
+  assert.ok(realestate.defaultRows.some((row) => row.itemName.includes("仲介手数料")));
+});
+
+test("backup checksum is deterministic and input-sensitive", () => {
+  const a = computeChecksum('{"x":1}');
+  assert.equal(computeChecksum('{"x":1}'), a);
+  assert.notEqual(computeChecksum('{"x":2}'), a);
+  assert.notEqual(computeChecksum('{"x":1,"y":0}'), a);
+  assert.match(a, /^[0-9a-f]{8}$/);
+});
+
+test("serializeBackup wraps data in a checksum envelope that round-trips", () => {
+  const backup = {
+    schemaVersion: 1,
+    clients: [{ id: "c1", name: "テスト企業" }],
+    batches: [],
+    items: [],
+    templates: [],
+    corrections: [],
+    issuerMaster: [],
+    customCategories: {},
+  };
+  const text = serializeBackup(backup);
+  const envelope = JSON.parse(text);
+  assert.equal(typeof envelope.checksum, "string");
+  assert.equal(envelope.checksum, computeChecksum(JSON.stringify({ ...envelope, checksum: undefined }, null, 2)));
+  const restored = parseBackup(text);
+  assert.ok(restored);
+  assert.equal(restored.clients[0].id, "c1");
 });
 
 test("CSV import converts validated freee rows into ledger items", () => {
