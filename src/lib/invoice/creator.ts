@@ -194,7 +194,11 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     paymentMethod: "銀行振込",
     paymentTerm: "same_month_end",
     notes: "ご宿泊・ご利用の代金を申し受けます。ご請求の通りお支払いをお願い申し上げます。",
-    defaultRows: [{ itemName: "宿泊・サービス利用料（明細は宿泊明細書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+    defaultRows: [
+      { itemName: "宿泊料（1泊・シングル）", quantity: 1, unitPrice: 12000, taxRate: 10 },
+      { itemName: "朝食代", quantity: 1, unitPrice: 1500, taxRate: 10 },
+      { itemName: "宴会・会議利用料", quantity: 1, unitPrice: 0, taxRate: 10 },
+    ],
   },
   {
     id: "realestate",
@@ -202,7 +206,10 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     paymentMethod: "銀行振込",
     paymentTerm: "same_month_end",
     notes: "仲介手数料・管理費等のご請求です。ご確認の上、お振込のほどお願い申し上げます。",
-    defaultRows: [{ itemName: "仲介手数料・管理サービス料（明細は別紙の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+    defaultRows: [
+      { itemName: "仲介手数料（賃貸契約に伴う）", quantity: 1, unitPrice: 0, taxRate: 10 },
+      { itemName: "事務手数料", quantity: 1, unitPrice: 0, taxRate: 10 },
+    ],
   },
   {
     id: "manufacturing",
@@ -210,7 +217,10 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     paymentMethod: "銀行振込",
     paymentTerm: "end_next_month",
     notes: "製品・部品代金のご請求です。ご検収の上、お振込のほどお願い申し上げます。",
-    defaultRows: [{ itemName: "製品・部品代金（明細は納品書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+    defaultRows: [
+      { itemName: "製品・部品代金（明細は納品書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 },
+      { itemName: "送料", quantity: 1, unitPrice: 0, taxRate: 10 },
+    ],
   },
   {
     id: "logistics",
@@ -235,6 +245,38 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     paymentTerm: "end_next_month",
     notes: "翻訳・ローカライズ作業のご請求です。ご確認の上、お振込のほどお願い申し上げます。",
     defaultRows: [{ itemName: "翻訳・ローカライズ作業料（明細は見積書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "accounting",
+    label: "会計・税務",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "ご請求申し上げます。ご確認の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "税務・会計サービス料（明細は見積書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "customer_service",
+    label: "カスタマーサポート",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "サポートサービス料のご請求です。ご確認の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "サポートサービス料（明細は見積書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "hr",
+    label: "採用・人事",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "採用・人事サービスに関するご請求です。ご確認の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "採用・人事サービス料（明細は見積書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
+  },
+  {
+    id: "legal",
+    label: "法務",
+    paymentMethod: "銀行振込",
+    paymentTerm: "end_next_month",
+    notes: "法務サービスに関するご請求です。ご確認の上、お振込のほどお願い申し上げます。",
+    defaultRows: [{ itemName: "法務サービス料（明細は見積書の通り）", quantity: 1, unitPrice: 0, taxRate: 10 }],
   },
 ];
 

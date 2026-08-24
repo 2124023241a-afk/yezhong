@@ -455,7 +455,7 @@ function AppInner() {
                   try {
                     localStorage.setItem("ft-industry", industryId);
                   } catch {}
-                  navigate("invoice");
+                  navigate("create");
                 }}
                 recentIds={recentTools}
               />

@@ -57,6 +57,7 @@ import {
   findDuplicateCandidates,
   itemQualityStats,
   ledgerCsv,
+  ledgerCsvWithClient,
   ledgerTotals,
   TEMPLATE_HINT_FIELDS,
   unpaidSchedule,
@@ -341,6 +342,28 @@ test("invoice backup round-trips valid JSON and rejects malformed files", () => 
   assert.equal(restored?.issuerMaster.length, 0);
   assert.equal(parseBackup("{bad json"), null);
   assert.equal(parseBackup(JSON.stringify({ schemaVersion: 2, clients: [], batches: [], items: [], templates: [], corrections: [] })), null);
+});
+
+test("invoice backup checksum rejects tampered payloads", () => {
+  const backup = {
+    schemaVersion: 1,
+    exportedAt: "2026-08-12T00:00:00.000Z",
+    clients: [{ id: "default", name: "テスト企業" }],
+    batches: [],
+    items: [],
+    templates: [],
+    corrections: [],
+    issuerMaster: [],
+  };
+  const serialized = serializeBackup(backup);
+  const parsed = JSON.parse(serialized);
+  assert.equal(typeof parsed.checksum, "string");
+  assert.ok(parsed.checksum.length > 0);
+  // Tamper with data but keep the original checksum -> must be rejected.
+  parsed.clients[0].name = "改ざん";
+  assert.equal(parseBackup(JSON.stringify(parsed, null, 2)), null);
+  // Valid backup still parses.
+  assert.ok(parseBackup(serialized));
 });
 
 test("invoice backup sanitizer drops malformed records", () => {
@@ -1054,4 +1077,22 @@ test("CSV import parses Money Forward rows and normalizes dates", () => {
 test("CSV import returns empty for blank input", () => {
   assert.deepEqual(parseInvoiceCsvToItems(""), []);
   assert.deepEqual(parseInvoiceCsvToItems("名前,年齢\n田中,30"), []);
+});
+
+test("all-clients ledger CSV includes a client column", () => {
+  const base = makeItem().fields;
+  const items = [
+    makeItem({ id: "a", clientId: "client-1", fields: { ...base, docType: "invoice", issuer: "A社", total: "11000", issueDate: "2026-08-01" } }),
+    makeItem({ id: "b", clientId: "client-2", fields: { ...base, docType: "receipt", issuer: "B社", amount: "500", total: "", subtotal: "", issueDate: "2026-09-01" } }),
+  ];
+  const duplicateMap = buildDuplicateMap(items);
+  const rows = buildLedgerRows(items, duplicateMap, []).map((row) => {
+    const item = items.find((it) => it.id === row.id);
+    return { ...row, clientName: item?.clientId === "client-2" ? "顧客B" : "顧客A" };
+  });
+  const csv = ledgerCsvWithClient(rows);
+  assert.ok(csv.startsWith("顧客,日付,種別"));
+  assert.ok(csv.includes("顧客A"));
+  assert.ok(csv.includes("顧客B"));
+  assert.ok(csv.includes("11000"));
 });

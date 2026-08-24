@@ -315,6 +315,7 @@ export interface OcrDetailedResult {
   lines: OcrLineData[];
   pageWidth: number;
   pageHeight: number;
+  quality?: { dark: boolean; bright: boolean; lowDetail: boolean };
 }
 
 function loadImageSize(dataUrl: string): Promise<{ width: number; height: number }> {
@@ -351,6 +352,16 @@ async function getOcrWorker(
     corePath: ocrUrl("core/"),
     langPath: ocrUrl("lang/"),
     gzip: true,
+  }).then(async (worker) => {
+    // Tune OCR params for receipts/invoices: keep inter-word spacing (helps
+    // numbers and amounts) and rely on auto page segmentation.
+    try {
+      await worker.setParameters({
+        preserve_interword_spaces: "1",
+        user_defined_dpi: "300",
+      });
+    } catch {}
+    return worker;
   });
   ocrWorkerPromise = promise;
   promise.catch(() => {
@@ -380,7 +391,7 @@ export async function ocrFileDetailed(
       for (const page of pages) {
         const size = await loadImageSize(page.dataUrl);
         if (imageTooLarge(size.width, size.height)) throw new Error(IMAGE_SIZE_ERROR);
-        images.push({ dataUrl: page.dataUrl, width: size.width, height: size.height });
+        images.push(await prepareOcrImage(page.dataUrl, size.width, size.height));
       }
     } else {
       const dataUrl = await readDataUrl(file);
@@ -390,7 +401,9 @@ export async function ocrFileDetailed(
     }
     const lines: OcrLineData[] = [];
     let text = "";
+    let quality: OcrDetailedResult["quality"];
     for (let i = 0; i < images.length; i++) {
+      if (i === 0) quality = await detectImageQuality(images[0].dataUrl);
       const result = await w.recognize(images[i].dataUrl, {}, { blocks: true, text: true });
       text += (result.data.text || "") + "\n";
       for (const block of result.data.blocks || []) {
@@ -411,6 +424,7 @@ export async function ocrFileDetailed(
       lines,
       pageWidth: images[0]?.width || 0,
       pageHeight: images[0]?.height || 0,
+      quality,
     };
   } catch (e) {
     try {
@@ -450,11 +464,105 @@ async function prepareOcrImage(
       if (canvas.width * canvas.height <= 20_000_000) {
         enhanceOcrImage(ctx, canvas.width, canvas.height);
       }
+      // Deskew: rotate the image so text lines are horizontal. Uses a cheap
+      // projection scan on a downscaled copy; only small angles are applied so
+      // upright scans are never accidentally rotated.
+      const deskewed = tryDeskew(ctx, canvas.width, canvas.height);
+      if (deskewed) {
+        resolve({ dataUrl: deskewed.toDataURL("image/jpeg", 0.92), width: deskewed.width, height: deskewed.height });
+        return;
+      }
       resolve({ dataUrl: canvas.toDataURL("image/jpeg", 0.92), width: canvas.width, height: canvas.height });
     };
     img.onerror = () => resolve({ dataUrl, width, height });
     img.src = dataUrl;
   });
+}
+
+// Detect and correct small text skew via projection-profile search. Returns a
+// new canvas if an angle >= 0.4deg was found and applied, otherwise null.
+function tryDeskew(ctx: CanvasRenderingContext2D, width: number, height: number): HTMLCanvasElement | null {
+  const THUMB = 400;
+  const scale = THUMB / Math.max(width, height);
+  if (scale >= 1) return null; // already small / no benefit
+  const tw = Math.max(8, Math.round(width * scale));
+  const th = Math.max(8, Math.round(height * scale));
+  let thumb: ImageData;
+  try {
+    thumb = ctx.getImageData(0, 0, tw, th);
+  } catch {
+    return null;
+  }
+  const grayscale = new Uint8Array(tw * th);
+  for (let i = 0, j = 0; i < thumb.data.length; i += 4, j++) {
+    grayscale[j] = 0.299 * thumb.data[i] + 0.587 * thumb.data[i + 1] + 0.114 * thumb.data[i + 2];
+  }
+
+  // Candidate angles: coarse sweep then refine.
+  const candidates: number[] = [];
+  for (let a = -12; a <= 12; a += 1) candidates.push(a);
+  const score = (angle: number): number => {
+    const rad = (angle * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const cx = tw / 2;
+    const cy = th / 2;
+    const rows = new Float64Array(th);
+    for (let y = 0; y < th; y++) {
+      for (let x = 0; x < tw; x++) {
+        const g = grayscale[y * tw + x];
+        if (g < 128) {
+          const nx = Math.round((x - cx) * cos - (y - cy) * sin + cx);
+          const ny = Math.round((x - cx) * sin + (y - cy) * cos + cy);
+          if (nx >= 0 && nx < tw && ny >= 0 && ny < th) rows[ny] += 1;
+        }
+      }
+    }
+    let mean = 0;
+    for (let y = 0; y < th; y++) mean += rows[y];
+    mean /= th;
+    let variance = 0;
+    for (let y = 0; y < th; y++) variance += (rows[y] - mean) * (rows[y] - mean);
+    return variance;
+  };
+
+  let best = 0;
+  let bestScore = -1;
+  for (const a of candidates) {
+    const s = score(a);
+    if (s > bestScore) {
+      bestScore = s;
+      best = a;
+    }
+  }
+  // Refine around the coarse best angle.
+  let bestRefined = best;
+  for (const d of [-0.5, 0.5]) {
+    const s = score(best + d);
+    if (s > bestScore) {
+      bestScore = s;
+      bestRefined = best + d;
+    }
+  }
+  if (Math.abs(bestRefined) < 0.4) return null;
+
+  // Apply rotation with padding.
+  const rad = (bestRefined * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(rad));
+  const sin = Math.abs(Math.sin(rad));
+  const nw = Math.ceil(width * cos + height * sin);
+  const nh = Math.ceil(width * sin + height * cos);
+  const out = document.createElement("canvas");
+  out.width = nw;
+  out.height = nh;
+  const octx = out.getContext("2d");
+  if (!octx) return null;
+  octx.fillStyle = "#ffffff";
+  octx.fillRect(0, 0, nw, nh);
+  octx.translate(nw / 2, nh / 2);
+  octx.rotate((bestRefined * Math.PI) / 180);
+  octx.drawImage(ctx.canvas, -width / 2, -height / 2);
+  return out;
 }
 
 function enhanceOcrImage(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -465,28 +573,121 @@ function enhanceOcrImage(ctx: CanvasRenderingContext2D, width: number, height: n
     return;
   }
   const pixels = imageData.data;
-  let min = 255;
-  let max = 0;
-  const grayscale = new Uint8ClampedArray(pixels.length);
+  const n = pixels.length / 4;
+
+  // 1) Luminance + histogram for percentile-based contrast (robust to
+  //    backlit photos where a linear min/max stretch blows out highlights).
+  const hist = new Uint32Array(256);
   for (let i = 0; i < pixels.length; i += 4) {
-    const v = Math.round(0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]);
-    grayscale[i] = v;
-    grayscale[i + 1] = v;
-    grayscale[i + 2] = v;
-    grayscale[i + 3] = 255;
-    if (v < min) min = v;
-    if (v > max) max = v;
+    hist[Math.round(0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]) & 0xff]++;
   }
-  const range = max - min;
+  const lowP = percentile(hist, n, 2);
+  const highP = percentile(hist, n, 98);
+  const range = highP - lowP;
   const stretch = range < 12 ? 1 : 255 / range;
+
+  // 2) Grayscale + percentile stretch (clip tails instead of hard min/max).
   for (let i = 0; i < pixels.length; i += 4) {
-    const v = Math.round((grayscale[i] - min) * stretch);
-    pixels[i] = v;
-    pixels[i + 1] = v;
-    pixels[i + 2] = v;
+    const v = Math.round((0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]) - lowP) * stretch;
+    const c = Math.max(0, Math.min(255, v));
+    pixels[i] = c;
+    pixels[i + 1] = c;
+    pixels[i + 2] = c;
     pixels[i + 3] = 255;
   }
+
+  // 3) Light unsharp-mask sharpen to help low-resolution scans / photos.
+  sharpen(width, height, pixels);
+
   ctx.putImageData(imageData, 0, 0);
+}
+
+function percentile(hist: Uint32Array, total: number, p: number): number {
+  const target = (total * p) / 100;
+  let acc = 0;
+  for (let i = 0; i < 256; i++) {
+    acc += hist[i];
+    if (acc >= target) return i;
+  }
+  return 255;
+}
+
+function sharpen(width: number, height: number, pixels: Uint8ClampedArray): void {
+  const blur = new Float32Array(width * height);
+  // Horizontal blur
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = y * width + x;
+      const a = pixels[idx * 4];
+      const l = x > 0 ? pixels[(idx - 1) * 4] : a;
+      const r = x < width - 1 ? pixels[(idx + 1) * 4] : a;
+      blur[idx] = (a * 2 + l + r) / 4;
+    }
+  }
+  // Vertical blur + unsharp blend
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = y * width + x;
+      const b = blur[idx];
+      const u = y > 0 ? blur[idx - width] : b;
+      const d = y < height - 1 ? blur[idx + width] : b;
+      const blurred = (b * 2 + u + d) / 4;
+      const orig = pixels[idx * 4];
+      const sharp = orig + (orig - blurred) * 0.6;
+      const c = Math.max(0, Math.min(255, sharp));
+      pixels[idx * 4] = c;
+      pixels[idx * 4 + 1] = c;
+      pixels[idx * 4 + 2] = c;
+    }
+  }
+}
+
+// Heuristic image-quality check for OCR input. Returns flags that the UI can
+// surface as "retake / use a clearer photo" hints without blocking.
+async function detectImageQuality(dataUrl: string): Promise<OcrDetailedResult["quality"]> {
+  const out: OcrDetailedResult["quality"] = { dark: false, bright: false, lowDetail: false };
+  try {
+    const img = await loadImage(dataUrl);
+    const size = 240;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return out;
+    ctx.drawImage(img, 0, 0, size, size);
+    const data = ctx.getImageData(0, 0, size, size).data;
+    let sum = 0;
+    let edge = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const v = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      sum += v;
+    }
+    const mean = sum / (data.length / 4);
+    for (let y = 0; y < size - 1; y++) {
+      for (let x = 0; x < size - 1; x++) {
+        const i = (y * size + x) * 4;
+        const a = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        const b = 0.299 * data[(y * size + x + 1) * 4] + 0.587 * data[(y * size + x + 1) * 4 + 1] + 0.114 * data[(y * size + x + 1) * 4 + 2];
+        edge += Math.abs(a - b);
+      }
+    }
+    edge /= size * size;
+    out.dark = mean < 70;
+    out.bright = mean > 220;
+    out.lowDetail = edge < 1.2;
+    return out;
+  } catch {
+    return out;
+  }
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("image load failed"));
+    img.src = src;
+  });
 }
 
 export async function htmlToPdf(html: string, filename: string): Promise<void> {

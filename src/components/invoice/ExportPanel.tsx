@@ -127,6 +127,16 @@ export default function ExportPanel({
             <button onClick={onExportYayoi} disabled={!exportable.length}><FileText size={14} /> {t("exportYayoiCsv")}</button>
           </div>
         </div>
+        <details className="invoice-freee-guide">
+          <summary><FileText size={13} /> {t("freeeGuideTitle")}</summary>
+          <ol>
+            <li>{t("freeeGuideStep1")}</li>
+            <li>{t("freeeGuideStep2")}</li>
+            <li>{t("freeeGuideStep3")}</li>
+            <li>{t("freeeGuideStep4")}</li>
+          </ol>
+          <p>{t("freeeGuideNote")}</p>
+        </details>
         <div className="invoice-export-group">
           <h4 className="invoice-export-group-title">{t("exportGroupCompliance")}</h4>
           <div className="invoice-export-actions">

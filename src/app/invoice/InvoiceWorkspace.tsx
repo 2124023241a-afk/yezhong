@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckCheck, Download, FileUp, Upload } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, Download, FileUp, Sparkles, Upload } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { useAppLocale } from "../../components/useAppLocale";
@@ -48,6 +48,7 @@ import {
 import type {
   InvoiceBatch,
   InvoiceClient,
+  InvoiceDocType,
   InvoiceFieldKey,
   InvoiceItem,
   InvoiceTemplate,
@@ -64,11 +65,13 @@ import { exportEbunshoPackage } from "../../lib/invoice/ebunsho";
 import { buildInvoiceSummary, invoiceSummaryCsv } from "../../lib/invoice/summary";
 import {
   buildDuplicateMap,
+  buildLedgerRows,
   ledgerCsv,
+  ledgerCsvWithClient,
   TEMPLATE_HINT_FIELDS,
   unpaidScheduleCsv,
 } from "../../lib/invoice/ledger.ts";
-import type { LedgerRow, UnpaidScheduleRow } from "../../lib/invoice/ledger";
+import type { LedgerRow, LedgerRowWithClient, UnpaidScheduleRow } from "../../lib/invoice/ledger";
 import {
   applyIssuerProfile,
   deleteIssuerProfile,
@@ -275,6 +278,76 @@ export default function InvoiceWorkspace() {
   useEffect(() => {
     if (dataReady) void saveCustomCategoryMapAsync(customCategoryMap);
   }, [customCategoryMap, dataReady]);
+
+  const loadSampleData = useCallback(() => {
+    const now = new Date().toISOString();
+    const clientId = "sample";
+    const client: InvoiceClient = {
+      id: clientId,
+      name: "サンプル商事",
+      industry: "小売業",
+      accountingSoftware: "freee",
+      defaultExportFormat: "freee",
+      createdAt: now,
+      updatedAt: now,
+    };
+    const batchId = "sample-batch";
+    const batch: InvoiceBatch = {
+      id: batchId,
+      clientId,
+      name: "サンプル：8月分",
+      status: "done",
+      createdAt: now,
+      updatedAt: now,
+      itemIds: ["sample-1", "sample-2", "sample-3"],
+    };
+    const mk = (id: string, issuer: string, docType: InvoiceDocType, issueDate: string, total: string, category: string): InvoiceItem => ({
+      id,
+      batchId,
+      clientId,
+      fileName: `${issuer} ${issueDate}.png`,
+      fileType: "image",
+      status: "confirmed",
+      ocrText: `${issuer}\n${issueDate}\n合計 ${total}`,
+      fields: {
+        ...EMPTY_INVOICE_FIELDS,
+        docType,
+        issuer,
+        issueDate,
+        total,
+        category,
+      },
+      confidence: {} as Record<InvoiceFieldKey, number>,
+      paymentStatus: "unpaid",
+    });
+    const sampleItems: InvoiceItem[] = [
+      mk("sample-1", "株式会社青山商店", "invoice", "2026-08-01", "55000", "売上高"),
+      mk("sample-2", "株式会社青山商店", "receipt", "2026-08-05", "1280", "消耗品費"),
+      mk("sample-3", "株式会社白川運輸", "invoice", "2026-08-12", "33000", "外注費"),
+    ];
+    setClients([client]);
+    setBatches([batch]);
+    setItems(sampleItems);
+    setActiveClientId(clientId);
+    setActiveBatchId(batchId);
+    void saveInvoiceClientsAsync([client]);
+    void saveInvoiceBatchesAsync([batch]);
+    void saveInvoiceItemsAsync(sampleItems);
+    toast("success", t("sampleLoaded"));
+    trackEvent("invoice_sample_loaded");
+  }, [t, toast]);
+
+  const removeSampleData = useCallback(() => {
+    setClients([]);
+    setBatches([]);
+    setItems([]);
+    setActiveClientId(DEFAULT_CLIENT_ID);
+    setActiveBatchId("");
+    void saveInvoiceClientsAsync([]);
+    void saveInvoiceBatchesAsync([]);
+    void saveInvoiceItemsAsync([]);
+    toast("success", t("sampleRemoved"));
+  }, [t, toast]);
 
   useEffect(() => {
     if (dataReady) void saveInvoiceItemsAsync(items);
@@ -499,6 +572,15 @@ export default function InvoiceWorkspace() {
           setProgress((prev) => ({ ...prev }));
         }
       });
+      const qualityHint = result.quality
+        ? result.quality.dark
+          ? t("qualityHintDark")
+          : result.quality.bright
+            ? t("qualityHintBright")
+            : result.quality.lowDetail
+              ? t("qualityHintBlurry")
+              : ""
+        : "";
       const pageWidth = result.pageWidth || 1240;
       const pageHeight = result.pageHeight || 1754;
       const fingerprint = buildFingerprint(result.lines, pageWidth, pageHeight);
@@ -529,6 +611,7 @@ export default function InvoiceWorkspace() {
               fingerprint,
               sourcePositions: extracted.sourcePositions,
               error: undefined,
+              qualityHint,
             }
           : item
       ));
@@ -773,6 +856,44 @@ export default function InvoiceWorkspace() {
     ));
   }, [clients, corrections, items, scheduleMetadataCountRefresh]);
 
+  const batchApplyField = useCallback((field: InvoiceFieldKey, value: string) => {
+    if (!activeClientId) return;
+    const targets = items.filter((item) => item.clientId === activeClientId && item.status === "review");
+    if (!targets.length) return;
+    const now = new Date().toISOString();
+    const newCorrections: CorrectionLogEntry[] = [];
+    for (const item of targets) {
+      const old = item.fields[field];
+      if (old === value) continue;
+      newCorrections.push({ id: uid("fix"), itemId: item.id, clientId: item.clientId, field, from: old, to: value, at: now });
+    }
+    if (newCorrections.length) {
+      const nextCorrections = [...newCorrections, ...corrections].slice(0, 200);
+      setCorrections(nextCorrections);
+      void saveCorrectionsAsync(nextCorrections);
+      if (getMetadataConsent()) {
+        const industry = clients.find((client) => client.id === activeClientId)?.industry || "";
+        queueMetadata({ correctionFields: [field], industry: industry || undefined });
+        scheduleMetadataCountRefresh();
+      }
+    }
+    setItems((prev) =>
+      prev.map((item) =>
+        item.clientId === activeClientId && item.status === "review"
+          ? {
+              ...item,
+              fields: { ...item.fields, [field]: value },
+              confidence: { ...item.confidence, [field]: 100 },
+              status: "review",
+              correctedAt: now,
+            }
+          : item
+      )
+    );
+    toast("success", t("batchApplied", { count: targets.length }));
+    trackEvent("invoice_batch_apply", { field });
+  }, [activeClientId, clients, corrections, items, scheduleMetadataCountRefresh, t, toast]);
+
   const saveTemplate = useCallback((name: string) => {
     const current = clientItems[activeIndex];
     if (!current || !current.fingerprint) {
@@ -960,6 +1081,34 @@ export default function InvoiceWorkspace() {
     trackEvent("invoice_export", { format: "ledger" });
   }, [exportBaseName, openUpgrade, summaryAllowed, t, toast]);
 
+  const exportAllClientsLedger = useCallback(() => {
+    if (!summaryAllowed) {
+      openUpgrade();
+      return;
+    }
+    const clientNameById = new Map(clients.map((c) => [c.id, c.name]));
+    const allDuplicateMap = buildDuplicateMap(items);
+    const baseRows = buildLedgerRows(items, allDuplicateMap, templates);
+    const rows: LedgerRowWithClient[] = baseRows.map((row) => {
+      const item = items.find((it) => it.id === row.id);
+      return {
+        ...row,
+        clientName: clientNameById.get(item?.clientId || "") || item?.clientId || "",
+      };
+    });
+    rows.sort((a, b) => (b.date || "").localeCompare(a.date || "") || a.clientName.localeCompare(b.clientName, "ja"));
+    if (!rows.length) {
+      toast("error", t("noItems"));
+      return;
+    }
+    const csv = ledgerCsvWithClient(rows);
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const date = new Date().toISOString().slice(0, 10);
+    saveAs(blob, `invoice-ai-all-ledger-${date}.csv`);
+    toast("success", t("allClientsExported", { count: rows.length }));
+    trackEvent("invoice_export", { format: "all-ledger" });
+  }, [clients, items, openUpgrade, summaryAllowed, templates, t, toast]);
+
   const exportUnpaidSchedule = useCallback((rows: UnpaidScheduleRow[]) => {
     if (!rows.length) {
       toast("error", t("noItems"));
@@ -1113,6 +1262,9 @@ export default function InvoiceWorkspace() {
     };
     const date = new Date().toISOString().slice(0, 10);
     downloadBackupFile(payload, `invoice-ai-backup-${date}.json`);
+    try {
+      localStorage.setItem("ft-invoice-last-backup", String(Date.now()));
+    } catch {}
     toast("success", t("backupCreated"));
     trackEvent("invoice_backup");
   }, [batches, clients, corrections, customCategoryMap, items, issuerMaster, t, templates, toast]);
@@ -1182,6 +1334,9 @@ export default function InvoiceWorkspace() {
     );
     toast("success", t("backupCreated"));
     trackEvent("invoice_backup_encrypted");
+    try {
+      localStorage.setItem("ft-invoice-last-backup", String(Date.now()));
+    } catch {}
   }, [batches, clients, corrections, customCategoryMap, items, issuerMaster, t, templates, toast]);
 
   const restoreEncrypted = useCallback(async (file: File) => {
@@ -1254,6 +1409,18 @@ export default function InvoiceWorkspace() {
   const clientName = activeClient?.name || t("clients");
   const currentItem = clientItems[activeIndex] || null;
   const hasReviewItems = clientItems.some((item) => item.status === "review");
+  const showBackupReminder = (() => {
+    if (items.length < 20) return false;
+    try {
+      const last = Number(localStorage.getItem("ft-invoice-last-backup") || 0);
+      if (!last) return true;
+      return Date.now() - last > 7 * 24 * 60 * 60 * 1000;
+    } catch {
+      return false;
+    }
+  })();
+  const isSampleData = clients.some((c) => c.id === "sample");
+  const isEmptyWorkspace = dataReady && items.length === 0 && !isSampleData;
   const scrollToPanel = (selector: string) => {
     document.querySelector(selector)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -1270,6 +1437,37 @@ export default function InvoiceWorkspace() {
   return (
     <div className="invoice-workspace">
       <InvoiceHeader t={t} clientName={clientName} planLabel={planLabel} quotaLabel={quotaLabel} />
+      {isEmptyWorkspace && (
+        <div className="invoice-sample-banner">
+          <span className="invoice-sample-icon"><Sparkles size={15} /></span>
+          <div>
+            <strong>{t("sampleBannerTitle")}</strong>
+            <p>{t("sampleBannerDesc")}</p>
+          </div>
+          <button className="btn-primary" onClick={loadSampleData}>{t("sampleBannerCta")}</button>
+        </div>
+      )}
+      {isSampleData && (
+        <div className="invoice-sample-banner is-sample">
+          <span className="invoice-sample-icon"><Sparkles size={15} /></span>
+          <div>
+            <strong>{t("sampleActiveTitle")}</strong>
+            <p>{t("sampleActiveDesc")}</p>
+          </div>
+          {!isPro && !isTrial && invoicePlan !== "invoice_pro" && (
+            <button className="btn-secondary" onClick={openUpgrade}>{t("proValueCta")}</button>
+          )}
+          <button className="btn-secondary" onClick={removeSampleData}>{t("sampleRemove")}</button>
+        </div>
+      )}
+      {showBackupReminder && (
+        <div className="invoice-backup-reminder">
+          <AlertTriangle size={14} />
+          <span>{t("backupReminder")}</span>
+          <button className="btn-secondary" onClick={backupData}>{t("backupNow")}</button>
+          <button className="btn-demo" onClick={() => { try { localStorage.setItem("ft-invoice-last-backup", String(Date.now())); } catch {} window.location.reload(); }}>{t("backupDismiss")}</button>
+        </div>
+      )}
       <ClientPanel
         t={t}
         clients={clients}
@@ -1316,6 +1514,7 @@ export default function InvoiceWorkspace() {
         onLowOnlyChange={setLowOnly}
         onSelect={setActiveIndex}
         onFieldChange={updateField}
+        onBatchApply={batchApplyField}
         onConfirm={confirmItem}
         onConfirmAll={confirmHighConfidence}
         onRetry={retryItem}
@@ -1358,6 +1557,7 @@ export default function InvoiceWorkspace() {
         onExportCsv={exportLedger}
         onExportSchedule={exportUnpaidSchedule}
         onTogglePayment={togglePayment}
+        onExportAllClients={exportAllClientsLedger}
       />
       <CompliancePanel
         t={t}

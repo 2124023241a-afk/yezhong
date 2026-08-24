@@ -253,7 +253,10 @@ export default function InvoiceCreator() {
 
   useEffect(() => {
     if (!industryId) return;
-    const template = INDUSTRY_TEMPLATES.find((t) => t.id === industryId);
+    // Industry-pack ids map to invoice template presets; "hotel" uses the
+    // "hospitality" preset.
+    const templateId = industryId === "hotel" ? "hospitality" : industryId;
+    const template = INDUSTRY_TEMPLATES.find((t) => t.id === templateId);
     if (!template) return;
     setDrafts((prev) =>
       prev.map((entry) => {
@@ -618,7 +621,7 @@ export default function InvoiceCreator() {
           {industryId && (
             <span className="create-industry-badge">
               <span className="create-industry-dot" />
-              {INDUSTRY_TEMPLATES.find((t) => t.id === industryId)?.label || industryId}
+              {INDUSTRY_TEMPLATES.find((t) => t.id === (industryId === "hotel" ? "hospitality" : industryId))?.label || industryId}
             </span>
           )}
           <span className="create-status-summary" title="送付・入金の状況">

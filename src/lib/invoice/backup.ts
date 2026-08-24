@@ -8,16 +8,36 @@ export interface InvoiceBackup {
   corrections: unknown[];
   issuerMaster: unknown[];
   customCategories: unknown;
+  checksum?: string;
+}
+
+// Lightweight FNV-1a hash for backup integrity verification (not security).
+export function computeChecksum(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
 }
 
 export function serializeBackup(data: InvoiceBackup): string {
-  return JSON.stringify(data, null, 2);
+  const { checksum: _checksum, ...rest } = data;
+  const json = JSON.stringify(rest, null, 2);
+  const envelope = { checksum: computeChecksum(json), ...rest };
+  return JSON.stringify(envelope, null, 2);
 }
 
 export function parseBackup(text: string): InvoiceBackup | null {
   try {
     const parsed = JSON.parse(text) as Partial<InvoiceBackup>;
     if (parsed?.schemaVersion !== 1) return null;
+    // Verify integrity when a checksum is present (backups made by this app).
+    if (typeof parsed.checksum === "string" && parsed.checksum.length > 0) {
+      const { checksum, ...rest } = parsed;
+      const recomputed = computeChecksum(JSON.stringify(rest, null, 2));
+      if (recomputed !== checksum) return null;
+    }
     if (!Array.isArray(parsed.clients) || !Array.isArray(parsed.batches)) return null;
     if (!Array.isArray(parsed.items) || !Array.isArray(parsed.templates)) return null;
     if (!Array.isArray(parsed.corrections)) return null;

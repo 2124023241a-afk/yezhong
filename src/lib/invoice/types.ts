@@ -80,6 +80,7 @@ export interface InvoiceItem {
   sourcePositions?: Partial<Record<InvoiceFieldKey, FieldPosition>>;
   paymentStatus?: "unpaid" | "paid";
   issuerMasterApplied?: InvoiceFieldKey[];
+  qualityHint?: string;
 }
 
 export interface InvoiceBatch {

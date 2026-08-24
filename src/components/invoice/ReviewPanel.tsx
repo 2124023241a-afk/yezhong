@@ -83,6 +83,7 @@ interface Props {
   onLowOnlyChange: (value: boolean) => void;
   onSelect: (index: number) => void;
   onFieldChange: (itemId: string, field: InvoiceFieldKey, value: string) => void;
+  onBatchApply: (field: InvoiceFieldKey, value: string) => void;
   onConfirm: (itemId: string) => void;
   onConfirmAll: () => void;
   onRetry: (itemId: string) => void;
@@ -102,12 +103,15 @@ export default function ReviewPanel({
   onLowOnlyChange,
   onSelect,
   onFieldChange,
+  onBatchApply,
   onConfirm,
   onConfirmAll,
   onRetry,
   onReplaceFile,
 }: Props) {
   const [statusFilter, setStatusFilter] = useState<"all" | InvoiceItemStatus>("all");
+  const [batchField, setBatchField] = useState<InvoiceFieldKey | "">("");
+  const [batchValue, setBatchValue] = useState("");
   const current = items[activeIndex] || null;
   const currentQuality = current ? itemQualityStats(current.confidence) : { avg: 0, lowCount: 0 };
   const currentLowQuality = currentQuality.avg > 0 && currentQuality.avg < 75;
@@ -214,6 +218,11 @@ export default function ReviewPanel({
                 ) : null}
                 {lowQuality && (
                   <span className="invoice-quality-badge" title={t("lowQualityHint")}>
+                    {t("lowQuality")}
+                  </span>
+                )}
+                {item.qualityHint && (
+                  <span className="invoice-quality-badge" title={item.qualityHint}>
                     {t("lowQuality")}
                   </span>
                 )}
@@ -373,6 +382,43 @@ export default function ReviewPanel({
                   })}
                 </div>
               </div>
+
+              <details className="invoice-batch-apply">
+                <summary>{t("batchApplyTitle")}</summary>
+                <div className="invoice-batch-apply-row">
+                  <label>
+                    <span>{t("batchApplyField")}</span>
+                    <select value={batchField} onChange={(e) => { setBatchField(e.target.value as InvoiceFieldKey | ""); setBatchValue(""); }}>
+                      <option value="">{t("batchApplySelect")}</option>
+                      {visibleFields
+                        .filter((def) => def.key !== "docType" && def.key !== "direction")
+                        .map((def) => (
+                          <option key={def.key} value={def.key}>{t(def.label)}</option>
+                        ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>{t("batchApplyValue")}</span>
+                    <input
+                      value={batchValue}
+                      onChange={(e) => setBatchValue(e.target.value)}
+                      placeholder={t("batchApplyValuePlaceholder")}
+                      list={batchField === "category" ? "invoice-category-options" : undefined}
+                    />
+                  </label>
+                  <button
+                    className="btn-secondary"
+                    disabled={!batchField || !batchValue.trim() || !items.some((item) => item.status === "review")}
+                    onClick={() => {
+                      if (!batchField) return;
+                      onBatchApply(batchField, batchValue.trim());
+                    }}
+                  >
+                    {t("batchApplyRun")}
+                  </button>
+                </div>
+                <p className="invoice-export-note">{t("batchApplyNote")}</p>
+              </details>
             </>
           ) : (
             <p className="invoice-empty">{t("noItems")}</p>

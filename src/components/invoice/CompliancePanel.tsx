@@ -185,6 +185,7 @@ export default function CompliancePanel({
               />
             </label>
           </div>
+          <p className="invoice-compliance-note">{t("backupGuideNote")}</p>
           <h4 className="invoice-corrections-title"><ShieldCheck size={13} /> {t("corrections")}</h4>
           <div className="invoice-corrections">
             {corrections.length === 0 && <p>{t("noCorrections")}</p>}

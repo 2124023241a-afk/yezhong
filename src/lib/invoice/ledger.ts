@@ -205,6 +205,34 @@ export function ledgerCsv(rows: LedgerRow[]): string {
   return lines.map((line) => line.map((cell) => csvCell(cell)).join(",")).join("\r\n");
 }
 
+export interface LedgerRowWithClient extends LedgerRow {
+  clientName: string;
+}
+
+export function ledgerCsvWithClient(rows: LedgerRowWithClient[]): string {
+  const lines: (string | number)[][] = [
+    ["顧客", "日付", "種別", "発行元", "番号", "合計金額", "状態", "テンプレート", "重複", "勘定科目", "支払状況", "平均信頼度", "低信頼度"],
+  ];
+  for (const row of rows) {
+    lines.push([
+      row.clientName,
+      row.date,
+      docTypeLabel(row.docType),
+      row.issuer,
+      row.number,
+      row.total,
+      statusLabel(row.status),
+      row.templateName || "",
+      row.duplicateReasons.map(duplicateLabel).join(" / "),
+      row.category,
+      paymentStatusLabel(row.paymentStatus),
+      row.avgConfidence,
+      row.lowConfidenceCount,
+    ]);
+  }
+  return lines.map((line) => line.map((cell) => csvCell(cell)).join(",")).join("\r\n");
+}
+
 export function ledgerTotals(rows: LedgerRow[]): { count: number; total: number; unpaidTotal: number } {
   let total = 0;
   let unpaidTotal = 0;

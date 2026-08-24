@@ -43,24 +43,37 @@ interface Props {
   onExportCsv: (rows: LedgerRow[]) => void;
   onExportSchedule: (rows: UnpaidScheduleRow[]) => void;
   onTogglePayment: (itemId: string, paid: boolean) => void;
+  onExportAllClients: () => void;
 }
 
-export default function LedgerPanel({ t, items, templates, duplicateMap, onExportCsv, onExportSchedule, onTogglePayment }: Props) {
+export default function LedgerPanel({ t, items, templates, duplicateMap, onExportCsv, onExportSchedule, onTogglePayment, onExportAllClients }: Props) {
   const [month, setMonth] = useState("all");
   const [status, setStatus] = useState<"all" | "review" | "confirmed">("all");
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
   const [unpaidOnly, setUnpaidOnly] = useState(false);
+  const [category, setCategory] = useState("all");
+  const [minAmount, setMinAmount] = useState("");
+  const [maxAmount, setMaxAmount] = useState("");
   const [view, setView] = useState<"ledger" | "schedule">("ledger");
   const [hiddenColumns, setHiddenColumns] = useState<Set<LedgerColumnKey>>(new Set());
   const [columnMenuOpen, setColumnMenuOpen] = useState(false);
 
   const allRows = buildLedgerRows(items, duplicateMap, templates);
   const months = Array.from(new Set(allRows.map((row) => row.date.slice(0, 7)).filter(Boolean))).sort().reverse();
+  const categories = Array.from(new Set(allRows.map((row) => row.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ja"));
   const rows = allRows.filter((row) => {
     if (month !== "all" && row.date.slice(0, 7) !== month) return false;
     if (status !== "all" && row.status !== status) return false;
     if (duplicatesOnly && row.duplicateReasons.length === 0) return false;
     if (unpaidOnly && row.paymentStatus === "paid") return false;
+    if (category !== "all" && row.category !== category) return false;
+    const amount = Number(String(row.total || "").replace(/,/g, ""));
+    if (Number.isFinite(amount)) {
+      const min = Number(minAmount);
+      const max = Number(maxAmount);
+      if (minAmount.trim() !== "" && Number.isFinite(min) && amount < min) return false;
+      if (maxAmount.trim() !== "" && Number.isFinite(max) && amount > max) return false;
+    }
     return true;
   });
   const totals = ledgerTotals(rows);
@@ -163,6 +176,15 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
           <input type="checkbox" checked={unpaidOnly} onChange={(e) => setUnpaidOnly(e.target.checked)} />
           {t("ledgerUnpaidOnly")}
         </label>
+        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label={t("category")}>
+          <option value="all">{t("allStatus")}</option>
+          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <label className="invoice-ledger-amount" aria-label={t("ledgerAmountRange")}>
+          <input type="number" min="0" value={minAmount} placeholder="最低" onChange={(e) => setMinAmount(e.target.value)} />
+          <span>〜</span>
+          <input type="number" min="0" value={maxAmount} placeholder="最高" onChange={(e) => setMaxAmount(e.target.value)} />
+        </label>
         <div className="invoice-ledger-columns">
           <button className="btn-secondary" onClick={() => setColumnMenuOpen((open) => !open)} aria-expanded={columnMenuOpen}>
             <Columns size={14} /> {t("ledgerColumns")}
@@ -184,6 +206,9 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
         </div>
         <button className="btn-secondary" onClick={() => onExportCsv(rows)} disabled={rows.length === 0}>
           <Download size={14} /> {t("ledgerExport")}
+        </button>
+        <button className="btn-secondary" onClick={onExportAllClients} title={t("allClientsExportTitle")}>
+          <Download size={14} /> {t("allClientsExport")}
         </button>
       </div>
       <div className="invoice-ledger-tabs" role="tablist">
