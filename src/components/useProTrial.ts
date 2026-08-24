@@ -39,6 +39,7 @@ export function useProTrial() {
   const trialEndsAt = isTrial
     ? new Date(usage.firstUse + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString()
     : null;
+  const trialOver = usage.firstUse > 0 && !isTrial;
 
   const recordUse = useCallback((): boolean => {
     if (isTrial) return true;
@@ -59,5 +60,5 @@ export function useProTrial() {
     ? FREE_LIMITS.dailyConversions
     : proQuotaRemaining(usage, FREE_LIMITS.dailyConversions);
 
-  return { remaining, recordUse, limit: FREE_LIMITS.dailyConversions, isTrial, trialEndsAt };
+  return { remaining, recordUse, limit: FREE_LIMITS.dailyConversions, isTrial, trialEndsAt, trialOver };
 }

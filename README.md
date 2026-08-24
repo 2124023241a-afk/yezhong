@@ -26,7 +26,7 @@ server-side request flow, platform adapters, and migration checklist.
 - 发票注册号格式校验（`T` + 13 位数字），并提示以国税厅公开信息为准
 - 电子账簿保存法対応パック：CSV + PDF 摘要 + 读取/检索说明 + SHA-256 完整性清单 + 免责声明
 - 匿名改进元数据共享，默认关闭，仅发送版式特征与修正字段名，不包含业务内容
-- 免费额度每月 3 次成功处理；InvoiceAI Pro / 50 次包通过 Creem License Key 解锁
+- 免费额度每月 5 次成功处理；InvoiceAI Pro / 50 次包通过 Creem License Key 解锁
 - 上传按套餐限制：免费 20MB / 付费 200MB，单批上限 50 / 200 件
 - 免责声明与“文件不出设备”提示
 - 漏斗埋点：文件选择、转换成功/失败、模板保存、导出、checkout、license 激活
@@ -130,6 +130,15 @@ server-side request flow, platform adapters, and migration checklist.
   刷新）；`启动書類AI.cmd` 启动前自动检测 src/public/api/server 是否比 dist 新
   并重建；E2E 固定日语 locale，消除本机浏览器语言导致的 `（副本）/（コピー）`
   断言循环；PricingModal 与重排后的 PLANS 保持一致。
+- 转化优化（2026-08-21 批次）：请求书 AI 免费额度从每月 3 次提升到 5 次；
+  全站新增 Pro 试用横幅（试用中显示剩余天数、结束后引导查看套餐）；请求书
+  工作区在从未备份且数据达到 5 件时提前显示备份引导；定价页新增 ROI 文案
+  （每月可省 30 小时以上）与「端末内処理 vs クラウドOCR」隐私对比表。
+- 明细行与税率（2026-08-21 批次）：OCR 采集词级坐标，新增 `extractDetailRows`
+  按表格列边界提取品名/数量/単価/金額（确认页可编辑、freee CSV 按明细行
+  展开导出）；新增 `extractTaxBreakdown` 识别多税率内訳（确认页提示、freee
+  CSV 按税率拆分导出）；创建器新增按客户隔离的请求番号连番计数器（前缀/
+  位数可配置、跨年重置、删除草稿不重复）。单测扩至 89 项。
 
 Pro 工具按“成功完成一次转换”计费：打开工具不扣次数，转换成功后才扣减免费额度
 或 token；7 天试用也从第一次成功的 Pro 转换开始计算。
@@ -221,7 +230,7 @@ Cloud AI Mode 属于后续阶段，默认关闭且不在 Phase 2 范围内。
 
 Free users get:
 
-- 3 Pro tool conversions per day (InvoiceAI free quota is separate: 3 successful documents per month)
+- 3 Pro tool conversions per day (InvoiceAI free quota is separate: 5 successful documents per month)
 - Files up to 20 MB
 - All basic conversion tools
 - A 7-day full Pro trial starting on first use

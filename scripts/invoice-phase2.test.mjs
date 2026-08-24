@@ -1331,7 +1331,6 @@ test("invoice numbering config and counters persist through load/serialize", () 
 });
 
 test("inferMaxSequence scans draft invoice numbers for the current year", () => {
-  const now = new Date(2026, 7, 1);
   const drafts = [
     { id: "a", name: "A", updatedAt: "", draft: { invoiceNumber: "INV-2026-0003" } },
     { id: "b", name: "B", updatedAt: "", draft: { invoiceNumber: "INV-2025-0099" } },

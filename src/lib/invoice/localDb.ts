@@ -15,7 +15,7 @@ const METADATA_QUEUE_KEY = "ft-invoice-metadata-queue-v1";
 const METADATA_SENT_KEY = "ft-invoice-metadata-sent-v1";
 const INSTALL_ID_KEY = "ft-invoice-install-id";
 
-export const INVOICE_FREE_MONTHLY_LIMIT = 3;
+export const INVOICE_FREE_MONTHLY_LIMIT = 5;
 export const DEFAULT_CLIENT_ID = "default";
 
 export function uid(prefix = "id"): string {

@@ -1,4 +1,4 @@
-import { Check, CheckCircle2, Crown, Globe, ShieldCheck, Sparkles, Table2, Zap } from "lucide-react";
+import { Check, CheckCircle2, Clock, Crown, Globe, ShieldCheck, Sparkles, Table2, Zap } from "lucide-react";
 import { DEMO_PRO_ENABLED, PLANS, PAYMENT_LINKS, SUPPORT_EMAIL, isConfiguredCheckout } from "../config/billing";
 import type { Plan } from "../config/billing";
 import { OFFICE_MODULES } from "../config/modules";
@@ -47,6 +47,36 @@ const COMPARISON_ZH: [string, string, string][] = [
   ["优先支持", "无", "有"],
 ];
 
+const PRIVACY_JA: [string, string, string][] = [
+  ["ファイルの保存先", "端末内のみ", "サーバーに送信"],
+  ["アップロードの待ち時間", "なし（即時処理）", "アップロード待ち"],
+  ["インターネットが使えない環境", "利用可", "利用不可"],
+  ["外部サービスの障害影響", "なし", "あり"],
+  ["データ保持期間", "端末に残る限り", "サービス側のポリシー次第"],
+];
+
+const PRIVACY_EN: [string, string, string][] = [
+  ["Where files are stored", "On your device only", "Sent to a server"],
+  ["Upload wait time", "None (instant)", "Depends on upload"],
+  ["Works offline", "Yes", "No"],
+  ["Impact of service outages", "None", "Yes"],
+  ["Data retention", "As long as it is on your device", "Per service policy"],
+];
+
+const PRIVACY_ZH: [string, string, string][] = [
+  ["文件存储位置", "仅本机", "发送到服务器"],
+  ["上传等待时间", "无（即时处理）", "需等待上传"],
+  ["离线可用", "可以", "不可以"],
+  ["受服务故障影响", "无", "有"],
+  ["数据保留期限", "本机保留期间", "取决于服务方政策"],
+];
+
+function privacyFor(locale: AppLocale): [string, string, string][] {
+  if (locale === "en") return PRIVACY_EN;
+  if (locale === "zh") return PRIVACY_ZH;
+  return PRIVACY_JA;
+}
+
 function comparisonFor(locale: AppLocale): [string, string, string][] {
   if (locale === "en") return COMPARISON_EN;
   if (locale === "zh") return COMPARISON_ZH;
@@ -57,6 +87,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
   const { toast } = useToast();
   const { locale, t } = useAppLocale();
   const COMPARISON = comparisonFor(locale);
+  const PRIVACY = privacyFor(locale);
 
   const checkout = (plan: Plan) => {
     const url = PAYMENT_LINKS[plan.linkKey];
@@ -145,6 +176,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
               <span><Globe size={13} /> {t("localPointUpload")}</span>
               <span><Table2 size={13} /> {t("localPointNoSend")}</span>
             </div>
+            <p className="pricing-roi"><Clock size={13} /> {t("roiCallout")}</p>
           </div>
           <div className="pricing-hero-side">
             <div className="pricing-status-card">
@@ -285,6 +317,25 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
               <span>{feature}</span>
               <span>{free}</span>
               <span><Check size={13} /> {pro}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="pricing-privacy">
+        <h3>{t("privacyCompareTitle")}</h3>
+        <p className="pricing-privacy-note">{t("privacyCompareNote")}</p>
+        <div className="compare-table">
+          <div className="compare-row head">
+            <span>{t("feature")}</span>
+            <span>{t("privacyCompareOurs")}</span>
+            <span>{t("privacyCompareCloud")}</span>
+          </div>
+          {PRIVACY.map(([feature, ours, cloud]) => (
+            <div key={feature} className="compare-row">
+              <span>{feature}</span>
+              <span className="privacy-ours"><ShieldCheck size={12} /> {ours}</span>
+              <span className="privacy-cloud">{cloud}</span>
             </div>
           ))}
         </div>

@@ -1,8 +1,8 @@
 ﻿import { useState, useCallback, lazy, Suspense, useEffect } from 'react';
 import type { JSX } from 'react';
 import {
-  ArrowLeft, Crown, Diff, Droplets, FileCode2, FileImage, FileOutput, FileText,
-  Files, ImageDown, ImagePlus, Images, Lock, MessageSquareText, Minimize2, ScanText, Scissors, Sheet, Table2, Zap,
+  AlertCircle, ArrowLeft, Crown, Diff, Droplets, FileCode2, FileImage, FileOutput, FileText,
+  Files, ImageDown, ImagePlus, Images, Lock, MessageSquareText, Minimize2, ScanText, Scissors, Sheet, Sparkles, Table2, Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { BillingContext } from './components/BillingContext';
@@ -134,7 +134,7 @@ function Loading() {
 
 function AppInner() {
   const { locale, setLocale, t } = useAppLocale();
-  const { remaining, recordUse, limit, isTrial, trialEndsAt } = useProTrial();
+  const { remaining, recordUse, limit, isTrial, trialEndsAt, trialOver } = useProTrial();
   const [active, setActive] = useState<string | null>(() => parseHash());
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -434,6 +434,27 @@ function AppInner() {
             </button>
           </div>
         </header>
+
+        {(isTrial || trialOver) && !isPro && (
+          <div className={"trial-strip" + (trialOver ? " over" : "")}>
+            {isTrial && trialEndsAt ? (
+              <>
+                <Sparkles size={14} />
+                <span>
+                  {t("trialDaysLeft", {
+                    days: Math.max(1, Math.ceil((new Date(trialEndsAt).getTime() - Date.now()) / 86400000)),
+                  })}
+                </span>
+              </>
+            ) : (
+              <>
+                <AlertCircle size={14} />
+                <span>{t("trialEnded")}</span>
+              </>
+            )}
+            <button onClick={() => navigate('pricing')}>{t("trialEndedCta")}</button>
+          </div>
+        )}
 
         <main id="main-content" className='main'>
           <Suspense fallback={<Loading />}>

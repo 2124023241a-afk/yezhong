@@ -1442,11 +1442,10 @@ export default function InvoiceWorkspace() {
   const currentItem = clientItems[activeIndex] || null;
   const hasReviewItems = clientItems.some((item) => item.status === "review");
   const showBackupReminder = (() => {
-    if (items.length < 20) return false;
     try {
       const last = Number(localStorage.getItem("ft-invoice-last-backup") || 0);
-      if (!last) return true;
-      return Date.now() - last > 7 * 24 * 60 * 60 * 1000;
+      if (!last) return items.length >= 5;
+      return items.length >= 20 && Date.now() - last > 7 * 24 * 60 * 60 * 1000;
     } catch {
       return false;
     }
