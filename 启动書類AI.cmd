@@ -20,9 +20,15 @@ if %errorlevel%==0 (
   exit /b 0
 )
 
-:: dist が無ければビルド
-if not exist "dist\index.html" (
-  echo 初回ビルドを実行中...
+:: dist が無い、または src/public/api/server が dist より新しい場合はビルド
+set NEED_BUILD=0
+if not exist "dist\index.html" set NEED_BUILD=1
+if not "%NEED_BUILD%"=="1" (
+  powershell -NoProfile -Command "try { $d=Get-Item 'dist\index.html'; $max=[DateTime]::MinValue; Get-ChildItem -Path 'src','public','api','server' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { if ($_.LastWriteTime -gt $max) { $max=$_.LastWriteTime } }; if ($max -gt $d.LastWriteTime) { exit 1 } else { exit 0 } } catch { exit 1 }"
+  if errorlevel 1 set NEED_BUILD=1
+)
+if "%NEED_BUILD%"=="1" (
+  echo 変更を検出したため再ビルドします...
   call npm run build
   if errorlevel 1 (
     echo.

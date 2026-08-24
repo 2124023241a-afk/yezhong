@@ -81,6 +81,48 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
     currentPlans.add("free");
   }
 
+  const planHead = (plan: Plan, wrapped: boolean) => {
+    const inner = (
+      <>
+        {plan.recommended && <span className="plan-flag">おすすめ</span>}
+        {currentPlans.has(plan.id) && plan.id !== "free" && (
+          <span className="plan-current">{t("currentPlan")}</span>
+        )}
+        <h3>{plan.name}</h3>
+        <p className="plan-tagline">{plan.tagline}</p>
+        <div className="plan-price">
+          <span>{plan.price}</span>
+          <small>{plan.period}</small>
+          {plan.saving && <span className="plan-saving">{plan.saving}</span>}
+        </div>
+      </>
+    );
+    return wrapped ? <div className="plan-card-head">{inner}</div> : inner;
+  };
+
+  const planBody = (plan: Plan) => (
+    <>
+      <ul className="plan-features">
+        {plan.features.map((f) => (
+          <li key={f}><Check size={14} /> {f}</li>
+        ))}
+      </ul>
+      <button
+        className={"plan-cta" + (plan.recommended ? "" : " ghost")}
+        onClick={() => (plan.id === "free" ? undefined : checkout(plan))}
+        disabled={isPro && plan.id !== "free"}
+      >
+        {plan.id === "free" ? t("currentPlan") : isPro ? t("includedInPro") : plan.cta}
+      </button>
+    </>
+  );
+
+  const planCardClass = (plan: Plan) =>
+    "plan-card" +
+    (plan.recommended ? " recommended" : "") +
+    (plan.id === "free" || plan.id === "tokens" ? " secondary" : "") +
+    (currentPlans.has(plan.id) ? " current" : "");
+
   return (
     <div className="pricing-page">
       <div className="pricing-hero">
@@ -105,20 +147,43 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
             </div>
           </div>
           <div className="pricing-hero-side">
-            <div className="pricing-status">
-              {isPro
-                ? <span><Check size={14} /> {t("proActiveDevice")}</span>
-                : isTrial
-                  ? <span><Sparkles size={14} /> {dateLabel ? t("trialUntilDate", { date: dateLabel }) : t("proTrialActive")}</span>
-                  : isTokenUser
-                    ? <span><Zap size={14} /> {tokenBalance > 0 ? t("tokenLeft", { count: tokenBalance }) : t("tokenPackUsedUp")}</span>
-                    : <span><Zap size={14} /> {t("freeLeftToday", { done: remaining, limit })}</span>}
-              {!isPro && DEMO_PRO_ENABLED && <button className="btn-demo" onClick={onActivatePro}>{t("demoActivate")}</button>}
+            <div className="pricing-status-card">
+              {isPro ? (
+                <div className="pricing-status-line ok">
+                  <CheckCircle2 size={15} />
+                  <strong>{t("proActiveDevice")}</strong>
+                </div>
+              ) : isTrial ? (
+                <div className="pricing-status-line">
+                  <Sparkles size={15} />
+                  <strong>{dateLabel ? t("trialUntilDate", { date: dateLabel }) : t("proTrialActive")}</strong>
+                </div>
+              ) : isTokenUser ? (
+                <div className="pricing-status-line">
+                  <Zap size={15} />
+                  <strong>{tokenBalance > 0 ? t("tokenLeft", { count: tokenBalance }) : t("tokenPackUsedUp")}</strong>
+                </div>
+              ) : (
+                <div className="pricing-quota">
+                  <div className="pricing-quota-row">
+                    <Zap size={14} />
+                    <strong>{t("freeLeftToday", { done: remaining, limit })}</strong>
+                  </div>
+                  <div className="pricing-quota-track">
+                    <i style={{ width: `${Math.round((Math.min(remaining, limit) / Math.max(limit, 1)) * 100)}%` }} />
+                  </div>
+                </div>
+              )}
+              {!isPro && (
+                <div className="pricing-trial-cta">
+                  <span className="pricing-trial-text"><Sparkles size={13} /> {t("trialBanner")}</span>
+                  {DEMO_PRO_ENABLED && (
+                    <button className="btn-primary" onClick={onActivatePro}>{t("demoActivate")}</button>
+                  )}
+                </div>
+              )}
             </div>
-            {!isPro && (
-              <div className="pricing-trial-banner"><Sparkles size={14} /> {t("trialBanner")}</div>
-            )}
-            <LicenseManager />
+            <LicenseManager collapsible />
           </div>
         </div>
       </div>
@@ -139,38 +204,20 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
 
       <h3 className="pricing-section-title">{t("plans")}</h3>
       <div className="plan-grid">
-        {PLANS.map((plan) => (
-          <div
-            key={plan.id}
-            className={
-              "plan-card" +
-              (plan.recommended ? " recommended" : "") +
-              (plan.id === "free" || plan.id === "tokens" ? " secondary" : "") +
-              (currentPlans.has(plan.id) ? " current" : "")
-            }
-          >
-            {plan.recommended && <span className="plan-flag">おすすめ</span>}
-            {currentPlans.has(plan.id) && plan.id !== "free" && (
-              <span className="plan-current">{t("currentPlan")}</span>
-            )}
-            <h3>{plan.name}</h3>
-            <p className="plan-tagline">{plan.tagline}</p>
-            <div className="plan-price">
-              <span>{plan.price}</span>
-              <small>{plan.period}</small>
-            </div>
-            <ul className="plan-features">
-              {plan.features.map((f) => (
-                <li key={f}><Check size={14} /> {f}</li>
-              ))}
-            </ul>
-            <button
-              className={"plan-cta" + (plan.id === "free" ? " ghost" : "")}
-              onClick={() => (plan.id === "free" ? undefined : checkout(plan))}
-              disabled={isPro && plan.id !== "free"}
-            >
-              {plan.id === "free" ? t("currentPlan") : isPro ? t("includedInPro") : plan.cta}
-            </button>
+        {PLANS.slice(0, 3).map((plan) => (
+          <div key={plan.id} className={planCardClass(plan)}>
+            {planHead(plan, false)}
+            {planBody(plan)}
+          </div>
+        ))}
+      </div>
+
+      <h3 className="pricing-options-title">{t("otherPaymentOptions")}</h3>
+      <div className="plan-grid plan-grid-options">
+        {PLANS.slice(3).map((plan) => (
+          <div key={plan.id} className={planCardClass(plan)}>
+            {planHead(plan, true)}
+            {planBody(plan)}
           </div>
         ))}
       </div>

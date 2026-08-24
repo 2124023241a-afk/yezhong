@@ -86,7 +86,10 @@ async function waitFor(send, selector) {
 }
 
 async function resetSite(send, scenario) {
-  await evaluate(send, `localStorage.clear(); localStorage.setItem("e2e-scenario", ${JSON.stringify(scenario)})`);
+  await evaluate(
+    send,
+    `localStorage.clear(); localStorage.setItem("e2e-scenario", ${JSON.stringify(scenario)}); localStorage.setItem("ft-app-locale", "ja")`
+  );
   await evaluate(
     send,
     `new Promise((resolve) => {

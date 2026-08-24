@@ -7,6 +7,7 @@
   features: string[];
   cta: string;
   recommended?: boolean;
+  saving?: string;
   linkKey: "monthly" | "annual" | "tokens" | "lifetime";
 }
 
@@ -56,6 +57,23 @@ export const PLANS: Plan[] = [
     linkKey: "monthly",
   },
   {
+    id: "pro-annual",
+    name: "Pro 年額",
+    tagline: "毎日使うなら年払いがお得",
+    price: "¥9,800",
+    period: "/年（月額換算 ¥817）",
+    features: [
+      "Pro 月額の全機能",
+      "月額より約2か月分お得",
+      "新機能への早期アクセス",
+      "優先サポート",
+    ],
+    cta: "Pro 年額を購入",
+    recommended: true,
+    saving: "2か月分お得",
+    linkKey: "annual",
+  },
+  {
     id: "pro-monthly",
     name: "Pro 月額",
     tagline: "まとめて作業するときに便利な月額プラン",
@@ -72,22 +90,6 @@ export const PLANS: Plan[] = [
     linkKey: "monthly",
   },
   {
-    id: "pro-annual",
-    name: "Pro 年額",
-    tagline: "毎日使うなら年払いがお得",
-    price: "¥9,800",
-    period: "/年（月額換算 ¥817）",
-    features: [
-      "Pro 月額の全機能",
-      "月額より約2か月分お得",
-      "新機能への早期アクセス",
-      "優先サポート",
-    ],
-    cta: "Pro 年額を購入",
-    recommended: true,
-    linkKey: "annual",
-  },
-  {
     id: "tokens",
     name: "50回パック",
     tagline: "必要なときだけ使える一回払い",
@@ -100,6 +102,7 @@ export const PLANS: Plan[] = [
       "バッチ処理込み",
     ],
     cta: "50回パックを購入",
+    saving: "1回あたり ¥39.6",
     linkKey: "tokens",
   },
   {

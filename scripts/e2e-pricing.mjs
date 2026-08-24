@@ -108,6 +108,7 @@ async function main() {
   try {
     await waitForJson(`${BASE_URL}/`);
     const { ws, send } = await connectCdp();
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: `${BASE_URL}/?e2e_pricing=1#/pricing` });
     await waitFor(send, ".pricing-page");
     await sleep(400);
@@ -115,19 +116,41 @@ async function main() {
       send,
       `JSON.stringify({
         hero: !!document.querySelector(".pricing-hero"),
-        trialBanner: !!document.querySelector(".pricing-trial-banner"),
+        trialBanner: !!document.querySelector(".pricing-trial-cta"),
+        statusCard: !!document.querySelector(".pricing-status-card"),
+        quotaTrack: !!document.querySelector(".pricing-quota-track"),
+        licenseToggle: !!document.querySelector(".license-toggle"),
         moduleCards: document.querySelectorAll(".module-card").length,
+        moduleRows: [...new Set([...document.querySelectorAll(".module-card")].map((c) => Math.round(c.getBoundingClientRect().top)))].length,
         taxSection: !!document.querySelector(".pricing-tax"),
         compareTable: !!document.querySelector(".compare-table"),
+        mainPlans: document.querySelectorAll(".plan-grid:not(.plan-grid-options) > .plan-card").length,
+        optionPlans: document.querySelectorAll(".plan-grid-options > .plan-card").length,
+        recommendedCenter: (() => {
+          const cards = [...document.querySelectorAll(".plan-grid:not(.plan-grid-options) > .plan-card")];
+          if (cards.length !== 3) return false;
+          const xs = cards.map((c) => Math.round(c.getBoundingClientRect().x));
+          const rec = cards.findIndex((c) => c.classList.contains("recommended"));
+          return rec === 1 && xs[0] < xs[1] && xs[1] < xs[2] && Math.round(cards[0].getBoundingClientRect().width) === Math.round(cards[1].getBoundingClientRect().width);
+        })(),
+        savingChips: document.querySelectorAll(".plan-saving").length,
         overflow: document.documentElement.scrollWidth - window.innerWidth,
         error: document.body.innerText.includes("エラーが発生") || document.body.innerText.includes("Something went wrong")
       })`
     );
     const passed = state.hero
       && state.trialBanner
+      && state.statusCard
+      && state.quotaTrack
+      && state.licenseToggle
       && state.moduleCards >= 5
+      && state.moduleRows === 1
       && state.taxSection
       && state.compareTable
+      && state.mainPlans === 3
+      && state.optionPlans === 2
+      && state.recommendedCenter
+      && state.savingChips >= 2
       && !state.error
       && state.overflow <= 1;
     console.log(JSON.stringify({ passed, result: state }, null, 2));

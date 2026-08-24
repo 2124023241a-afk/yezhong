@@ -1,6 +1,6 @@
 ﻿import { useState } from "react";
 import type { FormEvent } from "react";
-import { ExternalLink, KeyRound, LogOut, ShieldCheck, Sparkles } from "lucide-react";
+import { ChevronDown, ExternalLink, KeyRound, LogOut, ShieldCheck, Sparkles } from "lucide-react";
 import { CUSTOMER_PORTAL_URL, DEMO_PRO_ENABLED } from "../config/billing";
 import { useBilling } from "./BillingContext";
 import { useToast } from "./useToast";
@@ -12,11 +12,12 @@ function maskKey(key: string | null): string {
   return key.slice(0, 4) + "..." + key.slice(-4);
 }
 
-export default function LicenseManager({ compact = false }: { compact?: boolean }) {
+export default function LicenseManager({ compact = false, collapsible = false }: { compact?: boolean; collapsible?: boolean }) {
   const { isPro, isTokenUser, tokenBalance, isTrial, trialEndsAt, licenseKey, licenseBusy, invoicePlan, invoiceTokenBalance, activateLicense, deactivateLicense, removeLicense } = useBilling();
   const { toast } = useToast();
   const { locale, t } = useAppLocale();
   const [key, setKey] = useState("");
+  const [open, setOpen] = useState(!collapsible);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -90,25 +91,33 @@ export default function LicenseManager({ compact = false }: { compact?: boolean 
               {trialEndsAt ? t("trialNote", { date: new Date(trialEndsAt).toLocaleDateString(locale === "en" ? "en-US" : locale === "zh" ? "zh-CN" : "ja-JP") }) : t("trialNoteSoon")}
             </div>
           )}
-          <form className="license-form" onSubmit={submit}>
-            <div className="license-copy">
-              <span className="license-icon"><KeyRound size={16} /></span>
-              <p>{t("alreadyPaid")}</p>
-            </div>
-            <div className="license-input-row">
-              <input
-                type="text"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                placeholder={t("licensePlaceholder")}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <button type="submit" disabled={licenseBusy || !key.trim()}>
-                {licenseBusy ? t("checking") : t("activate")}
-              </button>
-            </div>
-          </form>
+          {collapsible && !open ? (
+            <button type="button" className="license-toggle" onClick={() => setOpen(true)}>
+              <KeyRound size={13} />
+              <span>{t("licenseToggle")}</span>
+              <ChevronDown size={13} />
+            </button>
+          ) : (
+            <form className="license-form" onSubmit={submit}>
+              <div className="license-copy">
+                <span className="license-icon"><KeyRound size={16} /></span>
+                <p>{t("alreadyPaid")}</p>
+              </div>
+              <div className="license-input-row">
+                <input
+                  type="text"
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  placeholder={t("licensePlaceholder")}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <button type="submit" disabled={licenseBusy || !key.trim()}>
+                  {licenseBusy ? t("checking") : t("activate")}
+                </button>
+              </div>
+            </form>
+          )}
           {licenseKey && (
             <button
               className="license-forget"
