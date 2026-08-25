@@ -722,6 +722,12 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 export async function htmlToPdf(html: string, filename: string): Promise<void> {
+  const blob = await htmlToPdfBlob(html);
+  const { saveAs } = await import("file-saver");
+  saveAs(blob, safeDownloadName(filename));
+}
+
+export async function htmlToPdfBlob(html: string): Promise<Blob> {
   const wrapper = document.createElement("div");
   wrapper.style.cssText = "position:fixed;top:-9999px;left:-9999px;width:794px;background:#fff;padding:36px;font-family:'Hiragino Sans','Noto Sans JP','Yu Gothic UI',sans-serif;font-size:13px;line-height:1.7;color:#111827";
   wrapper.innerHTML = sanitizeHtml(html);
@@ -729,16 +735,15 @@ export async function htmlToPdf(html: string, filename: string): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 200));
   try {
     const html2pdf = await getHtml2Pdf();
-    await html2pdf()
+    return await html2pdf()
       .set({
         margin: [8, 10, 8, 10],
-        filename,
         image: { type: "png" },
         html2canvas: { scale: 3, windowWidth: 794, useCORS: true, logging: false, letterRendering: true, backgroundColor: "#ffffff" },
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
       })
       .from(wrapper)
-      .save();
+      .outputPdf("blob");
   } finally {
     document.body.removeChild(wrapper);
   }

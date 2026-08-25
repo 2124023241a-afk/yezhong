@@ -36,6 +36,7 @@ npm run test:e2e:create
 npm run test:api      # API smoke tests
 npm run ocr-audit     # OCR worker reuse audit
 npm run ui-audit:deep # layout overflow audit
+npm run ocr-accuracy  # field-level OCR accuracy over samples/ocr (requires labels.json)
 ```
 
 Run `npm test` and `npm run lint` for quick feedback; run the full list above

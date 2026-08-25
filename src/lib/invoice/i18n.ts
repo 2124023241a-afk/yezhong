@@ -115,6 +115,7 @@ const ja = {
   detailAddRow: "行を追加",
   detailRemoveRow: "行を削除",
   taxBreakdownNote: "税率別内訳: {rates}",
+  detailSumMismatch: "明細合計（{sum}円）が合計金額（{total}円）と一致しません。明細または金額をご確認ください。",
   copyTemplate: "コピー",
   templateCopied: "テンプレートをコピーしました",
   templateCopySuffix: "（コピー）",

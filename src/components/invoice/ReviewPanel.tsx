@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, Plus, RotateCw, Table2, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, Plus, RotateCw, Table2, Trash2 } from "lucide-react";
 import { requiredFieldKeys } from "../../lib/invoice/extractors";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
 import { itemQualityStats } from "../../lib/invoice/ledger";
@@ -461,6 +461,17 @@ export default function ReviewPanel({
                     ))}
                   </div>
                   <p className="invoice-export-note">{t("detailRowsNote")}</p>
+                  {(() => {
+                    const sum = current.detailRows.reduce((acc, row) => acc + (Number(String(row.amount || "").replace(/,/g, "")) || 0), 0);
+                    const total = Number(String(current.fields.total || current.fields.amount || "").replace(/,/g, "")) || 0;
+                    if (!sum || !total || Math.abs(sum - total) <= 1 || Math.abs(sum - total) / total <= 0.01) return null;
+                    return (
+                      <p className="invoice-detail-sum-mismatch">
+                        <AlertTriangle size={13} />
+                        {t("detailSumMismatch", { sum: sum.toLocaleString("ja-JP"), total: total.toLocaleString("ja-JP") })}
+                      </p>
+                    );
+                  })()}
                   </>
                 ) : (
                   <p className="invoice-empty">{t("detailEmpty")}</p>

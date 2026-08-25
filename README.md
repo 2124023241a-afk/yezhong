@@ -139,6 +139,14 @@ server-side request flow, platform adapters, and migration checklist.
   展开导出）；新增 `extractTaxBreakdown` 识别多税率内訳（确认页提示、freee
   CSV 按税率拆分导出）；创建器新增按客户隔离的请求番号连番计数器（前缀/
   位数可配置、跨年重置、删除草稿不重复）。单测扩至 89 项。
+- 精度与转化（2026-08-21 批次）：新增 `reconcileAmounts` 勾稽校验自动纠错
+  （合計=小計+税、明細合計推导、税率范围内缺失项推导，修正字段置信度 95%），
+  确认页明細合計与合計不一致时红色警告；确认单据自动学习版式（同版式合并
+  字段位置、新版式自动入库，上限 50 个，模板列表可管理）；创建器新增全件
+  PDF ZIP 打包；PWA 安装引导（beforeinstallprompt）；定价页新增「記帳代行・
+  税理士事務所向け」定位与「会計ソフトの前段処理として」生态区段；新增
+  `npm run ocr-accuracy` 精度评测脚本（samples/ocr 放样本 + labels.json，
+  输出字段级准确率报告）。单测扩至 95 项。
 
 Pro 工具按“成功完成一次转换”计费：打开工具不扣次数，转换成功后才扣减免费额度
 或 token；7 天试用也从第一次成功的 Pro 转换开始计算。

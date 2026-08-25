@@ -20,7 +20,7 @@ import {
 import { saveAs } from "file-saver";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
-import { htmlToPdf } from "../../utils/converters";
+import { htmlToPdf, htmlToPdfBlob } from "../../utils/converters";
 import { trackEvent } from "../../lib/analytics";
 import { loadInvoiceClientsAsync } from "../../lib/invoice/localDbAsync";
 import type { InvoiceClient } from "../../lib/invoice/types";
@@ -593,6 +593,33 @@ export default function InvoiceCreator() {
     setBusy(false);
   };
 
+  const downloadAllPdf = async () => {
+    if (!canExport) {
+      openUpgrade();
+      return;
+    }
+    setBusy(true);
+    try {
+      const { default: JSZip } = await import("jszip");
+      const zip = new JSZip();
+      const folder = zip.folder("invoices");
+      for (const entry of drafts) {
+        const label = DOC_TYPE_LABELS[entry.draft.docType];
+        const filename = `${label}_${safeFilename(entry.draft.invoiceNumber || entry.draft.issueDate || entry.name || "draft")}.pdf`;
+        const blob = await htmlToPdfBlob(buildHtml(entry.draft));
+        folder?.file(filename, blob);
+      }
+      const output = await zip.generateAsync({ type: "blob" });
+      const stamp = new Date().toISOString().slice(0, 10);
+      saveAs(output, `invoices-${stamp}.zip`);
+      toast("success", `全件PDF（${drafts.length}件）をZIPで作成しました`);
+      trackEvent("invoice_pdf_all", { count: drafts.length });
+    } catch (e: any) {
+      toast("error", e.message || "PDFの作成に失敗しました");
+    }
+    setBusy(false);
+  };
+
   const copyEmailText = async () => {
     const { subject, body } = emailTemplate(draft);
     try {
@@ -717,6 +744,9 @@ export default function InvoiceCreator() {
             </button>
             <button onClick={downloadPdf} disabled={busy}>
               {canExport ? <Download size={14} /> : <Crown size={14} />} {busy ? "作成中..." : "PDFをダウンロード"}
+            </button>
+            <button className="btn-secondary" onClick={() => void downloadAllPdf()} disabled={busy} title="全草稿をPDFにまとめてZIPで書き出し">
+              <Download size={14} /> 全件PDF
             </button>
           </div>
           <input

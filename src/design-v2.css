@@ -6873,6 +6873,23 @@ textarea:focus-visible,
   font-size: 12px;
   color: var(--text-muted);
 }
+.invoice-detail-sum-mismatch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--cta-soft);
+  border: 1px solid var(--cta-line);
+  color: var(--cta);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.invoice-detail-sum-mismatch svg {
+  flex-shrink: 0;
+}
 
 /* 番号設定 panel (creator) */
 .create-numbering-settings {
