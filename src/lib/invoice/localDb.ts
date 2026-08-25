@@ -10,6 +10,7 @@ const USAGE_KEY = "ft-invoice-usage-v1";
 const CORRECTIONS_KEY = "ft-invoice-corrections-v1";
 const ISSUER_MASTER_KEY = "ft-invoice-issuer-master-v1";
 const CUSTOM_CATEGORIES_KEY = "ft-invoice-custom-categories-v1";
+const LOCKED_MONTHS_KEY = "ft-invoice-locked-months-v1";
 const METADATA_CONSENT_KEY = "ft-invoice-metadata-consent";
 const METADATA_QUEUE_KEY = "ft-invoice-metadata-queue-v1";
 const METADATA_SENT_KEY = "ft-invoice-metadata-sent-v1";
@@ -38,6 +39,28 @@ function writeJson(key: string, value: unknown): void {
 export function loadInvoiceItems(): InvoiceItem[] {
   const items = readJson<InvoiceItem[]>(ITEMS_KEY, []);
   return items.map((item) => item.clientId ? item : { ...item, clientId: DEFAULT_CLIENT_ID });
+}
+
+// Monthly close (締め) state: clientId -> ["2026-08", ...]. Locked months are
+// protected from edits; this is the "month-end closing" step of the workflow.
+export function loadLockedMonths(): Record<string, string[]> {
+  const raw = readJson<Record<string, unknown>>(LOCKED_MONTHS_KEY, {});
+  const out: Record<string, string[]> = {};
+  for (const [clientId, months] of Object.entries(raw)) {
+    if (Array.isArray(months)) {
+      out[clientId] = months.filter((m): m is string => typeof m === "string" && /^\d{4}-\d{2}$/.test(m));
+    }
+  }
+  return out;
+}
+
+export function saveLockedMonths(map: Record<string, string[]>): void {
+  writeJson(LOCKED_MONTHS_KEY, map);
+}
+
+export function isMonthLocked(locked: Record<string, string[]>, clientId: string | undefined, month: string): boolean {
+  if (!clientId || !month) return false;
+  return (locked[clientId] || []).includes(month);
 }
 
 export function saveInvoiceItems(items: InvoiceItem[]): void {

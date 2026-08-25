@@ -24,7 +24,10 @@ import {
   getMetadataConsent,
   getMetadataSentCount,
   INVOICE_FREE_MONTHLY_LIMIT,
+  isMonthLocked,
   loadInvoiceUsage,
+  loadLockedMonths,
+  saveLockedMonths,
   setMetadataConsent as storeMetadataConsent,
   setMetadataSentCount as storeMetadataSentCount,
   uid,
@@ -181,6 +184,7 @@ export default function InvoiceWorkspace() {
   const [threshold, setThreshold] = useState(85);
   const [lowOnly, setLowOnly] = useState(false);
   const [matchScores, setMatchScores] = useState<Record<string, number>>({});
+  const [lockedMonths, setLockedMonths] = useState<Record<string, string[]>>(() => loadLockedMonths());
   const [metadataConsent, setMetadataConsent] = useState(() => getMetadataConsent());
   const [metadataSentCount, setMetadataSentCount] = useState(() => getMetadataSentCount());
   const [exporting, setExporting] = useState(false);
@@ -634,7 +638,14 @@ export default function InvoiceWorkspace() {
       ));
       setMatchReasons((prev) => ({ ...prev, [itemId]: matchResult.reasons }));
       setClosestScores((prev) => ({ ...prev, [itemId]: matchResult.closestScore }));
-      if (matched) setMatchScores((prev) => ({ ...prev, [itemId]: matched!.score }));
+      if (matched) {
+        setMatchScores((prev) => ({ ...prev, [itemId]: matched!.score }));
+        setTemplates((prev) => prev.map((template) =>
+          template.id === matched!.template.id
+            ? { ...template, usageCount: (template.usageCount || 0) + 1, updatedAt: new Date().toISOString() }
+            : template
+        ));
+      }
       if (getMetadataConsent()) {
         const industry = clients.find((client) => client.id === activeClientId)?.industry || "";
         queueMetadata({ fingerprint, industry: industry || undefined });
@@ -822,7 +833,18 @@ export default function InvoiceWorkspace() {
     trackEvent("template_learned");
   }, [activeClientId, t, toast]);
 
+  const monthOfItem = (item: InvoiceItem): string => (item.fields.issueDate || "").slice(0, 7);
+  const itemLocked = useCallback(
+    (item: InvoiceItem | undefined): boolean => !!item && isMonthLocked(lockedMonths, item.clientId, monthOfItem(item)),
+    [lockedMonths]
+  );
+
   const confirmItem = useCallback((itemId: string) => {
+    const confirmedTarget = items.find((item) => item.id === itemId);
+    if (itemLocked(confirmedTarget)) {
+      toast("error", t("monthLockedError"));
+      return;
+    }
     const nextItems: InvoiceItem[] = items.map((item) =>
       item.id === itemId ? { ...item, status: "confirmed", correctedAt: new Date().toISOString() } : item
     );
@@ -837,7 +859,19 @@ export default function InvoiceWorkspace() {
       });
     }
     if (confirmed) learnLayout(confirmed);
-  }, [items, learnLayout, syncBatchStatuses]);
+  }, [itemLocked, items, learnLayout, syncBatchStatuses, t, toast]);
+
+  const togglePayment = useCallback((itemId: string, paid: boolean) => {
+    const target = items.find((item) => item.id === itemId);
+    if (itemLocked(target)) {
+      toast("error", t("monthLockedError"));
+      return;
+    }
+    setItems((prev) => prev.map((item) =>
+      item.id === itemId ? { ...item, paymentStatus: paid ? "paid" : "unpaid" } : item
+    ));
+    trackEvent("invoice_payment_toggle", { paid });
+  }, [itemLocked, items, t, toast]);
 
   const confirmHighConfidence = useCallback(() => {
     const targetIds = new Set(clientItems.map((item) => item.id));
@@ -870,9 +904,28 @@ export default function InvoiceWorkspace() {
     if (count) toast("success", t("fileCount", { count }));
   }, [clientItems, items, learnLayout, syncBatchStatuses, threshold, t, toast]);
 
+  const toggleLockMonth = useCallback((clientId: string, month: string) => {
+    setLockedMonths((prev) => {
+      const months = prev[clientId] || [];
+      const locked = months.includes(month);
+      const next = {
+        ...prev,
+        [clientId]: locked ? months.filter((m) => m !== month) : [...months, month].sort(),
+      };
+      saveLockedMonths(next);
+      toast("success", locked ? t("monthUnlockedToast", { month }) : t("monthLockedToast", { month }));
+      return next;
+    });
+    trackEvent("invoice_month_lock", { month });
+  }, [t, toast]);
+
   const updateField = useCallback((itemId: string, field: InvoiceFieldKey, value: string) => {
     const current = items.find((item) => item.id === itemId);
     if (!current) return;
+    if (itemLocked(current)) {
+      toast("error", t("monthLockedError"));
+      return;
+    }
     const old = current.fields[field];
     if (old === value) return;
     const entry: CorrectionLogEntry = {
@@ -920,32 +973,47 @@ export default function InvoiceWorkspace() {
           }
         : item
     ));
-  }, [clients, corrections, items, scheduleMetadataCountRefresh]);
+  }, [clients, corrections, itemLocked, items, scheduleMetadataCountRefresh, t, toast]);
 
   const updateDetailRow = useCallback((itemId: string, index: number, field: keyof InvoiceDetailRow, value: string) => {
+    const current = items.find((item) => item.id === itemId);
+    if (itemLocked(current)) {
+      toast("error", t("monthLockedError"));
+      return;
+    }
     setItems((prev) => prev.map((item) => {
       if (item.id !== itemId || !item.detailRows) return item;
       const rows = item.detailRows.map((row, i) => (i === index ? { ...row, [field]: value } : row));
       return { ...item, detailRows: rows, status: item.status === "confirmed" ? "confirmed" : "review", correctedAt: new Date().toISOString() };
     }));
-  }, []);
+  }, [itemLocked, items, t, toast]);
 
   const addDetailRow = useCallback((itemId: string) => {
+    const current = items.find((item) => item.id === itemId);
+    if (itemLocked(current)) {
+      toast("error", t("monthLockedError"));
+      return;
+    }
     setItems((prev) => prev.map((item) => {
       if (item.id !== itemId) return item;
       const rows = item.detailRows ? [...item.detailRows] : [];
       rows.push({ itemName: "", quantity: "", unitPrice: "", amount: "", taxRate: item.fields.taxRate || "10%" });
       return { ...item, detailRows: rows, status: item.status === "confirmed" ? "confirmed" : "review", correctedAt: new Date().toISOString() };
     }));
-  }, []);
+  }, [itemLocked, items, t, toast]);
 
   const removeDetailRow = useCallback((itemId: string, index: number) => {
+    const current = items.find((item) => item.id === itemId);
+    if (itemLocked(current)) {
+      toast("error", t("monthLockedError"));
+      return;
+    }
     setItems((prev) => prev.map((item) => {
       if (item.id !== itemId || !item.detailRows) return item;
       const rows = item.detailRows.filter((_, i) => i !== index);
       return { ...item, detailRows: rows.length ? rows : undefined, status: item.status === "confirmed" ? "confirmed" : "review", correctedAt: new Date().toISOString() };
     }));
-  }, []);
+  }, [itemLocked, items, t, toast]);
 
   const batchApplyField = useCallback((field: InvoiceFieldKey, value: string) => {
     if (!activeClientId) return;
@@ -1053,13 +1121,6 @@ export default function InvoiceWorkspace() {
     setClosestScores({});
     setProgress({ done: 0, total: 0 });
   }, [activeClientId]);
-
-  const togglePayment = useCallback((itemId: string, paid: boolean) => {
-    setItems((prev) => prev.map((item) =>
-      item.id === itemId ? { ...item, paymentStatus: paid ? "paid" : "unpaid" } : item
-    ));
-    trackEvent("invoice_payment_toggle", { paid });
-  }, []);
 
   const exportBaseName = useMemo(() => {
     const parts = [activeClient?.name, activeBatch?.name].filter(Boolean);
@@ -1647,6 +1708,9 @@ export default function InvoiceWorkspace() {
         items={clientAllItems}
         templates={clientTemplates}
         duplicateMap={duplicateMap}
+        clientId={activeClientId}
+        lockedMonths={lockedMonths}
+        onToggleLockMonth={toggleLockMonth}
         onExportCsv={exportLedger}
         onExportSchedule={exportUnpaidSchedule}
         onTogglePayment={togglePayment}

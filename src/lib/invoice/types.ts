@@ -80,6 +80,7 @@ export interface InvoiceTemplate {
   fingerprint: LayoutFingerprint;
   fieldMapping: Partial<Record<InvoiceFieldKey, FieldPosition>>;
   fieldHints?: Partial<Record<InvoiceFieldKey, string>>;
+  usageCount?: number;
 }
 
 export interface InvoiceItem {

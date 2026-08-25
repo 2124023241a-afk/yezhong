@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Columns, Download, Table2, Upload } from "lucide-react";
+import { Columns, Download, Lock, Table2, Upload } from "lucide-react";
 import { buildLedgerRows, ledgerTotals, unpaidSchedule } from "../../lib/invoice/ledger.ts";
 import type { DuplicateMatch, LedgerRow, UnpaidScheduleRow } from "../../lib/invoice/ledger";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
@@ -40,13 +40,16 @@ interface Props {
   items: InvoiceItem[];
   templates: InvoiceTemplate[];
   duplicateMap: Record<string, DuplicateMatch[]>;
+  clientId?: string;
+  lockedMonths: Record<string, string[]>;
+  onToggleLockMonth: (clientId: string, month: string) => void;
   onExportCsv: (rows: LedgerRow[]) => void;
   onExportSchedule: (rows: UnpaidScheduleRow[]) => void;
   onTogglePayment: (itemId: string, paid: boolean) => void;
   onExportAllClients: () => void;
 }
 
-export default function LedgerPanel({ t, items, templates, duplicateMap, onExportCsv, onExportSchedule, onTogglePayment, onExportAllClients }: Props) {
+export default function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths, onToggleLockMonth, onExportCsv, onExportSchedule, onTogglePayment, onExportAllClients }: Props) {
   const [month, setMonth] = useState("all");
   const [status, setStatus] = useState<"all" | "review" | "confirmed">("all");
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
@@ -161,8 +164,23 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, onExpor
       <div className="invoice-ledger-toolbar">
         <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label={t("ledgerMonthAll")}>
           <option value="all">{t("ledgerMonthAll")}</option>
-          {months.map((m) => <option key={m} value={m}>{m}</option>)}
+          {months.map((m) => (
+            <option key={m} value={m}>
+              {m}
+              {(lockedMonths[clientId || ""] || []).includes(m) ? `（${t("monthLockedBadge")}）` : ""}
+            </option>
+          ))}
         </select>
+        {month !== "all" && clientId && (
+          <button
+            className={"btn-secondary" + ((lockedMonths[clientId] || []).includes(month) ? " is-locked" : "")}
+            onClick={() => onToggleLockMonth(clientId, month)}
+            title={t("monthLockTip")}
+          >
+            <Lock size={13} />
+            {(lockedMonths[clientId] || []).includes(month) ? t("unlockMonth") : t("lockMonth")}
+          </button>
+        )}
         <select value={status} onChange={(e) => setStatus(e.target.value as "all" | "review" | "confirmed")} aria-label={t("allStatus")}>
           <option value="all">{t("allStatus")}</option>
           <option value="review">{t("review")}</option>

@@ -6891,6 +6891,22 @@ textarea:focus-visible,
   flex-shrink: 0;
 }
 
+/* Monthly close (締め) */
+.invoice-ledger-toolbar .btn-secondary.is-locked {
+  border-color: var(--accent) !important;
+  color: var(--accent-strong) !important;
+  background: var(--accent-soft) !important;
+}
+.invoice-template-usage {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 /* 番号設定 panel (creator) */
 .create-numbering-settings {
   margin: 0 0 14px;

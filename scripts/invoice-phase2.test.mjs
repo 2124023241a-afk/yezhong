@@ -1,5 +1,16 @@
 ﻿import test from "node:test";
 import assert from "node:assert/strict";
+import { isMonthLocked, loadLockedMonths, saveLockedMonths } from "../src/lib/invoice/localDb.ts";
+
+if (typeof globalThis.localStorage === "undefined") {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key),
+    clear: () => store.clear(),
+  };
+}
 import {
   subtotalFromTotal,
   taxFromSubtotal,
@@ -1384,4 +1395,16 @@ test("reconcile does not invent amounts without evidence", () => {
   const fields = { ...EMPTY_INVOICE_FIELDS, subtotal: "10000", tax: "", total: "99999" };
   const result = reconcileAmounts(fields);
   assert.equal(result.corrected.length, 0);
+});
+
+test("locked months load/save and isMonthLocked checks", () => {
+  saveLockedMonths({ "default": ["2026-08", "2026-09"], "client-2": ["2026-07"] });
+  const loaded = loadLockedMonths();
+  assert.deepEqual(loaded["default"], ["2026-08", "2026-09"]);
+  assert.deepEqual(loaded["client-2"], ["2026-07"]);
+  assert.equal(isMonthLocked(loaded, "default", "2026-08"), true);
+  assert.equal(isMonthLocked(loaded, "default", "2026-10"), false);
+  assert.equal(isMonthLocked(loaded, undefined, "2026-08"), false);
+  assert.equal(isMonthLocked(loaded, "client-2", "2026-07"), true);
+  saveLockedMonths({});
 });
