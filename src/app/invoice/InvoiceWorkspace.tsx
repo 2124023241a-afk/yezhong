@@ -13,6 +13,7 @@ import {
   extractFields,
   extractTaxBreakdown,
   matchTemplate,
+  reconcileAmounts,
   requiredFieldKeys,
   type TemplateMatchReason,
 } from "../../lib/invoice/extractors";
@@ -595,6 +596,13 @@ export default function InvoiceWorkspace() {
       const extracted = extractFields(result.lines, pageWidth, pageHeight, matched?.template);
       const detailRows = extractDetailRows(result.lines);
       const taxBreakdown = extractTaxBreakdown(result.lines);
+      if (detailRows.length) {
+        const reconciled = reconcileAmounts(extracted.fields, detailRows);
+        extracted.fields = reconciled.fields;
+        for (const key of reconciled.corrected) {
+          extracted.confidence[key] = Math.max(extracted.confidence[key], 95);
+        }
+      }
       const issuerProfile = findIssuerProfile(issuerMasterRef.current, extracted.fields.issuer, activeClientId);
       const appliedMaster = issuerProfile ? applyIssuerProfile(extracted.fields, issuerProfile) : null;
       const masterConfidence = appliedMaster

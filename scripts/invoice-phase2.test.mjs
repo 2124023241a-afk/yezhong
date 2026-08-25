@@ -46,7 +46,7 @@ import {
   estimateBatchMemoryMB,
   imageTooLarge,
 } from "../src/lib/imageGuard.ts";
-import { applyTemplate, extractDetailRows, extractFields, extractTaxBreakdown, matchTemplate, parseAmountText, parseDateText } from "../src/lib/invoice/extractors.ts";
+import { applyTemplate, EMPTY_INVOICE_FIELDS, extractDetailRows, extractFields, extractTaxBreakdown, matchTemplate, parseAmountText, parseDateText, reconcileAmounts } from "../src/lib/invoice/extractors.ts";
 import {
   decryptBackupJson,
   encryptBackupJson,
@@ -1339,4 +1339,49 @@ test("inferMaxSequence scans draft invoice numbers for the current year", () => 
   assert.equal(inferMaxSequence(drafts, 2026), 12);
   assert.equal(inferMaxSequence(drafts, 2025), 99);
   assert.equal(inferMaxSequence([], 2026), 0);
+});
+
+test("reconcile fills a missing total from subtotal + tax", () => {
+  const fields = { ...EMPTY_INVOICE_FIELDS, subtotal: "10000", tax: "1000", total: "" };
+  const result = reconcileAmounts(fields);
+  assert.equal(result.fields.total, "11000");
+  assert.ok(result.corrected.includes("total"));
+});
+
+test("reconcile fixes a digit-shifted total", () => {
+  const fields = { ...EMPTY_INVOICE_FIELDS, subtotal: "10000", tax: "1000", total: "110000" };
+  const result = reconcileAmounts(fields);
+  assert.equal(result.fields.total, "11000");
+  assert.ok(result.corrected.includes("total"));
+});
+
+test("reconcile does not touch consistent amounts", () => {
+  const fields = { ...EMPTY_INVOICE_FIELDS, subtotal: "10000", tax: "1000", total: "11000" };
+  const result = reconcileAmounts(fields);
+  assert.equal(result.corrected.length, 0);
+  assert.equal(result.fields.total, "11000");
+});
+
+test("reconcile infers subtotal from detail rows when consistent", () => {
+  const fields = { ...EMPTY_INVOICE_FIELDS, subtotal: "", tax: "500", total: "5500" };
+  const details = [
+    { itemName: "A", quantity: "1", unitPrice: "3000", amount: "3000", taxRate: "10%" },
+    { itemName: "B", quantity: "1", unitPrice: "2000", amount: "2000", taxRate: "10%" },
+  ];
+  const result = reconcileAmounts(fields, details);
+  assert.equal(result.fields.subtotal, "5000");
+  assert.ok(result.corrected.includes("subtotal"));
+});
+
+test("reconcile derives the missing tax when total and subtotal are present", () => {
+  const fields = { ...EMPTY_INVOICE_FIELDS, subtotal: "10000", tax: "", total: "11000" };
+  const result = reconcileAmounts(fields);
+  assert.equal(result.fields.tax, "1000");
+  assert.ok(result.corrected.includes("tax"));
+});
+
+test("reconcile does not invent amounts without evidence", () => {
+  const fields = { ...EMPTY_INVOICE_FIELDS, subtotal: "10000", tax: "", total: "99999" };
+  const result = reconcileAmounts(fields);
+  assert.equal(result.corrected.length, 0);
 });

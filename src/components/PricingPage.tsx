@@ -241,6 +241,17 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         )}
       </section>
 
+      <section className="pricing-ecosystem">
+        <h3>{t("ecosystemTitle")}</h3>
+        <p className="pricing-ecosystem-desc">{t("ecosystemDesc")}</p>
+        <ol className="pricing-ecosystem-steps">
+          <li><span className="pricing-ecosystem-step">1</span> {t("ecosystemStep1")}</li>
+          <li><span className="pricing-ecosystem-step">2</span> {t("ecosystemStep2")}</li>
+          <li><span className="pricing-ecosystem-step">3</span> {t("ecosystemStep3")}</li>
+          <li><span className="pricing-ecosystem-step">4</span> {t("ecosystemStep4")}</li>
+        </ol>
+      </section>
+
       <section className="pricing-modules">
         <h3>{t("moduleTitle")}</h3>
         <p className="pricing-modules-desc">{t("moduleDesc")}</p>

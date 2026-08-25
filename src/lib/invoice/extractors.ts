@@ -479,7 +479,12 @@ export function extractFields(
     sourcePositions.itemName = sourcePosition(itemName.line, pageWidth, pageHeight);
   }
 
-  return { fields, confidence, sourcePositions };
+  const reconciled = reconcileAmounts(fields);
+  for (const key of reconciled.corrected) {
+    confidence[key] = Math.max(confidence[key], 95);
+  }
+
+  return { fields: reconciled.fields, confidence, sourcePositions };
 }
 
 export function buildFingerprint(lines: OcrLineData[], pageWidth: number, pageHeight: number): LayoutFingerprint {
@@ -565,6 +570,79 @@ export function requiredFieldKeys(docType: InvoiceDocType): InvoiceFieldKey[] {
 
 const DETAIL_HEADER_LABELS = ["品名", "項目", "内容", "摘要"];
 const DETAIL_COLUMN_LABELS = ["数量", "単価", "単価（税抜）", "金額", "金額（税抜）", "税抜金額"];
+
+export interface ReconciliationResult {
+  fields: InvoiceFields;
+  corrected: InvoiceFieldKey[];
+}
+
+// Fix the most expensive OCR errors on amounts using arithmetic self-checks:
+//   total = subtotal + tax   (tax-inclusive totals)
+//   subtotal = sum of detail rows when it matches the total (or total - tax)
+// Only applies corrections backed by strong evidence; never guesses.
+export function reconcileAmounts(
+  fields: InvoiceFields,
+  detailRows?: InvoiceDetailRow[]
+): ReconciliationResult {
+  const out = { ...fields };
+  const corrected: InvoiceFieldKey[] = [];
+  const amountOf = (value: string): number => {
+    const parsed = parseAmountText(value);
+    return parsed ? Number(parsed.replace(/,/g, "")) : 0;
+  };
+  const setAmount = (key: "subtotal" | "tax" | "total", value: number) => {
+    if (value <= 0) return;
+    out[key] = String(value);
+    corrected.push(key);
+  };
+
+  const subtotal = amountOf(out.subtotal);
+  const tax = amountOf(out.tax);
+  const total = amountOf(out.total);
+
+  // 1) total = subtotal + tax when both parts are present.
+  if (subtotal > 0 && tax > 0) {
+    const expected = subtotal + tax;
+    if (total <= 0) {
+      setAmount("total", expected);
+    } else if (total !== expected && expected > 0) {
+      const digitShift = total === expected * 10 || total === expected / 10 || total === expected * 100 || total === expected / 100;
+      if (digitShift || Math.abs(total - expected) <= 2) {
+        setAmount("total", expected);
+      }
+    }
+  }
+
+  // 2) Infer subtotal from detail rows when the sum is fully consistent.
+  if (detailRows?.length && subtotal <= 0 && !corrected.includes("subtotal")) {
+    const sum = detailRows.reduce((acc, row) => acc + amountOf(row.amount), 0);
+    if (sum > 0) {
+      const totalN = amountOf(out.total);
+      const taxN = amountOf(out.tax);
+      if (totalN > 0 && (sum === totalN || (taxN > 0 && sum === totalN - taxN))) {
+        setAmount("subtotal", sum);
+      }
+    }
+  }
+
+  // 3) Derive the missing part when total and one part are present, and the
+  //    gap looks like a plausible consumption tax (4%-15% of the base).
+  if (total > 0 && subtotal > 0 && tax <= 0 && total > subtotal) {
+    const gap = total - subtotal;
+    const ratio = gap / subtotal;
+    if (ratio >= 0.04 && ratio <= 0.15) {
+      setAmount("tax", gap);
+    }
+  }
+  if (total > 0 && tax > 0 && subtotal <= 0 && total > tax) {
+    const implied = total - tax;
+    if (tax / implied >= 0.04 && tax / implied <= 0.15) {
+      setAmount("subtotal", implied);
+    }
+  }
+
+  return { fields: out, corrected };
+}
 
 export function extractTaxBreakdown(lines: OcrLineData[]): TaxBreakdownEntry[] {
   const out: TaxBreakdownEntry[] = [];
