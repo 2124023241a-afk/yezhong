@@ -91,6 +91,7 @@ import {
   buildLedgerRows,
   ledgerCsv,
   ledgerCsvWithClient,
+  monthlyCloseCsv,
   TEMPLATE_HINT_FIELDS,
   unpaidScheduleCsv,
 } from "../../lib/invoice/ledger.ts";
@@ -1277,6 +1278,23 @@ export default function InvoiceWorkspace() {
     trackEvent("invoice_export", { format: "unpaid_schedule" });
   }, [exportBaseName, openUpgrade, summaryAllowed, t, toast]);
 
+  const exportMonthlyClose = useCallback((month: string) => {
+    const monthRows = clientAllItems
+      .filter((item) => item.status === "confirmed" && (item.fields.issueDate || "").startsWith(month))
+      .map((item) => item);
+    const duplicateMap = buildDuplicateMap(clientAllItems);
+    const rows = buildLedgerRows(monthRows, duplicateMap, templates);
+    const csv = monthlyCloseCsv(rows, {
+      clientName: activeClient?.name || t("clients"),
+      month,
+      companyName: activeClient?.name || undefined,
+    });
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    saveAs(blob, `monthly-close-${month}.csv`);
+    toast("success", t("monthlyCloseExport"));
+    trackEvent("invoice_export", { format: "monthly_close", month });
+  }, [activeClient, clientAllItems, t, templates, toast]);
+
   const applyIssuerMasterToAll = useCallback(() => {
     let changed = 0;
     const nextItems = items.map((item) => {
@@ -1411,6 +1429,7 @@ export default function InvoiceWorkspace() {
       corrections,
       issuerMaster,
       customCategories: customCategoryMap,
+      lockedMonths,
     };
     const date = new Date().toISOString().slice(0, 10);
     downloadBackupFile(payload, `invoice-ai-backup-${date}.json`);
@@ -1419,7 +1438,7 @@ export default function InvoiceWorkspace() {
     } catch {}
     toast("success", t("backupCreated"));
     trackEvent("invoice_backup");
-  }, [batches, clients, corrections, customCategoryMap, items, issuerMaster, t, templates, toast]);
+  }, [batches, clients, corrections, customCategoryMap, items, issuerMaster, lockedMonths, t, templates, toast]);
 
   const applyRestoredBackup = useCallback(async (backup: InvoiceBackup) => {
     const sanitized = sanitizeBackup(backup);
@@ -1438,6 +1457,10 @@ export default function InvoiceWorkspace() {
     setCorrections(restoredCorrections);
     setIssuerMaster(restoredIssuerMaster);
     setCustomCategoryMap(restoredCustomCategories);
+    if (sanitized.lockedMonths) {
+      setLockedMonths(sanitized.lockedMonths);
+      saveLockedMonths(sanitized.lockedMonths);
+    }
     await Promise.all([
       saveInvoiceClientsAsync(restoredClients),
       saveInvoiceBatchesAsync(restoredBatches),
@@ -1715,6 +1738,7 @@ export default function InvoiceWorkspace() {
         onExportSchedule={exportUnpaidSchedule}
         onTogglePayment={togglePayment}
         onExportAllClients={exportAllClientsLedger}
+        onExportMonthlyClose={exportMonthlyClose}
       />
       <CompliancePanel
         t={t}

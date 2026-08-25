@@ -47,9 +47,10 @@ interface Props {
   onExportSchedule: (rows: UnpaidScheduleRow[]) => void;
   onTogglePayment: (itemId: string, paid: boolean) => void;
   onExportAllClients: () => void;
+  onExportMonthlyClose: (month: string) => void;
 }
 
-export default function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths, onToggleLockMonth, onExportCsv, onExportSchedule, onTogglePayment, onExportAllClients }: Props) {
+export default function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths, onToggleLockMonth, onExportCsv, onExportSchedule, onTogglePayment, onExportAllClients, onExportMonthlyClose }: Props) {
   const [month, setMonth] = useState("all");
   const [status, setStatus] = useState<"all" | "review" | "confirmed">("all");
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
@@ -179,6 +180,11 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, clientI
           >
             <Lock size={13} />
             {(lockedMonths[clientId] || []).includes(month) ? t("unlockMonth") : t("lockMonth")}
+          </button>
+        )}
+        {month !== "all" && (lockedMonths[clientId || ""] || []).includes(month) && (
+          <button className="btn-secondary" onClick={() => onExportMonthlyClose(month)} title={t("monthlyCloseExportTip")}>
+            <Download size={13} /> {t("monthlyCloseExport")}
           </button>
         )}
         <select value={status} onChange={(e) => setStatus(e.target.value as "all" | "review" | "confirmed")} aria-label={t("allStatus")}>

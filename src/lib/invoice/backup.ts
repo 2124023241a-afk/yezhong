@@ -8,6 +8,7 @@ export interface InvoiceBackup {
   corrections: unknown[];
   issuerMaster: unknown[];
   customCategories: unknown;
+  lockedMonths?: Record<string, string[]>;
   checksum?: string;
 }
 
@@ -41,6 +42,14 @@ export function parseBackup(text: string): InvoiceBackup | null {
     if (!Array.isArray(parsed.clients) || !Array.isArray(parsed.batches)) return null;
     if (!Array.isArray(parsed.items) || !Array.isArray(parsed.templates)) return null;
     if (!Array.isArray(parsed.corrections)) return null;
+    const lockedMonths: Record<string, string[]> = {};
+    if (parsed.lockedMonths && typeof parsed.lockedMonths === "object") {
+      for (const [clientId, months] of Object.entries(parsed.lockedMonths)) {
+        if (Array.isArray(months)) {
+          lockedMonths[clientId] = months.filter((m): m is string => typeof m === "string" && /^\d{4}-\d{2}$/.test(m));
+        }
+      }
+    }
     return {
       schemaVersion: 1,
       exportedAt: typeof parsed.exportedAt === "string" ? parsed.exportedAt : new Date().toISOString(),
@@ -51,6 +60,7 @@ export function parseBackup(text: string): InvoiceBackup | null {
       corrections: parsed.corrections,
       issuerMaster: parsed.issuerMaster ?? [],
       customCategories: parsed.customCategories ?? {},
+      lockedMonths: Object.keys(lockedMonths).length ? lockedMonths : undefined,
     };
   } catch {
     return null;
@@ -150,6 +160,14 @@ function sanitizeCustomCategories(value: unknown): Record<string, string[]> {
 }
 
 export function sanitizeBackup(backup: InvoiceBackup): InvoiceBackup {
+  const lockedMonths: Record<string, string[]> = {};
+  if (backup.lockedMonths && typeof backup.lockedMonths === "object") {
+    for (const [clientId, months] of Object.entries(backup.lockedMonths)) {
+      if (!Array.isArray(months)) continue;
+      const valid = months.filter((m): m is string => typeof m === "string" && /^\d{4}-\d{2}$/.test(m));
+      if (valid.length) lockedMonths[clientId] = valid;
+    }
+  }
   return {
     schemaVersion: 1,
     exportedAt: typeof backup.exportedAt === "string" ? backup.exportedAt : new Date().toISOString(),
@@ -160,6 +178,7 @@ export function sanitizeBackup(backup: InvoiceBackup): InvoiceBackup {
     corrections: sanitizeCorrections(backup.corrections),
     issuerMaster: sanitizeIssuerMaster(backup.issuerMaster),
     customCategories: sanitizeCustomCategories(backup.customCategories),
+    lockedMonths: Object.keys(lockedMonths).length ? lockedMonths : undefined,
   };
 }
 

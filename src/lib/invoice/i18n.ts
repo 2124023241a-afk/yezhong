@@ -125,6 +125,8 @@ const ja = {
   monthLockTip: "締めると修正できなくなり、月の帳簿を確定できます",
   templateUsage: "{count}回適用",
   templateUsageTip: "この版式が自動適用された回数です。使うほど精度が上がります",
+  monthlyCloseExport: "月報を書き出す",
+  monthlyCloseExportTip: "締め済みの月報（CSV）を書き出します",
   copyTemplate: "コピー",
   templateCopied: "テンプレートをコピーしました",
   templateCopySuffix: "（コピー）",

@@ -70,6 +70,7 @@ import {
   itemQualityStats,
   ledgerCsv,
   ledgerCsvWithClient,
+  monthlyCloseCsv,
   ledgerTotals,
   TEMPLATE_HINT_FIELDS,
   unpaidSchedule,
@@ -1407,4 +1408,45 @@ test("locked months load/save and isMonthLocked checks", () => {
   assert.equal(isMonthLocked(loaded, undefined, "2026-08"), false);
   assert.equal(isMonthLocked(loaded, "client-2", "2026-07"), true);
   saveLockedMonths({});
+});
+
+test("monthly close report includes header, rows, totals and unpaid balance", () => {
+  const base = (overrides = {}) => ({
+    id: "x", batchId: "b", clientId: "default", fileName: "f.pdf", fileType: "pdf", status: "confirmed", ocrText: "",
+    fields: { docType: "invoice", issuer: "A社", invoiceNumber: "1", issueDate: "2026-08-01", dueDate: "2026-08-31", subtotal: "10000", tax: "1000", total: "11000", registrationNumber: "", paymentMethod: "", bankInfo: "", notes: "", receiptNumber: "", amount: "", taxIncluded: "税込", itemName: "", category: "売上高", direction: "income", taxRate: "10%" },
+    confidence: {}, paymentStatus: "unpaid", ...overrides,
+  });
+  const items = [base(), base({ id: "y", fields: { ...base().fields, total: "5500" }, paymentStatus: "paid" })];
+  const dupMap = buildDuplicateMap(items);
+  const rows = buildLedgerRows(items, dupMap, []);
+  const csv = monthlyCloseCsv(rows, { clientName: "テスト企業", month: "2026-08" });
+  assert.ok(csv.includes("月次締めレポート"));
+  assert.ok(csv.includes("テスト企業"));
+  assert.ok(csv.includes("2026-08"));
+  assert.ok(csv.includes("売上高"));
+  assert.ok(csv.includes("未入金残高"));
+  assert.ok(csv.includes("11000"));
+  assert.ok(csv.includes("5500"));
+});
+
+test("backup round-trip preserves locked months", () => {
+  const backup = {
+    schemaVersion: 1,
+    clients: [{ id: "c1", name: "テスト企業" }],
+    batches: [],
+    items: [],
+    templates: [],
+    corrections: [],
+    issuerMaster: [],
+    customCategories: {},
+    lockedMonths: { "c1": ["2026-08", "2026-09"], "c2": ["2026-07"] },
+  };
+  const text = serializeBackup(backup);
+  const restored = parseBackup(text);
+  assert.ok(restored);
+  assert.deepEqual(restored.lockedMonths, { "c1": ["2026-08", "2026-09"], "c2": ["2026-07"] });
+  const sanitized = sanitizeBackup(restored);
+  assert.deepEqual(sanitized.lockedMonths, backup.lockedMonths);
+  const without = parseBackup(serializeBackup({ ...backup, lockedMonths: undefined }));
+  assert.equal(without.lockedMonths, undefined);
 });

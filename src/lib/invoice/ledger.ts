@@ -209,6 +209,40 @@ export interface LedgerRowWithClient extends LedgerRow {
   clientName: string;
 }
 
+// 締め済み月報: a monthly close report with a header block, line items,
+// totals and the unpaid balance — the deliverable of the monthly close step.
+export function monthlyCloseCsv(
+  rows: LedgerRow[],
+  options: { clientName: string; month: string; closedAt?: string; companyName?: string }
+): string {
+  const lines: (string | number)[][] = [];
+  lines.push(["月次締めレポート"]);
+  lines.push(["顧客", options.clientName]);
+  lines.push(["対象月", options.month]);
+  if (options.companyName) lines.push(["発行者", options.companyName]);
+  lines.push(["締め日時", options.closedAt || new Date().toLocaleString("ja-JP")]);
+  lines.push([]);
+  lines.push(["日付", "種別", "発行元", "番号", "合計金額", "状態", "勘定科目", "支払状況"]);
+  for (const row of rows) {
+    lines.push([
+      row.date,
+      docTypeLabel(row.docType),
+      row.issuer,
+      row.number,
+      row.total,
+      statusLabel(row.status),
+      row.category,
+      paymentStatusLabel(row.paymentStatus),
+    ]);
+  }
+  const totals = ledgerTotals(rows);
+  lines.push([]);
+  lines.push(["件数", totals.count]);
+  lines.push(["合計金額", totals.total]);
+  lines.push(["未入金残高", totals.unpaidTotal]);
+  return lines.map((line) => line.map((cell) => csvCell(cell)).join(",")).join("\r\n");
+}
+
 export function ledgerCsvWithClient(rows: LedgerRowWithClient[]): string {
   const lines: (string | number)[][] = [
     ["顧客", "日付", "種別", "発行元", "番号", "合計金額", "状態", "テンプレート", "重複", "勘定科目", "支払状況", "平均信頼度", "低信頼度"],
