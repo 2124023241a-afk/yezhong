@@ -103,6 +103,8 @@ const ja = {
   batchLimit: "一度に処理できるのは{count}件までです",
   ocrText: "OCRテキスト",
   templateRequiresOcr: "テンプレートを保存するには先にOCRを実行してください",
+  layoutLearned: "版式を記憶しました。同じ版式の次回から自動適用されます（テンプレート一覧で管理できます）",
+  autoTemplateName: "自動",
   detailRows: "明細行",
   detailRowsNote: "OCRで検出した明細行です。内容をご確認ください。",
   detailEmpty: "明細行は検出されませんでした",

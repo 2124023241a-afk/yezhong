@@ -6955,6 +6955,20 @@ textarea:focus-visible,
 .trial-strip.over svg {
   color: var(--cta);
 }
+.topnav-install {
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft) !important;
+  border: 1px solid var(--accent-line) !important;
+  color: var(--accent-strong) !important;
+  box-shadow: none !important;
+  font-size: 12.5px !important;
+  white-space: nowrap;
+}
+.topnav-install:hover {
+  border-color: var(--accent) !important;
+}
 .pricing-roi {
   display: inline-flex;
   align-items: center;

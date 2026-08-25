@@ -19,6 +19,7 @@
     "test:e2e:pricing": "node scripts/e2e-pricing.mjs",
     "test:e2e:create": "node scripts/e2e-create.mjs",
     "ocr-audit": "node scripts/ocr-load-audit.mjs",
+    "ocr-accuracy": "node scripts/ocr-accuracy.mjs",
     "ui-audit:deep": "node scripts/ui-layout-deep.mjs",
     "verify": "npm run check:config && npm run lint && npm test && npm run build && node scripts/check-dist.cjs && npm run test:api",
     "verify:full": "npm run verify && npm run test:e2e && npm run test:e2e:tools && npm run test:e2e:pricing && npm run test:e2e:create && npm run ocr-audit && npm run ui-audit:deep",

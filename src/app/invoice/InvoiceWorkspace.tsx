@@ -779,6 +779,49 @@ export default function InvoiceWorkspace() {
     }));
   }, []);
 
+  // Layout self-learning: confirmed items with known field positions are
+  // remembered as templates, so the same layout auto-fills next time.
+  // Existing templates get merged with new positions (gets smarter); a truly
+  // new layout is saved automatically (up to a cap, deletable in the list).
+  const learnLayout = useCallback((item: InvoiceItem) => {
+    if (!item.fingerprint || !item.sourcePositions) return;
+    const clientId = item.clientId || activeClientId;
+    const clientTemplates = templatesRef.current.filter((template) => template.clientId === clientId);
+    if (clientTemplates.length >= 50) return;
+    const now = new Date().toISOString();
+    const hints = Object.fromEntries(
+      TEMPLATE_HINT_FIELDS.filter((field) => item.fields[field]).map((field) => [field, item.fields[field]])
+    ) as Partial<Record<InvoiceFieldKey, string>>;
+    const match = matchTemplate(item.fingerprint, clientTemplates);
+    if (match.match) {
+      const matched = match.match.template;
+      setTemplates((prev) => prev.map((template) =>
+        template.id === matched.id
+          ? {
+              ...template,
+              updatedAt: now,
+              fieldMapping: { ...template.fieldMapping, ...item.sourcePositions },
+              fieldHints: { ...template.fieldHints, ...hints },
+            }
+          : template
+      ));
+      return;
+    }
+    const template: InvoiceTemplate = {
+      id: uid("tpl"),
+      name: `${item.fields.issuer || t("autoTemplateName")} の版式`,
+      clientId,
+      createdAt: now,
+      updatedAt: now,
+      fingerprint: item.fingerprint,
+      fieldMapping: item.sourcePositions || {},
+      fieldHints: hints,
+    };
+    setTemplates((prev) => [...prev, template]);
+    toast("info", t("layoutLearned"));
+    trackEvent("template_learned");
+  }, [activeClientId, t, toast]);
+
   const confirmItem = useCallback((itemId: string) => {
     const nextItems: InvoiceItem[] = items.map((item) =>
       item.id === itemId ? { ...item, status: "confirmed", correctedAt: new Date().toISOString() } : item
@@ -793,7 +836,8 @@ export default function InvoiceWorkspace() {
         return next;
       });
     }
-  }, [items, syncBatchStatuses]);
+    if (confirmed) learnLayout(confirmed);
+  }, [items, learnLayout, syncBatchStatuses]);
 
   const confirmHighConfidence = useCallback(() => {
     const targetIds = new Set(clientItems.map((item) => item.id));
@@ -818,8 +862,13 @@ export default function InvoiceWorkspace() {
         return next;
       });
     }
+    for (const item of nextItems) {
+      if (items.find((prev) => prev.id === item.id)?.status === "review" && item.status === "confirmed") {
+        learnLayout(item);
+      }
+    }
     if (count) toast("success", t("fileCount", { count }));
-  }, [clientItems, items, syncBatchStatuses, threshold, t, toast]);
+  }, [clientItems, items, learnLayout, syncBatchStatuses, threshold, t, toast]);
 
   const updateField = useCallback((itemId: string, field: InvoiceFieldKey, value: string) => {
     const current = items.find((item) => item.id === itemId);

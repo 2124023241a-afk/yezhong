@@ -1,7 +1,7 @@
 ﻿import { useState, useCallback, lazy, Suspense, useEffect } from 'react';
 import type { JSX } from 'react';
 import {
-  AlertCircle, ArrowLeft, Crown, Diff, Droplets, FileCode2, FileImage, FileOutput, FileText,
+  AlertCircle, ArrowLeft, Crown, Diff, Download, Droplets, FileCode2, FileImage, FileOutput, FileText,
   Files, ImageDown, ImagePlus, Images, Lock, MessageSquareText, Minimize2, ScanText, Scissors, Sheet, Sparkles, Table2, Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -138,6 +138,7 @@ function AppInner() {
   const [active, setActive] = useState<string | null>(() => parseHash());
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null>(null);
   const [isPro, setIsPro] = useState(() => DEMO_PRO_ENABLED && localStorage.getItem('ft-pro-active') === '1');
   const [licenseKey, setLicenseKey] = useState<string | null>(() => getStoredLicenseKey());
   const [licenseBusy, setLicenseBusy] = useState(false);
@@ -155,6 +156,28 @@ function AppInner() {
     localStorage.removeItem("ft-theme");
     document.documentElement.removeAttribute("data-theme");
   }, []);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as unknown as { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> });
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  const installApp = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") trackEvent("pwa_installed");
+    setInstallPrompt(null);
+  };
 
   const navigate = useCallback((id: string | null) => {
     setActive(id);
@@ -422,6 +445,11 @@ function AppInner() {
             <span className='topnav-plan' title={isPro || isTrial ? t("proActiveDevice") : isTokenUser ? t("tokenPackActive") : t("freeLeftToday", { done: remaining, limit })}>
               {isPro || isTrial ? <><Crown size={13} /> Pro</> : isTokenUser ? <><Zap size={13} /> {tokenBalance}</> : <><Zap size={13} /> {remaining}/{limit}</>}
             </span>
+            {installPrompt && (
+              <button className='topnav-install' onClick={installApp} title="アプリをインストール">
+                <Download size={14} /> インストール
+              </button>
+            )}
             <button className='topnav-feedback' onClick={() => setFeedbackOpen(true)} title="フィードバック" aria-label="フィードバック">
               <MessageSquareText size={15} />
             </button>
