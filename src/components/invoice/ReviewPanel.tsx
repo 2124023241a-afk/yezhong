@@ -161,10 +161,18 @@ export default function ReviewPanel({
         <div className="invoice-item-list">
           {items.length === 0 && (
             <div className="invoice-empty-state">
-              <p>{t("noItems")}</p>
-              <span>{t("noItemsGuide")}</span>
+              <span className="invoice-empty-icon"><FileUp size={30} /></span>
+              <strong>{t("noItems")}</strong>
+              <p>{t("noItemsGuide")}</p>
+              <div className="invoice-empty-steps">
+                <span>{t("guideUpload")}</span>
+                <i aria-hidden="true">→</i>
+                <span>{t("guideProcess")}</span>
+                <i aria-hidden="true">→</i>
+                <span>{t("guideExport")}</span>
+              </div>
               <button
-                className="btn-secondary"
+                className="btn-primary"
                 type="button"
                 onClick={() => document.querySelector(".invoice-upload")?.scrollIntoView({ behavior: "smooth", block: "start" })}
               >

@@ -2302,25 +2302,72 @@ button.home-upgrade:hover {
 .invoice-empty-state {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 12px;
-  border: none;
-  border-radius: var(--radius-sm);
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 44px 24px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.invoice-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 999px;
   background: var(--surface-2);
+  color: var(--accent-strong);
+}
+
+.invoice-empty-state strong {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .invoice-empty-state p {
   margin: 0;
-  color: var(--text);
-  font-size: 13.5px;
-  font-weight: 700;
+  max-width: 42ch;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.7;
 }
 
 .invoice-empty-state span {
   color: var(--text-muted);
   font-size: 12px;
   line-height: 1.6;
+}
+
+.invoice-empty-steps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.invoice-empty-steps span {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.invoice-empty-steps i {
+  font-style: normal;
+  color: var(--accent-strong);
+  font-size: 12px;
+}
+
+.invoice-empty-state .btn-primary {
+  min-height: 40px;
+  padding: 8px 22px;
+  margin-top: 4px;
 }
 
 .invoice-export p,
@@ -5291,14 +5338,6 @@ textarea:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--accent-strong);
   outline-offset: 2px;
-}
-
-.invoice-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 0;
 }
 
 .invoice-ledger-columns {
