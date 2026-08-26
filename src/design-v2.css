@@ -6953,6 +6953,16 @@ textarea:focus-visible,
   font-size: 11px;
   white-space: nowrap;
 }
+.invoice-stat-bump {
+  display: inline-block;
+  transform-origin: left center;
+  animation: statBump 0.45s ease;
+}
+@keyframes statBump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
 .invoice-help {
   margin-bottom: 4px;
   padding: 10px 14px;

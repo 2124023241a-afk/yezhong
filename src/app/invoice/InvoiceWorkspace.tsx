@@ -686,6 +686,23 @@ export default function InvoiceWorkspace() {
     return { processed, monthAmount, unpaid, pending };
   }, [clientAllItems]);
 
+  // マイルストーン: 累計処理件数が区切りを越えたら一度だけ祝う。
+  const celebrateMilestone = useCallback((processedCount: number) => {
+    const milestones = [10, 50, 100, 500, 1000];
+    const reached = milestones.find((m) => processedCount >= m);
+    if (!reached) return;
+    try {
+      const done = new Set<number>(JSON.parse(localStorage.getItem("ft-invoice-milestones") || "[]"));
+      if (done.has(reached)) return;
+      done.add(reached);
+      localStorage.setItem("ft-invoice-milestones", JSON.stringify([...done]));
+    } catch {
+      return;
+    }
+    toast("success", t("milestoneToast", { count: reached }));
+    trackEvent("invoice_milestone", { count: reached });
+  }, [t, toast]);
+
   const retryItem = useCallback(async (itemId: string) => {
     if (itemLocked(items.find((item) => item.id === itemId))) {
       toast("error", t("monthLockedError"));
@@ -883,7 +900,8 @@ export default function InvoiceWorkspace() {
       });
     }
     if (confirmed) learnLayout(confirmed);
-  }, [itemLocked, items, learnLayout, syncBatchStatuses, t, toast]);
+    celebrateMilestone(nextItems.filter((item) => item.status === "confirmed").length);
+  }, [celebrateMilestone, itemLocked, items, learnLayout, syncBatchStatuses, t, toast]);
 
   const togglePayment = useCallback((itemId: string, paid: boolean) => {
     const target = items.find((item) => item.id === itemId);
@@ -926,7 +944,8 @@ export default function InvoiceWorkspace() {
       }
     }
     if (count) toast("success", t("fileCount", { count }));
-  }, [clientItems, items, learnLayout, syncBatchStatuses, threshold, t, toast]);
+    celebrateMilestone(nextItems.filter((item) => item.status === "confirmed").length);
+  }, [celebrateMilestone, clientItems, items, learnLayout, syncBatchStatuses, threshold, t, toast]);
 
   const toggleLockMonth = useCallback((clientId: string, month: string) => {
     setLockedMonths((prev) => {
@@ -1667,7 +1686,7 @@ export default function InvoiceWorkspace() {
           <div className="invoice-stat">
             <span className="invoice-stat-icon"><CheckCheck size={15} /></span>
             <div>
-              <strong>{stats.processed}</strong>
+              <strong key={stats.processed} className="invoice-stat-bump">{stats.processed}</strong>
               <small>{t("statsProcessed")}</small>
             </div>
           </div>
