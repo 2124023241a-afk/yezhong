@@ -4,6 +4,7 @@ import {
   invoiceIssuerSummaryCsv,
   invoiceMonthSummaryCsv,
 } from "./csv";
+import { docTypeLabel, paymentStatusLabel, type LedgerRow, ledgerTotals } from "./ledger";
 import type { InvoiceBatch, InvoiceClient, InvoiceItem } from "./types";
 
 const DISCLAIMER = [
@@ -153,6 +154,100 @@ async function renderSummaryPdf(items: InvoiceItem[], header: string): Promise<A
   const buffer = new ArrayBuffer(saved.byteLength);
   new Uint8Array(buffer).set(saved);
   return buffer;
+}
+
+interface MonthlyClosePdfOptions {
+  clientName: string;
+  month: string;
+  closedAt?: string;
+}
+
+// 締め済み月報 PDF: a formal one-page monthly close report for delivery to
+// the client. Reuses the same canvas + pdf-lib approach as the ebunsho pack.
+export async function exportMonthlyClosePdf(rows: LedgerRow[], options: MonthlyClosePdfOptions): Promise<void> {
+  const { PDFDocument } = await import("pdf-lib");
+  const canvas = document.createElement("canvas");
+  canvas.width = 1680;
+  canvas.height = 1190;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is not available");
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#111827";
+  ctx.textBaseline = "top";
+  ctx.font = "bold 44px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  ctx.fillText("月次締めレポート", 40, 34);
+  ctx.font = "24px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  ctx.fillStyle = "#4b5563";
+  ctx.fillText(`顧客: ${options.clientName}`, 40, 98);
+  ctx.fillText(`対象月: ${options.month}`, 460, 98);
+  ctx.fillText(`締め日時: ${options.closedAt || new Date().toLocaleString("ja-JP")}`, 40, 132);
+
+  const colWidths = [170, 130, 420, 280, 260, 260];
+  const x0 = 40;
+  let y = 200;
+  ctx.fillStyle = "#f3f4f6";
+  ctx.fillRect(x0, y, colWidths.reduce((a, b) => a + b, 0), 52);
+  ctx.fillStyle = "#111827";
+  ctx.font = "bold 24px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  const labels = ["日付", "種別", "発行元", "番号", "金額", "支払状況"];
+  let x = x0;
+  for (let i = 0; i < labels.length; i++) {
+    ctx.fillText(labels[i], x + 8, y + 12);
+    x += colWidths[i];
+  }
+  y += 60;
+  ctx.font = "22px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  const maxRows = 13;
+  for (let index = 0; index < Math.min(rows.length, maxRows); index++) {
+    if (index % 2 === 1) {
+      ctx.fillStyle = "#f9fafb";
+      ctx.fillRect(x0, y, colWidths.reduce((a, b) => a + b, 0), 56);
+    }
+    ctx.fillStyle = "#111827";
+    x = x0;
+    const values = [
+      rows[index].date,
+      docTypeLabel(rows[index].docType),
+      truncate(rows[index].issuer, 18),
+      truncate(rows[index].number, 16),
+      rows[index].total,
+      paymentStatusLabel(rows[index].paymentStatus),
+    ];
+    for (let column = 0; column < values.length; column++) {
+      ctx.fillText(String(values[column]), x + 8, y + 5);
+      x += colWidths[column];
+    }
+    y += 56;
+  }
+  if (rows.length > maxRows) {
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "20px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+    ctx.fillText(`他 ${rows.length - maxRows} 件（CSVに全件記載されています）`, x0, y + 8);
+    y += 48;
+  }
+
+  const totals = ledgerTotals(rows);
+  y += 28;
+  ctx.fillStyle = "#111827";
+  ctx.font = "bold 26px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  ctx.fillText(`件数: ${totals.count}  合計金額: ¥${totals.total.toLocaleString("ja-JP")}  未入金残高: ¥${totals.unpaidTotal.toLocaleString("ja-JP")}`, x0, y);
+  ctx.fillStyle = "#6b7280";
+  ctx.font = "18px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  ctx.fillText("本レポートは書類整理の補助として作成されたものです。法律・税務・会計上の助言を構成しません。", 40, canvas.height - 62);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((value) => value ? resolve(value) : reject(new Error("PDF render failed")), "image/png");
+  });
+  const pdf = await PDFDocument.create();
+  const image = await pdf.embedPng(new Uint8Array(await blob.arrayBuffer()));
+  const page = pdf.addPage([842, 595]);
+  page.drawImage(image, { x: 0, y: 0, width: 842, height: 595 });
+  const saved = await pdf.save();
+  const buffer = new ArrayBuffer(saved.byteLength);
+  new Uint8Array(buffer).set(saved);
+  saveAs(new Blob([buffer], { type: "application/pdf" }), `monthly-close-${options.month}.pdf`);
 }
 
 export interface EbunshoExportOptions {

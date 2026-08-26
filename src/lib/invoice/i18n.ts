@@ -127,6 +127,8 @@ const ja = {
   templateUsageTip: "この版式が自動適用された回数です。使うほど精度が上がります",
   monthlyCloseExport: "月報を書き出す",
   monthlyCloseExportTip: "締め済みの月報（CSV）を書き出します",
+  monthlyClosePdf: "月報PDF",
+  monthlyClosePdfTip: "締め済みの月報をPDFで書き出します（顧客に渡す用）",
   copyTemplate: "コピー",
   templateCopied: "テンプレートをコピーしました",
   templateCopySuffix: "（コピー）",

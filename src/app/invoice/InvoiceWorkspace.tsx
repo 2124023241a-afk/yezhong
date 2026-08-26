@@ -84,7 +84,7 @@ import {
   exportInvoiceMoneyForwardCsv,
   exportInvoiceYayoiCsv,
 } from "../../lib/invoice/exporters";
-import { exportEbunshoPackage } from "../../lib/invoice/ebunsho";
+import { exportEbunshoPackage, exportMonthlyClosePdf } from "../../lib/invoice/ebunsho";
 import { buildInvoiceSummary, invoiceSummaryCsv } from "../../lib/invoice/summary";
 import {
   buildDuplicateMap,
@@ -1295,6 +1295,19 @@ export default function InvoiceWorkspace() {
     trackEvent("invoice_export", { format: "monthly_close", month });
   }, [activeClient, clientAllItems, t, templates, toast]);
 
+  const exportMonthlyClosePdfCb = useCallback(async (month: string) => {
+    const monthRows = clientAllItems.filter(
+      (item) => item.status === "confirmed" && (item.fields.issueDate || "").startsWith(month)
+    );
+    const rows = buildLedgerRows(monthRows, buildDuplicateMap(clientAllItems), templates);
+    await exportMonthlyClosePdf(rows, {
+      clientName: activeClient?.name || t("clients"),
+      month,
+    });
+    toast("success", t("monthlyCloseExport"));
+    trackEvent("invoice_export", { format: "monthly_close_pdf", month });
+  }, [activeClient, clientAllItems, t, templates, toast]);
+
   const applyIssuerMasterToAll = useCallback(() => {
     let changed = 0;
     const nextItems = items.map((item) => {
@@ -1739,6 +1752,7 @@ export default function InvoiceWorkspace() {
         onTogglePayment={togglePayment}
         onExportAllClients={exportAllClientsLedger}
         onExportMonthlyClose={exportMonthlyClose}
+        onExportMonthlyClosePdf={(month) => void exportMonthlyClosePdfCb(month)}
       />
       <CompliancePanel
         t={t}

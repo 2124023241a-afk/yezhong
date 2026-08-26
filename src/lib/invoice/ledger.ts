@@ -136,19 +136,19 @@ function csvCell(value: string | number): string {
   return /[",\n\r]/.test(neutralized) ? `"${neutralized.replace(/"/g, '""')}"` : neutralized;
 }
 
-function docTypeLabel(docType: InvoiceDocType): string {
+export function docTypeLabel(docType: InvoiceDocType): string {
   return docType === "receipt" ? "領収書" : docType === "invoice" ? "請求書" : "未判定";
 }
 
-function statusLabel(status: InvoiceItem["status"]): string {
+export function statusLabel(status: InvoiceItem["status"]): string {
   return status === "confirmed" ? "確認済み" : status === "review" ? "確認待ち" : status;
 }
 
-function duplicateLabel(reason: DuplicateMatch["reason"]): string {
+export function duplicateLabel(reason: DuplicateMatch["reason"]): string {
   return reason === "number" ? "同一番号" : "同額・同月";
 }
 
-function paymentStatusLabel(status: "unpaid" | "paid"): string {
+export function paymentStatusLabel(status: "unpaid" | "paid"): string {
   return status === "paid" ? "入金済み" : "未入金";
 }
 
