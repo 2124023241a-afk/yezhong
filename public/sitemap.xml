@@ -6,6 +6,11 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>%SITE_URL%/seo/bookkeeping-invoice-ocr.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>%SITE_URL%/seo/convert-pdf-to-word-without-uploading.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
@@ -71,6 +76,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>%SITE_URL%/seo/monthly-close-ledger.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>%SITE_URL%/seo/ocr-scanned-pdf-to-text.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
@@ -102,6 +112,11 @@
   </url>
   <url>
     <loc>%SITE_URL%/seo/receipt-scan-freee-csv.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/tax-accountant-ebookkeeping.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>

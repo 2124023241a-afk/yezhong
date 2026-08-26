@@ -1,5 +1,6 @@
-﻿import { Check, CheckCircle2, Clock, Crown, Globe, ShieldCheck, Sparkles, Table2, Zap } from "lucide-react";
+﻿import { Check, CheckCircle2, Clock, Crown, FileDown, Globe, ShieldCheck, Sparkles, Table2, Zap } from "lucide-react";
 import { DEMO_PRO_ENABLED, PLANS, PAYMENT_LINKS, SUPPORT_EMAIL, isConfiguredCheckout } from "../config/billing";
+import { exportImportGuidePdf } from "../lib/invoice/ebunsho";
 import type { Plan } from "../config/billing";
 import { OFFICE_MODULES } from "../config/modules";
 import { useToast } from "./useToast";
@@ -239,6 +240,9 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
             {t("taxProCta")}
           </button>
         )}
+        <button className="plan-cta ghost" onClick={() => void exportImportGuidePdf()}>
+          <FileDown size={14} /> {t("importGuideCta")}
+        </button>
       </section>
 
       <section className="pricing-ecosystem">

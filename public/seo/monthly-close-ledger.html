@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="index,follow" />
+    <title>月次締め・取引台帳の管理｜月報CSV・PDFを端末内で作成</title>
+    <meta name="description" content="取引台帳を月単位で締め、月報CSV・PDFを自動作成。未入金残高の管理にも対応。ファイルは端末から出ません。" />
+    <link rel="canonical" href="%SITE_URL%/seo/monthly-close-ledger.html" />
+    <meta property="og:title" content="月次締め・取引台帳の管理｜月報CSV・PDFを端末内で作成" />
+    <meta property="og:description" content="取引台帳を月単位で締め、月報CSV・PDFを自動作成。未入金残高の管理にも対応。ファイルは端末から出ません。" />
+    <meta property="og:url" content="%SITE_URL%/seo/monthly-close-ledger.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="%SITE_URL%/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="月次締め・取引台帳の管理｜月報CSV・PDFを端末内で作成" />
+    <meta name="twitter:description" content="取引台帳を月単位で締め、月報CSV・PDFを自動作成。未入金残高の管理にも対応。ファイルは端末から出ません。" />
+    <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
+    <script type="application/ld+json">
+    {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "月次締めとは何ですか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "取引台帳の対象月を確定し、その月の書類を修正できないようにする処理です。確定後に修正する場合は締めを解除します。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "月報はどの形式で出力できますか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "CSVとPDFの両方に対応しています。顧客に提出しやすい形式で書き出せます。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "未入金の管理はできますか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "はい。未入金の書類だけを絞り込み、回収予定表としてCSVで書き出せます。"
+      }
+    }
+  ]
+}
+    </script>
+    
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body { font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: #f4f7f5; color: #14201b; line-height: 1.65; }
+      .wrap { max-width: 860px; margin: 0 auto; padding: 40px 22px 72px; }
+      .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 34px; flex-wrap: wrap; }
+      .brand { font-weight: 700; font-size: 17px; letter-spacing: 0; }
+      .brand span { color: #155f45; }
+      .nav a { color: #46534d; text-decoration: none; font-size: 14px; margin-left: 16px; }
+      h1 { font-size: 34px; line-height: 1.15; letter-spacing: 0; margin-bottom: 14px; }
+      .lead { font-size: 17px; color: #46534d; margin-bottom: 28px; }
+      .cta { display: inline-block; background: #155f45; color: #fff; border-radius: 8px; padding: 12px 18px; font-weight: 600; text-decoration: none; margin-bottom: 34px; }
+      section { background: #fff; border: 1px solid #d8dfdc; border-radius: 8px; padding: 22px 24px; margin-bottom: 18px; }
+      h2 { font-size: 21px; letter-spacing: 0; margin-bottom: 12px; }
+      p { color: #374151; margin-bottom: 10px; }
+      ol, ul { margin: 10px 0 12px 22px; color: #374151; }
+      li { margin-bottom: 6px; }
+      code { background: #e6efe9; color: #173c2e; border-radius: 4px; padding: 1px 6px; font-size: 13px; }
+      .note { background: #eaf3ee; border-left: 3px solid #155f45; padding: 12px 14px; border-radius: 4px; margin-top: 12px; }
+      .faq-item { margin-bottom: 14px; }
+      .faq-item strong { display: block; margin-bottom: 4px; }
+      footer { margin-top: 28px; color: #6b7280; font-size: 13px; }
+      footer a { color: #155f45; text-decoration: none; margin-right: 12px; }
+      @media (max-width: 640px) { h1 { font-size: 27px; } .wrap { padding: 24px 16px 56px; } }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div class="brand">書類<span>AI</span></div>
+        <nav class="nav">
+          <a href="%SITE_URL%/">すべてのツール</a>
+          <a href="%SITE_URL%/#/pricing">料金</a>
+        </nav>
+      </header>
+
+      <h1>月次締めと取引台帳の管理</h1>
+      <p class="lead">書類AIの取引台帳は、月単位で締め処理ができます。締めると修正を防止でき、月報CSV・PDFを顧客に提出できます。</p>
+      <a class="cta" href="%SITE_URL%/#/invoice">請求書AIを開く</a>
+
+      <section>
+        <h2>できること</h2>
+        <ul>
+          <li>取引台帳を日付・発行元・科目・支払状況で絞り込み。</li>
+          <li>月次締めで修正を防止し帳簿を確定。</li>
+          <li>月報CSV・PDFをワンクリック作成。</li>
+          <li>未入金残高と回収予定表を管理。</li>
+          <li>ファイルは端末から出ません。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>使い方</h2>
+        <ol>
+          <li>請求書AIで書類を処理します。</li>
+          <li>台帳で対象月を選び「この月を締める」を押します。</li>
+          <li>月報をCSVまたはPDFで書き出します。</li>
+        </ol>
+        
+      </section>
+
+      <section>
+        <h2>プライバシーとファイルの取り扱い</h2>
+        <p>変換はすべてブラウザ内で実行され、ファイルはサーバーにアップロードされません。無料ユーザーは毎日3回のPro変換と7日間のProトライアルを利用できます。</p>
+      </section>
+
+      <section>
+        <h2>よくある質問</h2>
+        <div class="faq-item">
+          <strong>月次締めとは何ですか？</strong>
+          <p>取引台帳の対象月を確定し、その月の書類を修正できないようにする処理です。確定後に修正する場合は締めを解除します。</p>
+        </div>
+        <div class="faq-item">
+          <strong>月報はどの形式で出力できますか？</strong>
+          <p>CSVとPDFの両方に対応しています。顧客に提出しやすい形式で書き出せます。</p>
+        </div>
+        <div class="faq-item">
+          <strong>未入金の管理はできますか？</strong>
+          <p>はい。未入金の書類だけを絞り込み、回収予定表としてCSVで書き出せます。</p>
+        </div>
+      </section>
+
+      <footer>
+        <a href="%SITE_URL%/">書類AI</a>
+        <a href="%SITE_URL%/#/legal">利用規約・プライバシー・特定商取引法</a>
+        <a href="%SITE_URL%/#/pricing">料金</a>
+      </footer>
+    </div>
+  </body>
+</html>

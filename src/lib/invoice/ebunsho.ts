@@ -162,6 +162,93 @@ interface MonthlyClosePdfOptions {
   closedAt?: string;
 }
 
+// 事務所向け導入ガイド PDF: brand + workflow + privacy, delivered as a
+// downloadable one-pager for tax accountants and bookkeeping firms.
+export async function exportImportGuidePdf(): Promise<void> {
+  const { PDFDocument } = await import("pdf-lib");
+  const W = 1680;
+  const H = 1190;
+  const renderPage = (draw: (ctx: CanvasRenderingContext2D) => void): Promise<Uint8Array> => {
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas is not available");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    draw(ctx);
+    return new Promise<Uint8Array>((resolve, reject) => {
+      canvas.toBlob(async (blob) => {
+        if (!blob) return reject(new Error("PDF render failed"));
+        const pdf = await PDFDocument.create();
+        const image = await pdf.embedPng(new Uint8Array(await blob.arrayBuffer()));
+        const page = pdf.addPage([842, 595]);
+        page.drawImage(image, { x: 0, y: 0, width: 842, height: 595 });
+        const saved = await pdf.save();
+        const buffer = new ArrayBuffer(saved.byteLength);
+        new Uint8Array(buffer).set(saved);
+        resolve(new Uint8Array(buffer));
+      }, "image/png");
+    });
+  };
+  const font = "bold 40px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  const font2 = "26px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  const font3 = "22px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+  const stamp = "#a83b2c";
+  const green = "#4a6345";
+  const muted = "#6b7280";
+
+  const page1 = await renderPage((ctx) => {
+    ctx.fillStyle = green;
+    ctx.font = font;
+    ctx.textBaseline = "top";
+    ctx.fillText("書類AI 導入ガイド", 60, 70);
+    ctx.fillStyle = stamp;
+    ctx.font = font2;
+    ctx.fillText("経理の書類仕事を、端末の外に一歩も出さずに。", 60, 150);
+    ctx.fillStyle = muted;
+    ctx.font = font3;
+    ctx.fillText("請求書・領収書のOCR、確認、書き出し、月次締めまで、すべてブラウザ内で完結します。", 60, 210);
+    ctx.fillText("アップロードはありません。書類データは一度もサーバーに送信されません。", 60, 248);
+    const steps = [
+      ["1", "書類を選ぶ", "PDF / 画像をブラウザに読み込み。複数一括対応。"],
+      ["2", "端末内でOCR", "読み取りエンジンもこの端末で実行。明細行・税率も自動抽出。"],
+      ["3", "確認して修正", "抽出結果を確認画面でチェック。版式は自動学習で次回から高精度。"],
+      ["4", "書き出し", "freee・弥生・マネーフワード用CSV、Excel、PDF。"],
+      ["5", "月次締め", "台帳を月単位で締め、月報CSV・PDFを顧客に提出。"],
+    ];
+    let y = 360;
+    for (const [no, title, desc] of steps) {
+      ctx.fillStyle = green;
+      ctx.beginPath();
+      ctx.arc(100, y + 22, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 24px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
+      ctx.fillText(no, 90, y + 12);
+      ctx.fillStyle = "#111827";
+      ctx.font = font2;
+      ctx.fillText(title, 150, y);
+      ctx.fillStyle = muted;
+      ctx.font = font3;
+      ctx.fillText(desc, 150, y + 44);
+      y += 130;
+    }
+    ctx.fillStyle = stamp;
+    ctx.font = font3;
+    ctx.fillText("ファイルは端末内で処理されます。ご安心してご利用ください。", 60, H - 80);
+  });
+
+  const pdf = await PDFDocument.create();
+  const image = await pdf.embedPng(new Uint8Array(page1));
+  const page = pdf.addPage([842, 595]);
+  page.drawImage(image, { x: 0, y: 0, width: 842, height: 595 });
+  const saved = await pdf.save();
+  const buffer = new ArrayBuffer(saved.byteLength);
+  new Uint8Array(buffer).set(saved);
+  saveAs(new Blob([buffer], { type: "application/pdf" }), "shorui-ai-intro-guide.pdf");
+}
+
 // 締め済み月報 PDF: a formal one-page monthly close report for delivery to
 // the client. Reuses the same canvas + pdf-lib approach as the ebunsho pack.
 export async function exportMonthlyClosePdf(rows: LedgerRow[], options: MonthlyClosePdfOptions): Promise<void> {

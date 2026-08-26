@@ -190,6 +190,7 @@ const ja = {
   complianceDesc: "インボイス制度・電子帳簿保存法・会計ソフト連携まで、実務の要件に沿った機能をこの端末内で完結します。",
   taxProPrice: "事務所向けの料金はお問い合わせください。",
   taxProCta: "料金プランを見る",
+  importGuideCta: "導入ガイドPDFをダウンロード",
   taxProFeaturesTitle: "記帳代行・事務所向けの特長",
   taxProFeatures: "顧客単位の完全分離管理、1日100枚以上のバッチ処理、複数顧客の一括集計・帳簿化、freee・弥生への即時書き出し、優先サポート・導入支援",
   ecosystemTitle: "会計ソフトの「前段処理」として",
