@@ -1628,6 +1628,20 @@ export default function InvoiceWorkspace() {
   return (
     <div className="invoice-workspace">
       <InvoiceHeader t={t} clientName={clientName} planLabel={planLabel} quotaLabel={quotaLabel} />
+      <nav className="invoice-quicknav" aria-label={t("quicknav")}>
+        {[
+          [".invoice-upload", t("uploadTitle")],
+          [".invoice-review", t("review")],
+          [".invoice-templates", t("templates")],
+          [".invoice-export", t("exportGroupFile")],
+          [".invoice-ledger", t("ledger")],
+          [".invoice-compliance", t("complianceTitle")],
+        ].map(([selector, label]) => (
+          <button key={selector as string} type="button" onClick={() => scrollToPanel(selector as string)}>
+            {label as string}
+          </button>
+        ))}
+      </nav>
       {isEmptyWorkspace && (
         <div className="invoice-sample-banner">
           <span className="invoice-sample-icon"><Sparkles size={15} /></span>

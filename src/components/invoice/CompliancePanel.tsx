@@ -87,16 +87,21 @@ export default function CompliancePanel({
           <h3><Archive size={15} /> {t("complianceTitle")}</h3>
           <p className="invoice-compliance-note">{t("complianceSummary")}</p>
           <div className="invoice-check-list">
-            {checklist.map((label, index) => (
-              <label key={label}>
-                <input
-                  type="checkbox"
-                  checked={!!checked[index]}
-                  onChange={(e) => setChecked((prev) => ({ ...prev, [index]: e.target.checked }))}
-                />
-                <span>{label}</span>
-              </label>
-            ))}
+            <details>
+              <summary>{t("complianceChecklist")}</summary>
+              <div>
+                {checklist.map((label, index) => (
+                  <label key={label}>
+                    <input
+                      type="checkbox"
+                      checked={!!checked[index]}
+                      onChange={(e) => setChecked((prev) => ({ ...prev, [index]: e.target.checked }))}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </details>
           </div>
           <button onClick={onExportEbunsho} disabled={!exportableCount || exporting}>
             {exporting ? t("processing") : <><Archive size={14} /> {t("complianceExport")}</>}
@@ -153,61 +158,64 @@ export default function CompliancePanel({
               <Trash2 size={13} /> {t("metadataDelete")}
             </button>
           </div>
-          <div className="invoice-backup-actions">
-            <button className="btn-secondary" onClick={onBackupData}>
-              <Download size={13} /> {t("backupData")}
+          <details className="invoice-data-manage">
+            <summary><Database size={13} /> {t("dataManage")}</summary>
+            <div className="invoice-backup-actions">
+              <button className="btn-secondary" onClick={onBackupData}>
+                <Download size={13} /> {t("backupData")}
+              </button>
+              <label className="btn-secondary invoice-restore-label">
+                <Upload size={13} /> {t("restoreData")}
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) onRestoreData(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <button className="btn-secondary" onClick={onEncryptedBackup}>
+                <Lock size={13} /> {t("encryptedBackup")}
+              </button>
+              <label className="btn-secondary invoice-restore-label">
+                <Lock size={13} /> {t("encryptedRestore")}
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) onEncryptedRestore(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+            <p className="invoice-compliance-note">{t("backupGuideNote")}</p>
+            <h4 className="invoice-corrections-title"><ShieldCheck size={13} /> {t("corrections")}</h4>
+            <div className="invoice-corrections">
+              {corrections.length === 0 && <p>{t("noCorrections")}</p>}
+              {corrections.slice(0, 8).map((entry) => {
+                const labelKey = FIELD_LABELS[entry.field];
+                return (
+                  <div key={entry.id} className="invoice-correction-row">
+                    <span className="invoice-correction-field">{labelKey ? t(labelKey) : entry.field}</span>
+                    <span className="invoice-correction-value" title={`${entry.from} -> ${entry.to}`}>
+                      {entry.from || "—"} → {entry.to || "—"}
+                    </span>
+                    <time>{entry.at.slice(0, 10)}</time>
+                  </div>
+                );
+              })}
+            </div>
+            <button className="btn-secondary" onClick={onClearCorrections} disabled={!corrections.length}>
+              <Trash2 size={13} /> {t("clearData")}
             </button>
-            <label className="btn-secondary invoice-restore-label">
-              <Upload size={13} /> {t("restoreData")}
-              <input
-                type="file"
-                accept="application/json,.json"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) onRestoreData(file);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-            <button className="btn-secondary" onClick={onEncryptedBackup}>
-              <Lock size={13} /> {t("encryptedBackup")}
+            <button className="btn-secondary invoice-danger-button" onClick={onClearAllData}>
+              <Trash2 size={13} /> {t("clearAllData")}
             </button>
-            <label className="btn-secondary invoice-restore-label">
-              <Lock size={13} /> {t("encryptedRestore")}
-              <input
-                type="file"
-                accept="application/json,.json"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) onEncryptedRestore(file);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          </div>
-          <p className="invoice-compliance-note">{t("backupGuideNote")}</p>
-          <h4 className="invoice-corrections-title"><ShieldCheck size={13} /> {t("corrections")}</h4>
-          <div className="invoice-corrections">
-            {corrections.length === 0 && <p>{t("noCorrections")}</p>}
-            {corrections.slice(0, 8).map((entry) => {
-              const labelKey = FIELD_LABELS[entry.field];
-              return (
-                <div key={entry.id} className="invoice-correction-row">
-                  <span className="invoice-correction-field">{labelKey ? t(labelKey) : entry.field}</span>
-                  <span className="invoice-correction-value" title={`${entry.from} -> ${entry.to}`}>
-                    {entry.from || "—"} → {entry.to || "—"}
-                  </span>
-                  <time>{entry.at.slice(0, 10)}</time>
-                </div>
-              );
-            })}
-          </div>
-          <button className="btn-secondary" onClick={onClearCorrections} disabled={!corrections.length}>
-            <Trash2 size={13} /> {t("clearData")}
-          </button>
-          <button className="btn-secondary invoice-danger-button" onClick={onClearAllData}>
-            <Trash2 size={13} /> {t("clearAllData")}
-          </button>
+          </details>
         </div>
 
         <div className="invoice-compliance-block invoice-issuer-master-block">
