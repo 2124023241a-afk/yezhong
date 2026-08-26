@@ -7194,7 +7194,7 @@ textarea:focus-visible,
   color: var(--stamp);
 }
 .recent-arrow {
-  color: var(--text);
+  color: var(--bg);
 }
 .recent-chip:hover .recent-arrow {
   color: var(--stamp) !important;
