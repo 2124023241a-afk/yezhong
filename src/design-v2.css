@@ -7185,13 +7185,16 @@ textarea:focus-visible,
   background: var(--accent-soft) !important;
 }
 
-/* 最近使用板块: 中性图标 + 红色 hover, 不使用绿色 */
+/* 最近使用板块: 深色图标 + 红色 hover, 不使用绿色 */
 .recent-chip .catalog-icon {
   background: var(--surface-2);
-  color: var(--text-muted);
+  color: var(--text);
 }
 .recent-chip:hover .catalog-icon {
   color: var(--stamp);
+}
+.recent-arrow {
+  color: var(--text);
 }
 .recent-chip:hover .recent-arrow {
   color: var(--stamp) !important;
