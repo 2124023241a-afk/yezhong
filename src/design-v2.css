@@ -6837,6 +6837,78 @@ textarea:focus-visible,
 }
 
 /* ============================================================
+   2026-08-24 請求書AI 工作区排版重设计
+   Clear two-column assignment, sane panel order (確認 → 書き出し
+   → 台帳 → コンプライアンス), compact upload zone.
+   ============================================================ */
+.invoice-workspace {
+  grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  gap: 16px 20px;
+}
+.invoice-upload {
+  grid-column: 1;
+  grid-row: 1;
+}
+.invoice-review {
+  grid-column: 2;
+  grid-row: 1;
+}
+.invoice-client {
+  grid-column: 1;
+  grid-row: 2;
+}
+.invoice-export {
+  grid-column: 2;
+  grid-row: 2;
+}
+.invoice-templates {
+  grid-column: 1;
+  grid-row: 3;
+}
+.invoice-ledger {
+  grid-column: 2;
+  grid-row: 3;
+}
+.invoice-compliance {
+  grid-column: 2;
+  grid-row: 4;
+}
+.invoice-disclaimer {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+/* Compact upload zone inside the narrow column */
+.invoice-upload .drop-zone {
+  padding: 26px 18px;
+  min-height: 150px;
+}
+.invoice-upload .drop-icon-wrap {
+  margin-bottom: 8px;
+}
+.invoice-upload .drop-zone .format-tags {
+  margin-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .invoice-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .invoice-client,
+  .invoice-upload,
+  .invoice-templates,
+  .invoice-review,
+  .invoice-export,
+  .invoice-ledger,
+  .invoice-compliance,
+  .invoice-disclaimer {
+    grid-column: 1;
+  }
+}
+
+/* ============================================================
    2026-08-24 请求书工作区体验优化
    ============================================================ */
 .invoice-quicknav {

@@ -1673,17 +1673,6 @@ export default function InvoiceWorkspace() {
           <button className="btn-demo" onClick={() => { try { localStorage.setItem("ft-invoice-last-backup", String(Date.now())); } catch {} window.location.reload(); }}>{t("backupDismiss")}</button>
         </div>
       )}
-      <ClientPanel
-        t={t}
-        clients={clients}
-        multiClientAllowed={multiClientAllowed}
-        activeClientId={activeClientId}
-        onSelect={selectClient}
-        onCreate={createClient}
-        onUpdate={updateClient}
-        onDelete={deleteClient}
-        onError={(message) => toast("error", message)}
-      />
       <UploadPanel
         t={t}
         filesCount={items.filter((item) => item.clientId === activeClientId).length}
@@ -1727,6 +1716,17 @@ export default function InvoiceWorkspace() {
         onConfirmAll={confirmHighConfidence}
         onRetry={retryItem}
         onReplaceFile={replaceItemFile}
+      />
+      <ClientPanel
+        t={t}
+        clients={clients}
+        multiClientAllowed={multiClientAllowed}
+        activeClientId={activeClientId}
+        onSelect={selectClient}
+        onCreate={createClient}
+        onUpdate={updateClient}
+        onDelete={deleteClient}
+        onError={(message) => toast("error", message)}
       />
       <TemplatePanel
         t={t}
