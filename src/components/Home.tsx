@@ -1,6 +1,7 @@
-import { ArrowRight, FileText, Plus, ShieldCheck } from "lucide-react";
+import { ArrowRight, Camera, FileText, Plus, Share2, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAppLocale } from "./useAppLocale";
+import { useToast } from "./useToast";
 import SharedFiles from "./SharedFiles";
 import IndustryPacks from "./IndustryPacks";
 
@@ -41,6 +42,7 @@ interface Props {
   onCreate: () => void;
   onCreateIndustry: (industryId: string) => void;
   onPrivacy: () => void;
+  onQuickCapture: () => void;
   proRemaining: number;
   proLimit: number;
   isPro: boolean;
@@ -59,6 +61,7 @@ export default function Home({
   onCreate,
   onCreateIndustry,
   onPrivacy,
+  onQuickCapture,
   proRemaining,
   proLimit,
   isPro,
@@ -68,6 +71,22 @@ export default function Home({
   recentIds,
 }: Props) {
   const { t } = useAppLocale();
+  const { toast } = useToast();
+
+  const shareHandler = async () => {
+    const text = `${t("appName")} - ${t("shareToolDesc")}`;
+    const url = window.location.origin;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: t("appName"), text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      toast("success", t("shareCopied"));
+    } catch {
+      // user dismissed or clipboard unavailable
+    }
+  };
   const groupTitle = (key: string) => {
     switch (key) {
       case "pdf": return t("groupPdf");
@@ -124,6 +143,16 @@ export default function Home({
               <Plus size={16} />
               <span>{t("createDoc")}</span>
               <ArrowRight size={14} />
+            </button>
+          </div>
+          <div className="home-utility-row">
+            <button className="home-utility-btn" type="button" onClick={onQuickCapture}>
+              <Camera size={14} />
+              <span>{t("captureEntry")}</span>
+            </button>
+            <button className="home-utility-btn" type="button" onClick={() => void shareHandler()}>
+              <Share2 size={14} />
+              <span>{t("shareTool")}</span>
             </button>
           </div>
         </div>

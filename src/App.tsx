@@ -497,6 +497,12 @@ function AppInner() {
                 onInvoice={() =>navigate('invoice')}
                 onCreate={() =>navigate('create')}
                 onPrivacy={() =>navigate('privacy')}
+                onQuickCapture={() => {
+                  try {
+                    sessionStorage.setItem("ft-open-camera", "1");
+                  } catch {}
+                  navigate('invoice');
+                }}
                 onCreateIndustry={(industryId) => {
                   try {
                     localStorage.setItem("ft-industry", industryId);

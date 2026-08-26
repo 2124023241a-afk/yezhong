@@ -179,6 +179,23 @@ export default function InvoiceWorkspace() {
   const [customCategoryMap, setCustomCategoryMap] = useState<CustomCategoryMap>({});
   const [activeIndex, setActiveIndex] = useState(0);
   const [dataReady, setDataReady] = useState(false);
+
+  // 撮影からのショートカット: ホームの「領収書を撮影」から来た場合、
+  // 準備ができたらカメラ入力を自動で開く。
+  useEffect(() => {
+    if (!dataReady) return;
+    let openCamera = false;
+    try {
+      openCamera = sessionStorage.getItem("ft-open-camera") === "1";
+      if (openCamera) sessionStorage.removeItem("ft-open-camera");
+    } catch {}
+    if (!openCamera) return;
+    const timer = window.setTimeout(() => {
+      const input = document.querySelector<HTMLInputElement>(".invoice-camera input");
+      input?.click();
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [dataReady]);
   const [processing, setProcessing] = useState(false);
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
