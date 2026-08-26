@@ -103,7 +103,9 @@ export function invoiceFreeeCsv(items: InvoiceItem[]): string {
     ] as (string | number)[];
     const details = item.detailRows?.filter((row) => row.itemName.trim() || amountNumber(row.amount)) || [];
     if (details.length) {
-      return details.map((row) => [
+      const detailSum = details.reduce((acc, row) => acc + amountNumber(row.amount) || (row.quantity && row.unitPrice ? amountNumber(row.quantity) * amountNumber(row.unitPrice) : 0), 0);
+      const target = amountNumber(item.fields.subtotal || item.fields.amount || item.fields.total);
+      const balanced = details.map((row) => [
         ...base,
         row.taxRate || item.fields.taxRate || "10%",
         amountNumber(row.amount) || (row.quantity && row.unitPrice ? amountNumber(row.quantity) * amountNumber(row.unitPrice) : ""),
@@ -113,6 +115,19 @@ export function invoiceFreeeCsv(items: InvoiceItem[]): string {
         "",
         "",
       ]);
+      if (target > 0 && detailSum !== target) {
+        balanced.push([
+          ...base,
+          item.fields.taxRate || "10%",
+          target - detailSum,
+          "",
+          memoFor(item) + "（差額調整）",
+          "",
+          "",
+          "",
+        ]);
+      }
+      return balanced;
     }
     const breakdown = item.taxBreakdown?.filter((entry) => amountNumber(entry.amount) > 0) || [];
     if (breakdown.length >= 2) {

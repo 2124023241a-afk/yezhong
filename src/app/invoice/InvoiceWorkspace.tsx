@@ -661,7 +661,17 @@ export default function InvoiceWorkspace() {
     }
   }, [activeClientId, clients, scheduleMetadataCountRefresh, t]);
 
+  const monthOfItem = (item: InvoiceItem): string => (item.fields.issueDate || "").slice(0, 7);
+  const itemLocked = useCallback(
+    (item: InvoiceItem | undefined): boolean => !!item && isMonthLocked(lockedMonths, item.clientId, monthOfItem(item)),
+    [lockedMonths]
+  );
+
   const retryItem = useCallback(async (itemId: string) => {
+    if (itemLocked(items.find((item) => item.id === itemId))) {
+      toast("error", t("monthLockedError"));
+      return;
+    }
     const unlimited = isPro || isTrial || invoicePlan === "invoice_pro";
     const tokenPackEnabled = invoicePlan === "invoice_tokens";
     if (!unlimited) {
@@ -683,7 +693,7 @@ export default function InvoiceWorkspace() {
         consumeInvoiceUsage();
       }
     }
-  }, [consumeInvoiceToken, invoicePlan, isPro, isTrial, openUpgrade, processOne, t, toast]);
+  }, [consumeInvoiceToken, invoicePlan, isPro, isTrial, openUpgrade, processOne, t, toast, itemLocked, items]);
 
   const replaceItemFile = useCallback((itemId: string, file: File) => {
     if (!isInvoiceFileSupported(file)) {
@@ -833,12 +843,6 @@ export default function InvoiceWorkspace() {
     toast("info", t("layoutLearned"));
     trackEvent("template_learned");
   }, [activeClientId, t, toast]);
-
-  const monthOfItem = (item: InvoiceItem): string => (item.fields.issueDate || "").slice(0, 7);
-  const itemLocked = useCallback(
-    (item: InvoiceItem | undefined): boolean => !!item && isMonthLocked(lockedMonths, item.clientId, monthOfItem(item)),
-    [lockedMonths]
-  );
 
   const confirmItem = useCallback((itemId: string) => {
     const confirmedTarget = items.find((item) => item.id === itemId);
@@ -1018,7 +1022,7 @@ export default function InvoiceWorkspace() {
 
   const batchApplyField = useCallback((field: InvoiceFieldKey, value: string) => {
     if (!activeClientId) return;
-    const targets = items.filter((item) => item.clientId === activeClientId && item.status === "review");
+    const targets = items.filter((item) => item.clientId === activeClientId && item.status === "review" && !itemLocked(item));
     if (!targets.length) return;
     const now = new Date().toISOString();
     const newCorrections: CorrectionLogEntry[] = [];
@@ -1039,7 +1043,7 @@ export default function InvoiceWorkspace() {
     }
     setItems((prev) =>
       prev.map((item) =>
-        item.clientId === activeClientId && item.status === "review"
+        item.clientId === activeClientId && item.status === "review" && !itemLocked(item)
           ? {
               ...item,
               fields: { ...item.fields, [field]: value },
@@ -1052,7 +1056,7 @@ export default function InvoiceWorkspace() {
     );
     toast("success", t("batchApplied", { count: targets.length }));
     trackEvent("invoice_batch_apply", { field });
-  }, [activeClientId, clients, corrections, items, scheduleMetadataCountRefresh, t, toast]);
+  }, [activeClientId, clients, corrections, itemLocked, items, scheduleMetadataCountRefresh, t, toast]);
 
   const saveTemplate = useCallback((name: string) => {
     const current = clientItems[activeIndex];
@@ -1311,7 +1315,7 @@ export default function InvoiceWorkspace() {
   const applyIssuerMasterToAll = useCallback(() => {
     let changed = 0;
     const nextItems = items.map((item) => {
-      if (item.clientId !== activeClientId || (item.status !== "review" && item.status !== "confirmed")) {
+      if (item.clientId !== activeClientId || (item.status !== "review" && item.status !== "confirmed") || itemLocked(item)) {
         return item;
       }
       const profile = findIssuerProfile(issuerMasterRef.current, item.fields.issuer, activeClientId);
@@ -1336,7 +1340,7 @@ export default function InvoiceWorkspace() {
     setItems(nextItems);
     toast("success", t("fileCount", { count: changed }));
     trackEvent("issuer_master_batch_apply", { count: changed });
-  }, [activeClientId, items, t, toast]);
+  }, [activeClientId, itemLocked, items, t, toast]);
 
   const exportEbunsho = useCallback(async () => {
     if (!exportable.length) {
