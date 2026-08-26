@@ -7475,6 +7475,7 @@ textarea:focus-visible,
 .trial-strip.over {
   background: var(--cta-soft);
   border-bottom-color: var(--cta-line);
+  color: var(--cta);
 }
 .trial-strip.over svg {
   color: var(--cta);
