@@ -6842,36 +6842,35 @@ textarea:focus-visible,
    → 台帳 → コンプライアンス), compact upload zone.
    ============================================================ */
 .invoice-workspace {
-  grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
-  gap: 16px 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  max-width: 1120px;
 }
-.invoice-upload {
+.invoice-header,
+.invoice-quicknav,
+.invoice-sample-banner,
+.invoice-backup-reminder,
+.invoice-upload,
+.invoice-client,
+.invoice-templates,
+.invoice-review,
+.invoice-export,
+.invoice-ledger,
+.invoice-compliance,
+.invoice-disclaimer {
   grid-column: 1;
-  grid-row: 1;
 }
-.invoice-review {
-  grid-column: 2;
-  grid-row: 1;
+
+/* Full-width upload zone */
+.invoice-upload .drop-zone {
+  padding: 34px 24px;
+  min-height: 170px;
 }
-.invoice-client {
-  grid-column: 1;
-  grid-row: 2;
+.invoice-upload .drop-zone .format-tags {
+  margin-top: 8px;
 }
-.invoice-export {
-  grid-column: 2;
-  grid-row: 2;
-}
-.invoice-templates {
-  grid-column: 1;
-  grid-row: 3;
-}
-.invoice-ledger {
-  grid-column: 2;
-  grid-row: 3;
-}
-.invoice-compliance {
-  grid-column: 2;
-  grid-row: 4;
+.invoice-upload .drop-icon-wrap {
+  margin-bottom: 8px;
 }
 .invoice-disclaimer {
   grid-column: 1 / -1;

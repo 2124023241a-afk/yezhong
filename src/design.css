@@ -1519,43 +1519,11 @@ button.back-btn {
 
 .invoice-header {
   grid-column: 1 / -1;
-  grid-row: 1;
   padding-bottom: 18px;
 }
 
 .invoice-client {
   grid-column: 1;
-  grid-row: 2;
-}
-
-.invoice-upload {
-  grid-column: 1;
-  grid-row: 3;
-}
-
-.invoice-templates {
-  grid-column: 1;
-  grid-row: 4;
-}
-
-.invoice-review {
-  grid-column: 2;
-  grid-row: 2 / span 2;
-}
-
-.invoice-export {
-  grid-column: 2;
-  grid-row: 4;
-}
-
-.invoice-compliance {
-  grid-column: 2;
-  grid-row: 5;
-}
-
-.invoice-disclaimer {
-  grid-column: 1 / -1;
-  grid-row: 6;
 }
 
 .invoice-client-head,
