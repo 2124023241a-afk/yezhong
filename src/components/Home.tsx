@@ -40,6 +40,7 @@ interface Props {
   onInvoice: () => void;
   onCreate: () => void;
   onCreateIndustry: (industryId: string) => void;
+  onPrivacy: () => void;
   proRemaining: number;
   proLimit: number;
   isPro: boolean;
@@ -57,6 +58,7 @@ export default function Home({
   onInvoice,
   onCreate,
   onCreateIndustry,
+  onPrivacy,
   proRemaining,
   proLimit,
   isPro,
@@ -148,6 +150,15 @@ export default function Home({
           </div>
         </div>
       </section>
+
+      <button className="home-privacy-banner" type="button" onClick={onPrivacy}>
+        <span className="home-privacy-icon"><ShieldCheck size={16} /></span>
+        <span className="home-privacy-copy">
+          <strong>{t("privacyBannerTitle")}</strong>
+          <small>{t("privacyBannerDesc")}</small>
+        </span>
+        <span className="home-privacy-cta">{t("privacyBannerCta")} <ArrowRight size={13} /></span>
+      </button>
 
       {recent.length > 0 && (
         <section className="home-recent">

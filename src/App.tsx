@@ -16,6 +16,7 @@ import FeedbackModal from './components/FeedbackModal';
 import PricingPage from './components/PricingPage';
 import PricingModal from './components/PricingModal';
 import LegalPage from './components/LegalPage';
+import PrivacyPage from './components/PrivacyPage';
 import { DEMO_PRO_ENABLED, TOKEN_PACK_CONVERSIONS } from './config/billing';
 import {
   activateLicense as activateLicenseApi,
@@ -88,6 +89,7 @@ const cardTools = allTools.map((t) =>({ id: t.id, name: t.name, icon: t.icon, de
 const STATIC_ROUTES: Record<string, string | null> = {
   "/pricing": "pricing",
   "/legal": "legal",
+  "/privacy": "privacy",
   "/invoice": "invoice",
   "/create": "create",
 };
@@ -105,7 +107,7 @@ function parseHash(): string | null {
 
 function activeToHash(active: string | null): string {
   if (!active) return "#/";
-  if (active === "pricing" || active === "legal" || active === "invoice" || active === "create") return "#/" + active;
+  if (active === "pricing" || active === "legal" || active === "privacy" || active === "invoice" || active === "create") return "#/" + active;
   return "#/tool/" + active;
 }
 
@@ -440,6 +442,7 @@ function AppInner() {
             <button className={'topnav-link ' + (active === 'invoice' ? 'active' : '')} aria-current={active === 'invoice' ? 'page' : undefined} onClick={() =>navigate('invoice')}>{t("invoice")}</button>
             <button className={'topnav-link ' + (active === 'pricing' ? 'active' : '')} aria-current={active === 'pricing' ? 'page' : undefined} onClick={() =>navigate('pricing')}>{t("plans")}{isPro && <span className='topnav-pro'>{t("active")}</span>}</button>
             <button className={'topnav-link ' + (active === 'legal' ? 'active' : '')} aria-current={active === 'legal' ? 'page' : undefined} onClick={() =>navigate('legal')}>{t("terms")}</button>
+            <button className={'topnav-link ' + (active === 'privacy' ? 'active' : '')} aria-current={active === 'privacy' ? 'page' : undefined} onClick={() =>navigate('privacy')}>{t("privacyNav")}</button>
           </nav>
           <div className='topnav-actions'>
             <span className='topnav-plan' title={isPro || isTrial ? t("proActiveDevice") : isTokenUser ? t("tokenPackActive") : t("freeLeftToday", { done: remaining, limit })}>
@@ -493,6 +496,7 @@ function AppInner() {
                 tokenBalance={tokenBalance}
                 onInvoice={() =>navigate('invoice')}
                 onCreate={() =>navigate('create')}
+                onPrivacy={() =>navigate('privacy')}
                 onCreateIndustry={(industryId) => {
                   try {
                     localStorage.setItem("ft-industry", industryId);
@@ -530,6 +534,11 @@ function AppInner() {
               <div>
                 <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
                 <LegalPage />
+              </div>
+            ) : active === 'privacy' ? (
+              <div>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <PrivacyPage />
               </div>
             ) : (
               <div>
