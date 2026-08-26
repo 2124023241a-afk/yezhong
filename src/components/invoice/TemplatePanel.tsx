@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { BookMarked, FileUp, Save, Trash2 } from "lucide-react";
 import type { InvoiceClient, InvoiceItem, InvoiceTemplate } from "../../lib/invoice/types";
 import type { TemplateMatchReason } from "../../lib/invoice/extractors";
@@ -26,7 +26,7 @@ interface Props {
   onCopyTemplate: (templateId: string, targetClientId: string) => void;
 }
 
-export default function TemplatePanel({ t, templates, clients, currentItem, matchScores, matchReasons, closestScores, onSaveTemplate, onDeleteTemplate, onCopyTemplate }: Props) {
+function TemplatePanel({ t, templates, clients, currentItem, matchScores, matchReasons, closestScores, onSaveTemplate, onDeleteTemplate, onCopyTemplate }: Props) {
   const [name, setName] = useState("");
   return (
     <section className="invoice-templates">
@@ -120,3 +120,6 @@ export default function TemplatePanel({ t, templates, clients, currentItem, matc
     </section>
   );
 }
+
+
+export default memo(TemplatePanel);

@@ -356,4 +356,13 @@ function sharedFilesApiDev(): Plugin {
 export default defineConfig({
   plugins: [react(), licenseApiDev(), metadataApiDev(), analyticsApiDev(), sharedFilesApiDev(), ocrAssetPlugin(), seoMetadata()],
   base: "./",
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "react-vendor": ["react", "react-dom"],
+        },
+      },
+    },
+  },
 });

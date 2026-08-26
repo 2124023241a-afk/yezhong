@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Columns, Download, Lock, Table2, Upload } from "lucide-react";
 import { buildLedgerRows, ledgerTotals, unpaidSchedule } from "../../lib/invoice/ledger.ts";
 import type { DuplicateMatch, LedgerRow, UnpaidScheduleRow } from "../../lib/invoice/ledger";
@@ -51,7 +51,7 @@ interface Props {
   onExportMonthlyClosePdf: (month: string) => void;
 }
 
-export default function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths, onToggleLockMonth, onExportCsv, onExportSchedule, onTogglePayment, onExportAllClients, onExportMonthlyClose, onExportMonthlyClosePdf }: Props) {
+function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths, onToggleLockMonth, onExportCsv, onExportSchedule, onTogglePayment, onExportAllClients, onExportMonthlyClose, onExportMonthlyClosePdf }: Props) {
   const [month, setMonth] = useState("all");
   const [status, setStatus] = useState<"all" | "review" | "confirmed">("all");
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
@@ -348,3 +348,6 @@ export default function LedgerPanel({ t, items, templates, duplicateMap, clientI
     </section>
   );
 }
+
+
+export default memo(LedgerPanel);

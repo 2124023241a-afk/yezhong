@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Archive, Crown, Download, FileSpreadsheet, FileText, Table2 } from "lucide-react";
 import type {
   InvoiceAccountingSoftware,
@@ -25,7 +26,7 @@ interface Props {
   accountingSoftware: InvoiceAccountingSoftware;
 }
 
-export default function ExportPanel({
+function ExportPanel({
   t,
   items,
   onExportCsv,
@@ -156,3 +157,6 @@ export default function ExportPanel({
     </section>
   );
 }
+
+
+export default memo(ExportPanel);

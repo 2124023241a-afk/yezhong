@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useRef  } from "react";
 import { Camera, ClipboardPaste, Crown, Pause, Play, Trash2, Upload } from "lucide-react";
 import FileDropZone from "../FileDropZone";
 import type { InvoiceBatch } from "../../lib/invoice/types";
@@ -28,7 +28,7 @@ interface Props {
   progress: { done: number; total: number };
 }
 
-export default function UploadPanel({
+function UploadPanel({
   t,
   filesCount,
   batchName,
@@ -175,3 +175,6 @@ export default function UploadPanel({
     </section>
   );
 }
+
+
+export default memo(UploadPanel);

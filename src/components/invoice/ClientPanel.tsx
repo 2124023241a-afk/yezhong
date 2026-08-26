@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState  } from "react";
 import { Building2, Plus, Save, Trash2 } from "lucide-react";
 import type {
   InvoiceAccountingSoftware,
@@ -33,7 +33,7 @@ interface Props {
   onError: (message: string) => void;
 }
 
-export default function ClientPanel({
+function ClientPanel({
   t,
   clients,
   multiClientAllowed,
@@ -148,3 +148,6 @@ export default function ClientPanel({
     </section>
   );
 }
+
+
+export default memo(ClientPanel);

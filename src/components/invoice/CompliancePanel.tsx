@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Archive, Building2, CheckCircle2, Database, Download, Lock, Plus, ShieldCheck, Tag, Trash2, Upload, Wand2 } from "lucide-react";
 import type { InvoiceItem } from "../../lib/invoice/types";
 import type { CorrectionLogEntry } from "../../lib/invoice/localDb";
@@ -35,7 +35,7 @@ interface Props {
   onExportEbunsho: () => void;
 }
 
-export default function CompliancePanel({
+function CompliancePanel({
   t,
   items,
   corrections,
@@ -299,3 +299,6 @@ export default function CompliancePanel({
     </section>
   );
 }
+
+
+export default memo(CompliancePanel);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { AlertTriangle, Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, Plus, RotateCw, Table2, Trash2 } from "lucide-react";
 import { requiredFieldKeys } from "../../lib/invoice/extractors";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
@@ -93,7 +93,7 @@ interface Props {
   onReplaceFile: (itemId: string, file: File) => void;
 }
 
-export default function ReviewPanel({
+function ReviewPanel({
   t,
   items,
   duplicates,
@@ -531,3 +531,6 @@ export default function ReviewPanel({
     </section>
   );
 }
+
+
+export default memo(ReviewPanel);
