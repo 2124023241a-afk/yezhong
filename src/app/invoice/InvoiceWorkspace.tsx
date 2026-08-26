@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCheck, Download, FileUp, Sparkles, Upload } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, Clock, Download, FileUp, HelpCircle, Sparkles, Table2, Upload } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
@@ -666,6 +666,25 @@ export default function InvoiceWorkspace() {
     (item: InvoiceItem | undefined): boolean => !!item && isMonthLocked(lockedMonths, item.clientId, monthOfItem(item)),
     [lockedMonths]
   );
+
+  const stats = useMemo(() => {
+    const thisMonth = new Date().toISOString().slice(0, 7);
+    const amountOf = (item: InvoiceItem) => Number(String(item.fields.total || item.fields.amount || "").replace(/,/g, "")) || 0;
+    let processed = 0;
+    let monthAmount = 0;
+    let unpaid = 0;
+    let pending = 0;
+    for (const item of clientAllItems) {
+      if (item.status === "confirmed") {
+        processed++;
+        if (monthOfItem(item) === thisMonth) monthAmount += amountOf(item);
+        if (item.paymentStatus !== "paid") unpaid += amountOf(item);
+      } else if (item.status === "review") {
+        pending++;
+      }
+    }
+    return { processed, monthAmount, unpaid, pending };
+  }, [clientAllItems]);
 
   const retryItem = useCallback(async (itemId: string) => {
     if (itemLocked(items.find((item) => item.id === itemId))) {
@@ -1642,6 +1661,64 @@ export default function InvoiceWorkspace() {
           </button>
         ))}
       </nav>
+
+      {!isEmptyWorkspace && (
+        <div className="invoice-stats">
+          <div className="invoice-stat">
+            <span className="invoice-stat-icon"><CheckCheck size={15} /></span>
+            <div>
+              <strong>{stats.processed}</strong>
+              <small>{t("statsProcessed")}</small>
+            </div>
+          </div>
+          <div className="invoice-stat">
+            <span className="invoice-stat-icon"><Table2 size={15} /></span>
+            <div>
+              <strong>{stats.monthAmount.toLocaleString("ja-JP")}</strong>
+              <small>{t("statsMonthAmount")}</small>
+            </div>
+          </div>
+          <div className="invoice-stat">
+            <span className="invoice-stat-icon"><AlertTriangle size={15} /></span>
+            <div>
+              <strong>{stats.unpaid.toLocaleString("ja-JP")}</strong>
+              <small>{t("statsUnpaid")}</small>
+            </div>
+          </div>
+          <div className="invoice-stat">
+            <span className="invoice-stat-icon"><Clock size={15} /></span>
+            <div>
+              <strong>{stats.pending}</strong>
+              <small>{t("statsPending")}</small>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <details className="invoice-help">
+        <summary><HelpCircle size={14} /> {t("helpTitle")}</summary>
+        <div className="invoice-help-grid">
+          <div className="invoice-help-col">
+            <h4>{t("helpUsage")}</h4>
+            <ol>
+              <li>{t("helpStep1")}</li>
+              <li>{t("helpStep2")}</li>
+              <li>{t("helpStep3")}</li>
+              <li>{t("helpStep4")}</li>
+              <li>{t("helpStep5")}</li>
+            </ol>
+          </div>
+          <div className="invoice-help-col">
+            <h4>{t("helpFaq")}</h4>
+            <ul>
+              <li><strong>{t("helpQ1")}</strong><p>{t("helpA1")}</p></li>
+              <li><strong>{t("helpQ2")}</strong><p>{t("helpA2")}</p></li>
+              <li><strong>{t("helpQ3")}</strong><p>{t("helpA3")}</p></li>
+            </ul>
+          </div>
+        </div>
+      </details>
+
       {isEmptyWorkspace && (
         <div className="invoice-sample-banner">
           <span className="invoice-sample-icon"><Sparkles size={15} /></span>

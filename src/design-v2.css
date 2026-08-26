@@ -6908,8 +6908,110 @@ textarea:focus-visible,
 }
 
 /* ============================================================
-   2026-08-24 品牌包装: プライバシー頁 + 首页宣言バナー
+   2026-08-24 数据看板 + 站内使い方
    ============================================================ */
+.invoice-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 2px;
+}
+.invoice-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.invoice-stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.invoice-stat > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.invoice-stat strong {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.invoice-stat small {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.invoice-help {
+  margin-bottom: 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.invoice-help summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.invoice-help summary svg {
+  color: var(--accent-strong);
+}
+.invoice-help-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 10px;
+}
+.invoice-help-col h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.invoice-help-col ol {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.invoice-help-col ol li {
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.invoice-help-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.invoice-help-col ul li strong {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.invoice-help-col ul li p {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
 .home-privacy-banner {
   display: flex;
   align-items: center;
