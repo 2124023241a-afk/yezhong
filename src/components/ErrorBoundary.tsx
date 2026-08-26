@@ -24,6 +24,18 @@ function tryAutoRecover(): boolean {
   return true;
 }
 
+// "Try Again" must always force a full reload, even if the automatic
+// one-shot recovery already ran. A stale tab keeps referencing deleted
+// build chunks until the page is reloaded against the new index.html.
+function forceReload(): void {
+  try {
+    sessionStorage.removeItem("ft-recover-once");
+  } catch {
+    // ignore
+  }
+  window.location.reload();
+}
+
 export default class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
   static getDerivedStateFromError(e: Error) { return { error: e }; }
@@ -38,7 +50,7 @@ export default class ErrorBoundary extends Component<Props, State> {
         <div className="error-box">
           <strong>Something went wrong</strong>
           <p style={{ marginTop: 8, opacity: 0.8 }}>{this.state.error.message}</p>
-          <button onClick={() => { tryAutoRecover(); }} style={{ marginTop: 12 }}>Try Again</button>
+          <button onClick={() => { forceReload(); }} style={{ marginTop: 12 }}>Try Again</button>
         </div>
       );
     }
