@@ -1,4 +1,4 @@
-import { ArrowRight, Camera, FileText, Plus, Share2, ShieldCheck } from "lucide-react";
+import { ArrowRight, CalendarClock, Camera, FileCheck, FileText, Layers, Lock, Plus, Share2, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAppLocale } from "./useAppLocale";
 import { useToast } from "./useToast";
@@ -137,6 +137,12 @@ export default function Home({
           <p className="home-eyebrow">{t("heroEyebrow")}</p>
           <h1>{t("heroHeadline1")}<span>{t("heroHeadline2")}</span></h1>
           <p className="home-lead">{t("heroTagline")}</p>
+          <div className="home-trust-row">
+            <span><Lock size={12} /> {t("heroBadgeLocal")}</span>
+            <span><FileCheck size={12} /> {t("heroBadgeDocs")}</span>
+            <span><CalendarClock size={12} /> {t("heroBadgeMonth")}</span>
+            <span><Layers size={12} /> {t("heroBadgeBoards")}</span>
+          </div>
           <div className="home-quick-actions">
             <button className="home-quick-action primary" onClick={onInvoice}>
               <FileText size={16} />

@@ -72,6 +72,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
   const [tpDist, setTpDist] = useState("");
   const [tpFare, setTpFare] = useState("");
   const [tpNotes, setTpNotes] = useState("");
+  const [invalidField, setInvalidField] = useState<string | null>(null);
 
   const saveVehicles = useCallback((v: LogisticsVehicle[]) => {
     void saveVehiclesAsync(v).catch((err) => console.warn("logistics vehicles save failed", err));
@@ -142,9 +143,11 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
 
   const saveTrip = () => {
     if (!tpClient.trim()) {
+      setInvalidField("client");
       toast("info", t("logClientRequired"));
       return;
     }
+    setInvalidField(null);
     if (trialFull(trips.length)) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
@@ -236,6 +239,12 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
 
       <BetaTrialBanner boardId="logistics" count={vehicles.length + trips.length} />
 
+      <nav className="cons-breadcrumb">
+        <button type="button" onClick={() => { window.location.hash = "#/"; }}>{t("home")}</button>
+        <span>/</span>
+        <strong>{board.name}</strong>
+      </nav>
+
       <div className="cons-tabs">
         {([
           ["trips", t("logTrips"), Route],
@@ -262,6 +271,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
             <div className="cons-empty small">
               <Route size={24} />
               <p>{t("logEmptyTrips")}</p>
+              <small className="cons-empty-hint">{t("logEmptyHint")}</small>
               <button className="btn-primary" onClick={() => setTripModal(true)}><Plus size={14} /> {t("logAddTrip")}</button>
             </div>
           ) : (
@@ -442,7 +452,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
                   <input value={tpDriver} onChange={(e) => setTpDriver(e.target.value)} placeholder={t("logDriverPlaceholder")} />
                 </label>
                 <label>{t("logClient")} <b>*</b>
-                  <input value={tpClient} onChange={(e) => setTpClient(e.target.value)} placeholder={t("logClientPlaceholder")} />
+                  <input className={invalidField === "client" ? "invalid" : ""} value={tpClient} onChange={(e) => { setTpClient(e.target.value); if (invalidField) setInvalidField(null); }} placeholder={t("logClientPlaceholder")} />
                 </label>
               </div>
               <div className="cons-form-row">

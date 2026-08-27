@@ -79,6 +79,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
   const [rRole, setRRole] = useState(CARE_ROLES[0]);
   const [rMinutes, setRMinutes] = useState("30");
   const [rContent, setRContent] = useState("");
+  const [invalidField, setInvalidField] = useState<string | null>(null);
 
   const saveClients = useCallback((c: CareClient[]) => {
     void saveClientsAsync(c).catch((err) => console.warn("care save failed", err));
@@ -170,9 +171,11 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
   };
   const saveClient = () => {
     if (!cName.trim()) {
+      setInvalidField("name");
       toast("info", t("careNameRequired"));
       return;
     }
+    setInvalidField(null);
     if (trialFull(clients.length)) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
@@ -285,6 +288,12 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
 
       <BetaTrialBanner boardId="care" count={clients.length + records.length} />
 
+      <nav className="cons-breadcrumb">
+        <button type="button" onClick={() => { window.location.hash = "#/"; }}>{t("home")}</button>
+        <span>/</span>
+        <strong>{board.name}</strong>
+      </nav>
+
       <div className="cons-tabs">
         {([
           ["clients", t("careClients"), Users],
@@ -310,6 +319,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
             <div className="cons-empty small">
               <UserRound size={24} />
               <p>{t("careEmptyClients")}</p>
+              <small className="cons-empty-hint">{t("careEmptyHint")}</small>
               <button className="btn-primary" onClick={openNewClient}><Plus size={14} /> {t("careNewClient")}</button>
             </div>
           ) : (
@@ -474,7 +484,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
             </div>
             <div className="cons-form">
               <label>{t("careName")} <b>*</b>
-                <input value={cName} onChange={(e) => setCName(e.target.value)} placeholder={t("careNamePlaceholder")} />
+                <input className={invalidField === "name" ? "invalid" : ""} value={cName} onChange={(e) => { setCName(e.target.value); if (invalidField) setInvalidField(null); }} placeholder={t("careNamePlaceholder")} />
               </label>
               <div className="cons-form-row">
                 <label>{t("careServiceType")}
