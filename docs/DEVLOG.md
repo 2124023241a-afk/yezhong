@@ -1,0 +1,62 @@
+# 開発記録・現状（業種AI）
+
+最終更新: 2026-08-27。このファイル + `AGENTS.md` + `git log` を読めば、プロジェクトの現状と次にやるべきことが分かる。
+
+## プロジェクト概要
+
+- 名前: **業種AI**（旧 書類AI / 請求書AI）— 業種別業務書類プラットフォーム
+- 技術: Vite + React + TS。**すべてブラウザ内処理**（OCR=tesseract wasm、PDF=pdf-lib/qpdf wasm）。`server.cjs` は `dist/` の静的配信 + license/analytics API のみ。
+- データ: IndexedDB（`ft-invoice-ai` / `ft-construction-ai` / `ft-care-ai` / `ft-logistics-ai` / `ft-retail-ai`）+ localStorage。サーバーへ送信しない（＝プライバシー売り）。
+
+## プラットフォーム構成（5 ボード）
+
+| ボード | ステータス | ルート | DB | 差別化機能 |
+|---|---|---|---|---|
+| 会計・記帳代行版 | 正式 | `#/invoice` | ft-invoice-ai | OCR→仕訳CSV（freee/弥生/MF/kintone）→台帳→月次締め→月報、入金消込、電子帳簿、暗号化バックアップ |
+| 建設業版 | β | `#/construction` | ft-construction-ai | 工事台账/写真/日誌/工程表/検査、請負金額→利益、見積・請求書作成、会計へ送る |
+| 介護事業所版 | β | `#/care` | ft-care-ai | 利用者/記録/加算チェック（記録から加算自動検出）、利用料請求書、**端内プライバシー約束** |
+| 物流・運送版 | β | `#/logistics` | ft-logistics-ai | 車両/運行記録（OCR納品書取込）、ドライバー別・車両別集計、運賃請求書 |
+| 小売・飲食経費版 | β | `#/retail` | ft-retail-ai | 経費台账（レシートOCR）、消費税区分、仕入先補完、月別推移、会計へ送る |
+
+- 全ボード: 無料トライアル50件 → 硬ゲート → 正式プラン（`src/lib/subscriptions.ts` で購読状態管理、`markBoardSubscribed` で解除）。Creem 購入コールバック接続待ち。
+- ボード追加 = `src/config/boards.ts` に1エントリ（core は不変）。routeForBoard / 業種メニュー / 価格ページ / 検索が自動対応。
+
+## 技術・UX の重要前提（踏まないと壊れる）
+
+1. **CSS 中和ルール**: `design-v2.css` 末尾に「旧グローバル button 規則の中和」ブロックあり（`button, button:where(...)` + `!important` で全ボタンをリセット）。**ボタン系 CSS は個別クラスで `!important` + 高特異度で復元**しないと効かない。`:where()` 使用で中和は低特異度にしてある。
+2. **旧 CSS 3 枚**（index.css/japan.css/design.css）と `design-v2.css`（最後に読み込み）が共存。**新スタイルは design-v2.css に追記**。旧ファイルの通配 `button:not(...)` が競合の元（中和で封じた）。
+3. **永続化**: ボードは `useDebouncedPersist`（`src/lib/useDebouncedPersist.ts`、コレクション毎タイマー + unmount flush）。会計版は `useDebouncedPersist`（400ms）。**共有タイマーで複数コレクションをまとめない**こと。
+4. **削除 = ソフト削除**（`deletedAt` マーク）→ ゴミ箱（`RecycleBin`）で復元/完全削除。全ボード対応。
+5. **CSV 出力**は式注入防止（`=+-@` 前置き `'`）。`csvCell` ヘルパーを使う。
+6. **IndexedDB ロード**は `sanitizeArray`/`hasStringId` でバリデーション（壊れたデータで落ちない）。
+7. **トップナビ**: ホーム/作成/業種（全ボード統一ドロップダウン）/プラン。請求書AI 単独リンクは廃止（全ボード対等）。
+8. ブランド: ロゴ「業」、会計ボード「会」。SEO/manifest は「業種AI」。
+
+## 検証コマンド（AGENTS.md 参照、全部 green を維持）
+
+```bash
+npm run lint && npm test && npm run build
+npm run test:e2e && npm run test:e2e:pricing
+node scripts/ui-layout-deep.mjs
+npm run ocr-accuracy   # サンプルOCR精度（samples/ocr に labels.json 必要）
+```
+
+## 最近の開発テーマ（git log 参照）
+
+- ボード垂直化（建設:状態/進捗/工程/検査、介護:加算検出/一括、物流:今日/ドライバー/車両、小売:月次/推移/税率）
+- クロスボード連携（建設/物流/小売→会計台帳、科目自動付与）、グローバル検索、ゴミ箱、OCR取込
+- 入金消込（銀行CSV照合）、エコシステム（ボード購読ペイウォール、プライバシー約束）
+- リブランド 業種AI + 統合（ホーム重複削除、業種テンプレートを作成に統合）
+
+## 次にやること（優先順）
+
+1. **本番決済**: `docs/CREEM-SETUP.md` 参照。Creem 商品/キー設定 → `markBoardSubscribed` を購入完了に接続（現在は仕組みのみ）。
+2. **ドメイン + デプロイ**: `docs/GO-LIVE.md`。`dist/` を静的ホスト（+SSL）。SITE_URL は index.html の `%SITE_URL%`。
+3. **無料OCR 導線 + SEO**: 無登録で即データ化できる無料ツールとして導線化、業界キーワードページ拡充。
+4. **実サンプル精度**: 実請求書/領収書 20枚 → `samples/ocr/` + `labels.json` → `npm run ocr-accuracy`。
+5. **JIIMA 電子帳簿認証準備**（実績/信頼、購入可能な認証）。
+
+## 補足
+
+- 過去に Revert した施策（2a2eaef: ヘッダー業種メニュー/フッターボードリンク/ヒーローバッジ/パンくず/赤枠）がある。方針転換で戻したが、実装パターンは git から参照可能。
+- サーバー: 4173 は `node server.cjs`（要 build + ハードリフレッシュ、SW キャッシュ版 ft-v8）。
