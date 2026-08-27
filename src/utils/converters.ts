@@ -9,8 +9,10 @@ import { sanitizeCssValue } from "../lib/css";
 import {
   BATCH_MEMORY_ERROR,
   IMAGE_SIZE_ERROR,
+  MAX_BATCH_MEMORY_MB,
   MAX_IMAGE_PIXELS,
   batchMemoryOverLimit,
+  estimateDecodedBytes,
   imageTooLarge,
 } from "../lib/imageGuard";
 async function getMammoth() { const m = await import("mammoth"); return m.default; }
@@ -259,12 +261,18 @@ export async function pdfToImages(file: File): Promise<{ dataUrl: string; index:
   const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
   if (pdf.numPages > MAX_PDF_PAGES) throw new Error(PAGE_LIMIT_ERROR);
   const res: { dataUrl: string; index: number }[] = [];
+  let decodedBytes = 0;
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const base = page.getViewport({ scale: 1 });
     const scale = Math.min(2, Math.sqrt(MAX_IMAGE_PIXELS / Math.max(1, base.width * base.height)));
     if (scale < 1) throw new Error(IMAGE_SIZE_ERROR);
     const vp = page.getViewport({ scale });
+    // 全ページが同時にメモリへ載る前に累計予算を超えないか確認する。
+    decodedBytes += estimateDecodedBytes(vp.width, vp.height);
+    if (decodedBytes > MAX_BATCH_MEMORY_MB * 1024 * 1024) {
+      throw new Error(BATCH_MEMORY_ERROR);
+    }
     const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
     await page.render({ canvas: c, viewport: vp }).promise;
     res.push({ dataUrl: c.toDataURL("image/png"), index: i - 1 });

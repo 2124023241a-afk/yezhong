@@ -219,12 +219,16 @@ function AppInner() {
     if (!storedKey) return;
     if (hasLicenseGrace()) {
       const storedPlan = getStoredLicensePlan();
-      const plan = storedPlan === "tokens" ? "tokens"
-        : storedPlan === "invoice_pro" || storedPlan === "invoice_tokens" ? storedPlan
-          : "pro";
-      setLicensePlan(plan);
-      setIsPro(plan === "pro");
-      return;
+      if (storedPlan === "tokens" || storedPlan === "invoice_tokens") {
+        setLicensePlan(storedPlan);
+        return;
+      }
+      if (storedPlan === "pro" || storedPlan === "invoice_pro") {
+        setLicensePlan(storedPlan);
+        setIsPro(true);
+        return;
+      }
+      // プラン不明・欠落の場合はグレースを信用せずサーバー検証へ。
     }
     setLicenseBusy(true);
     validateLicense(storedKey, getStoredInstanceId() || undefined)

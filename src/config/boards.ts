@@ -115,6 +115,18 @@ export function isBoardOpen(board: BoardConfig): boolean {
   return board.status === "active" || board.status === "beta";
 }
 
+// βボードの無料トライアル上限（コア記録数）。超えると新規追加をブロックする。
+export const BOARD_TRIAL_LIMIT = 50;
+export const BOARD_TRIAL_WARN = 40;
+
+export function trialFull(count: number): boolean {
+  return count >= BOARD_TRIAL_LIMIT;
+}
+
+export function trialNearLimit(count: number): boolean {
+  return count >= BOARD_TRIAL_WARN;
+}
+
 // ボードを開いたときに遷移するワークスペースのルート。
 export function routeForBoard(board: BoardConfig): string | null {
   if (!isBoardOpen(board)) return null;

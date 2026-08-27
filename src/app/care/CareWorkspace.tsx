@@ -5,13 +5,12 @@ import {
 } from "lucide-react";
 import type { CareCheck, CareClient, CareRecord, CareServiceType, CheckStatus } from "../../lib/care/types";
 import { CARE_CHECK_ITEMS, CARE_ROLES, CARE_SERVICE_TYPES, currentMonth, newCareId } from "../../lib/care/types";
-import {
-  loadChecksAsync, loadClientsAsync, loadRecordsAsync,
-  saveChecksAsync, saveClientsAsync, saveRecordsAsync,
-} from "../../lib/care/storage";
+import { loadChecksAsync, loadClientsAsync, loadRecordsAsync, saveChecksAsync, saveClientsAsync, saveRecordsAsync } from "../../lib/care/storage";
+import { fallbackEnum } from "../../lib/sanitize";
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
+import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 
@@ -174,6 +173,10 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
       toast("info", t("careNameRequired"));
       return;
     }
+    if (trialFull(clients.length)) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     if (editClientId) {
       setClients((prev) => prev.map((c) =>
         c.id === editClientId
@@ -247,7 +250,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
         JSON.stringify({
           client: selectedClient.name,
           name: `${selectedClient.name} 利用料`,
-          notes: `【介護】${SERVICE_LABELS[selectedClient.serviceType]}`,
+          notes: `【介護】${SERVICE_LABELS[fallbackEnum(selectedClient.serviceType, CARE_SERVICE_TYPES.map((s) => s.id), "other" as CareServiceType)]}`,
         })
       );
     } catch {}
@@ -318,7 +321,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
                     <span><ArrowLeft size={15} style={{ transform: "rotate(180deg)" }} /></span>
                   </div>
                   <div className="cons-project-card-meta">
-                    <span><HeartPulse size={12} /> {SERVICE_LABELS[c.serviceType]}</span>
+                    <span><HeartPulse size={12} /> {SERVICE_LABELS[fallbackEnum(c.serviceType, CARE_SERVICE_TYPES.map((s) => s.id), "other" as CareServiceType)]}</span>
                     {c.staff && <span><UserRound size={12} /> {c.staff}</span>}
                   </div>
                   <div className="cons-project-card-dates">

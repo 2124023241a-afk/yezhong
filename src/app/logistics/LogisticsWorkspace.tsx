@@ -11,6 +11,7 @@ import {
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
+import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 
@@ -142,6 +143,10 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
   const saveTrip = () => {
     if (!tpClient.trim()) {
       toast("info", t("logClientRequired"));
+      return;
+    }
+    if (trialFull(trips.length)) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
     }
     const distance = Math.max(0, parseFloat(tpDist) || 0);

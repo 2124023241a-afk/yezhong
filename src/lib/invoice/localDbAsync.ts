@@ -68,10 +68,12 @@ const CORRECTIONS_KEY = "corrections";
 const ISSUER_MASTER_KEY = "issuerMaster";
 const CUSTOM_CATEGORIES_KEY = "customCategories";
 
-async function loadOrMigrate<T>(key: string, legacy: () => T): Promise<T> {
+async function loadOrMigrate<T>(key: string, legacy: () => T, isItem: (x: unknown) => boolean): Promise<T> {
   try {
-    const existing = await dbGet<T>(key);
-    if (existing !== null) return existing;
+    const existing = await dbGet<unknown>(key);
+    if (existing !== null && Array.isArray(existing)) {
+      return existing.filter(isItem) as unknown as T;
+    }
     const value = legacy();
     await dbPut(key, value).catch(() => {});
     return value;
@@ -80,32 +82,34 @@ async function loadOrMigrate<T>(key: string, legacy: () => T): Promise<T> {
   }
 }
 
+const isValidItem = (x: unknown) => x !== null && typeof x === "object";
+
 export async function loadInvoiceItemsAsync(): Promise<InvoiceItem[]> {
-  return loadOrMigrate<InvoiceItem[]>(ITEMS_KEY, loadInvoiceItems);
+  return loadOrMigrate<InvoiceItem[]>(ITEMS_KEY, loadInvoiceItems, isValidItem);
 }
 
 export async function loadInvoiceBatchesAsync(): Promise<InvoiceBatch[]> {
-  return loadOrMigrate<InvoiceBatch[]>(BATCHES_KEY, loadInvoiceBatches);
+  return loadOrMigrate<InvoiceBatch[]>(BATCHES_KEY, loadInvoiceBatches, isValidItem);
 }
 
 export async function loadInvoiceTemplatesAsync(): Promise<InvoiceTemplate[]> {
-  return loadOrMigrate<InvoiceTemplate[]>(TEMPLATES_KEY, loadInvoiceTemplates);
+  return loadOrMigrate<InvoiceTemplate[]>(TEMPLATES_KEY, loadInvoiceTemplates, isValidItem);
 }
 
 export async function loadInvoiceClientsAsync(): Promise<InvoiceClient[]> {
-  return loadOrMigrate<InvoiceClient[]>(CLIENTS_KEY, loadInvoiceClients);
+  return loadOrMigrate<InvoiceClient[]>(CLIENTS_KEY, loadInvoiceClients, isValidItem);
 }
 
 export async function loadCorrectionsAsync(): Promise<CorrectionLogEntry[]> {
-  return loadOrMigrate<CorrectionLogEntry[]>(CORRECTIONS_KEY, loadCorrectionLog);
+  return loadOrMigrate<CorrectionLogEntry[]>(CORRECTIONS_KEY, loadCorrectionLog, isValidItem);
 }
 
 export async function loadIssuerMasterAsync(): Promise<IssuerProfile[]> {
-  return loadOrMigrate<IssuerProfile[]>(ISSUER_MASTER_KEY, loadIssuerMaster);
+  return loadOrMigrate<IssuerProfile[]>(ISSUER_MASTER_KEY, loadIssuerMaster, isValidItem);
 }
 
 export async function loadCustomCategoryMapAsync(): Promise<CustomCategoryMap> {
-  return loadOrMigrate<CustomCategoryMap>(CUSTOM_CATEGORIES_KEY, loadCustomCategoryMap);
+  return loadOrMigrate<CustomCategoryMap>(CUSTOM_CATEGORIES_KEY, loadCustomCategoryMap, isValidItem);
 }
 
 export async function saveInvoiceItemsAsync(items: InvoiceItem[]): Promise<void> {

@@ -2,6 +2,7 @@
 // ボード単位で別 DB に保存し、データを分離して管理する。
 
 import type { CareCheck, CareClient, CareRecord } from "./types";
+import { hasStringId, sanitizeArray } from "../sanitize";
 
 const DB_NAME = "ft-care-ai";
 const DB_VERSION = 1;
@@ -50,18 +51,18 @@ const RECORDS_KEY = "records";
 const CHECKS_KEY = "checks";
 
 export async function loadClientsAsync(): Promise<CareClient[]> {
-  const existing = await dbGet<CareClient[]>(CLIENTS_KEY).catch(() => null);
-  return existing ?? [];
+  const existing = await dbGet<unknown>(CLIENTS_KEY).catch(() => null);
+  return sanitizeArray<CareClient>(existing, (x) => hasStringId(x) && "name" in x);
 }
 
 export async function loadRecordsAsync(): Promise<CareRecord[]> {
-  const existing = await dbGet<CareRecord[]>(RECORDS_KEY).catch(() => null);
-  return existing ?? [];
+  const existing = await dbGet<unknown>(RECORDS_KEY).catch(() => null);
+  return sanitizeArray<CareRecord>(existing, (x) => hasStringId(x) && "clientId" in x);
 }
 
 export async function loadChecksAsync(): Promise<CareCheck[]> {
-  const existing = await dbGet<CareCheck[]>(CHECKS_KEY).catch(() => null);
-  return existing ?? [];
+  const existing = await dbGet<unknown>(CHECKS_KEY).catch(() => null);
+  return sanitizeArray<CareCheck>(existing, (x) => hasStringId(x) && "itemId" in x);
 }
 
 export async function saveClientsAsync(clients: CareClient[]): Promise<void> {

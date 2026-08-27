@@ -7,19 +7,38 @@ import {
   proQuotaRemaining,
   type ProUsage,
 } from "../lib/proQuota";
+import { signValue } from "../lib/tamper";
 
 const STORAGE_KEY = "ft-pro-usage";
+
+function saveUsage(u: ProUsage) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: u, c: signValue(JSON.stringify(u)) }));
+}
 
 function getUsage(): ProUsage {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        date: typeof parsed.date === "string" ? parsed.date : "",
-        count: typeof parsed.count === "number" ? parsed.count : 0,
-        firstUse: typeof parsed.firstUse === "number" ? parsed.firstUse : Date.now(),
-      };
+      const parsed = JSON.parse(raw) as unknown;
+      const stored = parsed && typeof parsed === "object" && "v" in (parsed as { v: ProUsage }) && "c" in (parsed as { c: string })
+        ? (parsed as { v: ProUsage; c: string })
+        : null;
+      if (stored && stored.c === signValue(JSON.stringify(stored.v))) {
+        return {
+          date: typeof stored.v.date === "string" ? stored.v.date : "",
+          count: typeof stored.v.count === "number" ? stored.v.count : 0,
+          firstUse: typeof stored.v.firstUse === "number" ? stored.v.firstUse : Date.now(),
+        };
+      }
+      // 旧形式（署名なし）も許容する。
+      const legacy = parsed as ProUsage;
+      if (legacy && typeof legacy === "object" && "date" in legacy && "count" in legacy && "firstUse" in legacy) {
+        return {
+          date: typeof legacy.date === "string" ? legacy.date : "",
+          count: typeof legacy.count === "number" ? legacy.count : 0,
+          firstUse: typeof legacy.firstUse === "number" ? legacy.firstUse : Date.now(),
+        };
+      }
     }
   } catch {
     /* ignore */
@@ -27,10 +46,6 @@ function getUsage(): ProUsage {
   const fresh = freshProUsage(0);
   saveUsage(fresh);
   return fresh;
-}
-
-function saveUsage(u: ProUsage) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(u));
 }
 
 export function useProTrial() {

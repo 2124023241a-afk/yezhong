@@ -1,6 +1,7 @@
 // 物流・運送ボード専用の IndexedDB ストレージ（端内完結）。
 
 import type { LogisticsTrip, LogisticsVehicle } from "./types";
+import { hasStringId, sanitizeArray } from "../sanitize";
 
 const DB_NAME = "ft-logistics-ai";
 const DB_VERSION = 1;
@@ -48,13 +49,13 @@ const VEHICLES_KEY = "vehicles";
 const TRIPS_KEY = "trips";
 
 export async function loadVehiclesAsync(): Promise<LogisticsVehicle[]> {
-  const existing = await dbGet<LogisticsVehicle[]>(VEHICLES_KEY).catch(() => null);
-  return existing ?? [];
+  const existing = await dbGet<unknown>(VEHICLES_KEY).catch(() => null);
+  return sanitizeArray<LogisticsVehicle>(existing, (x) => hasStringId(x) && "plate" in x);
 }
 
 export async function loadTripsAsync(): Promise<LogisticsTrip[]> {
-  const existing = await dbGet<LogisticsTrip[]>(TRIPS_KEY).catch(() => null);
-  return existing ?? [];
+  const existing = await dbGet<unknown>(TRIPS_KEY).catch(() => null);
+  return sanitizeArray<LogisticsTrip>(existing, (x) => hasStringId(x) && "client" in x);
 }
 
 export async function saveVehiclesAsync(vehicles: LogisticsVehicle[]): Promise<void> {

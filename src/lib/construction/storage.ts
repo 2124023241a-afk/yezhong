@@ -3,6 +3,8 @@
 // データを分離して管理できる（プラットフォームのボード分離設計）。
 
 import type { ConstructionLog, ConstructionPhoto, ConstructionProject } from "./types";
+import { hasStringId, sanitizeArray } from "../sanitize";
+import { imageTooLarge } from "../imageGuard";
 
 const DB_NAME = "ft-construction-ai";
 const DB_VERSION = 1;
@@ -51,18 +53,18 @@ const PHOTOS_KEY = "photos";
 const LOGS_KEY = "logs";
 
 export async function loadProjectsAsync(): Promise<ConstructionProject[]> {
-  const existing = await dbGet<ConstructionProject[]>(PROJECTS_KEY).catch(() => null);
-  return existing ?? [];
+  const existing = await dbGet<unknown>(PROJECTS_KEY).catch(() => null);
+  return sanitizeArray<ConstructionProject>(existing, (x) => hasStringId(x) && "name" in x);
 }
 
 export async function loadPhotosAsync(): Promise<ConstructionPhoto[]> {
-  const existing = await dbGet<ConstructionPhoto[]>(PHOTOS_KEY).catch(() => null);
-  return existing ?? [];
+  const existing = await dbGet<unknown>(PHOTOS_KEY).catch(() => null);
+  return sanitizeArray<ConstructionPhoto>(existing, (x) => hasStringId(x) && "projectId" in x);
 }
 
 export async function loadLogsAsync(): Promise<ConstructionLog[]> {
-  const existing = await dbGet<ConstructionLog[]>(LOGS_KEY).catch(() => null);
-  return existing ?? [];
+  const existing = await dbGet<unknown>(LOGS_KEY).catch(() => null);
+  return sanitizeArray<ConstructionLog>(existing, (x) => hasStringId(x) && "projectId" in x);
 }
 
 export async function saveProjectsAsync(projects: ConstructionProject[]): Promise<void> {
@@ -84,6 +86,9 @@ export function resizeImage(file: File, maxDim = 1600, quality = 0.82): Promise<
     const img = new Image();
     img.onload = () => {
       try {
+        if (imageTooLarge(img.naturalWidth, img.naturalHeight)) {
+          throw new Error("image too large");
+        }
         const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));

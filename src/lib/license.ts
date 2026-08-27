@@ -13,6 +13,7 @@ const TOKEN_BALANCE_STORAGE = "ft-token-balance";
 const INVOICE_TOKEN_BALANCE_STORAGE = "ft-invoice-token-balance";
 const INSTANCE_NAME = "shorui-ai-web";
 const GRACE_MS = 24 * 60 * 60 * 1000;
+import { readSigned, wrapSigned } from "./tamper";
 
 export type LicensePlan = "pro" | "tokens" | "invoice_pro" | "invoice_tokens";
 
@@ -36,21 +37,19 @@ export function storeLicensePlan(plan: LicensePlan): void {
 }
 
 export function getStoredTokenBalance(): number {
-  const raw = Number(localStorage.getItem(TOKEN_BALANCE_STORAGE));
-  return Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
+  return readSigned(localStorage.getItem(TOKEN_BALANCE_STORAGE));
 }
 
 export function storeTokenBalance(balance: number): void {
-  localStorage.setItem(TOKEN_BALANCE_STORAGE, String(Math.max(0, Math.floor(balance))));
+  localStorage.setItem(TOKEN_BALANCE_STORAGE, JSON.stringify(wrapSigned(balance)));
 }
 
 export function getStoredInvoiceTokenBalance(): number {
-  const raw = Number(localStorage.getItem(INVOICE_TOKEN_BALANCE_STORAGE));
-  return Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
+  return readSigned(localStorage.getItem(INVOICE_TOKEN_BALANCE_STORAGE));
 }
 
 export function storeInvoiceTokenBalance(balance: number): void {
-  localStorage.setItem(INVOICE_TOKEN_BALANCE_STORAGE, String(Math.max(0, Math.floor(balance))));
+  localStorage.setItem(INVOICE_TOKEN_BALANCE_STORAGE, JSON.stringify(wrapSigned(balance)));
 }
 
 export function storeLicense(key: string, instanceId: string): void {

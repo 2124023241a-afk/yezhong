@@ -1,6 +1,6 @@
 import { Sparkles, ArrowRight, Lock } from "lucide-react";
 import type { BoardId } from "../config/boards";
-import { boardById } from "../config/boards";
+import { BOARD_TRIAL_LIMIT, boardById, trialFull, trialNearLimit } from "../config/boards";
 import { useAppLocale } from "./useAppLocale";
 
 interface Props {
@@ -8,10 +8,8 @@ interface Props {
   count: number;
 }
 
-const TRIAL_LIMIT = 100;
-
-// βボード共通の「無料トライアル中」バナー。
-// 正式版価格を提示し、データ件数が増えたら切り替えを促す（ソフトゲート）。
+// βボード共通の「無料トライアル」バナー。
+// 無料枠に上限があり、上限に達すると新規追加がブロックされる（ハードゲート）。
 export default function BetaTrialBanner({ boardId, count }: Props) {
   const { t } = useAppLocale();
   const board = boardById(boardId);
@@ -22,13 +20,18 @@ export default function BetaTrialBanner({ boardId, count }: Props) {
 
   if (board.status !== "beta") return null;
 
+  const full = trialFull(count);
+  const near = trialNearLimit(count);
+
   return (
-    <div className={"beta-banner" + (count >= TRIAL_LIMIT ? " near-limit" : "")}>
+    <div className={"beta-banner" + (full ? " full" : near ? " near-limit" : "")}>
       <span className="beta-banner-badge"><Sparkles size={13} /> {t("betaTrialBadge")}</span>
       <span className="beta-banner-text">
-        {count >= TRIAL_LIMIT
-          ? t("betaTrialLimit", { count })
-          : t("betaTrialText", { price: board.priceMonthly })}
+        {full
+          ? t("betaTrialFull", { limit: BOARD_TRIAL_LIMIT })
+          : near
+            ? t("betaTrialNearLimit", { count, limit: BOARD_TRIAL_LIMIT })
+            : t("betaTrialText", { price: board.priceMonthly, limit: BOARD_TRIAL_LIMIT })}
       </span>
       <button type="button" className="beta-banner-cta" onClick={goPricing}>
         <Lock size={12} /> {t("betaTrialCta")} <ArrowRight size={12} />

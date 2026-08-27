@@ -6,9 +6,11 @@ import {
 import type { ExpenseCategory, PayMethod, RetailExpense } from "../../lib/retail/types";
 import { EXPENSE_CATEGORIES, PAY_METHODS, newRetailId } from "../../lib/retail/types";
 import { loadExpensesAsync, saveExpensesAsync } from "../../lib/retail/storage";
+import { fallbackEnum } from "../../lib/sanitize";
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
+import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 
@@ -145,6 +147,10 @@ export default function RetailWorkspace() {
       toast("info", t("retailAmountRequired"));
       return;
     }
+    if (trialFull(expenses.length)) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     setExpenses((prev) => [
       ...prev,
       { id: newRetailId(), date: exDate, category: exCategory, payMethod: exPay, amount, vendor: exVendor.trim(), note: exNote.trim(), createdAt: Date.now() },
@@ -237,19 +243,21 @@ export default function RetailWorkspace() {
           ) : (
             <div className="cons-log-list">
               {monthExpenses.map((e) => {
-                const PayIcon = PAY_ICONS[e.payMethod];
+                const pay = fallbackEnum(e.payMethod, PAY_METHODS.map((p) => p.id), "other" as PayMethod);
+                const cat = fallbackEnum(e.category, EXPENSE_CATEGORIES.map((c) => c.id), "other" as ExpenseCategory);
+                const PayIcon = PAY_ICONS[pay] ?? Wallet;
                 return (
                   <div key={e.id} className="cons-log-card">
                     <div className="cons-log-date">
                       <strong>{e.date}</strong>
-                      <span style={{ background: CATEGORY_COLORS[e.category] + "22", color: CATEGORY_COLORS[e.category] }}>{CATEGORY_LABELS[e.category]}</span>
+                      <span style={{ background: CATEGORY_COLORS[cat] + "22", color: CATEGORY_COLORS[cat] }}>{CATEGORY_LABELS[cat]}</span>
                     </div>
                     <div className="cons-log-body">
                       <p className="cons-log-work">
                         {e.vendor || "—"} <span className="log-fare">{yen(e.amount)}</span>
                       </p>
                       <div className="cons-log-meta">
-                        <span><PayIcon size={12} /> {PAY_LABELS[e.payMethod]}</span>
+                        <span><PayIcon size={12} /> {PAY_LABELS[pay]}</span>
                         {e.note && <span className="cons-log-notes">{e.note}</span>}
                       </div>
                     </div>
