@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, Banknote, Building2, Calendar, Camera, Check, ClipboardCheck,
   ClipboardList, Download, Factory, FileText, Image as ImageIcon, Pencil, Plus,
@@ -14,6 +14,7 @@ import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
+import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
@@ -218,7 +219,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       toast("info", t("consNameRequired"));
       return;
     }
-    if (trialFull(projects.length)) {
+    if (trialFull(projects.length) && !isBoardSubscribed("construction")) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
     }

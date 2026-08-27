@@ -11,6 +11,7 @@ import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
+import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import RecycleBin from "../../components/RecycleBin";
 import BoardOcrButton from "../../components/BoardOcrButton";
@@ -168,7 +169,7 @@ export default function RetailWorkspace() {
       toast("info", t("retailAmountRequired"));
       return;
     }
-    if (trialFull(expenses.length)) {
+    if (trialFull(expenses.length) && !isBoardSubscribed("retail")) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
     }

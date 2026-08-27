@@ -1,6 +1,6 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ArrowLeft, Calendar, Check, ClipboardList, Download, FileText,
+  ArrowLeft, Calendar, Check, ClipboardList, Download, FileText, ShieldCheck,
   HeartPulse, Pencil, Plus, Save, Sparkles, Stethoscope, Trash2, UserRound, Users, X, XCircle, Clock,
 } from "lucide-react";
 import type { CareCheck, CareClient, CareRecord, CareServiceType, CheckStatus } from "../../lib/care/types";
@@ -11,6 +11,7 @@ import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
+import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
@@ -179,7 +180,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
       toast("info", t("careNameRequired"));
       return;
     }
-    if (trialFull(clients.length)) {
+    if (trialFull(clients.length) && !isBoardSubscribed("care")) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
     }
@@ -312,6 +313,10 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
       </div>
 
       <BetaTrialBanner boardId="care" count={clients.length + records.length} />
+
+      <div className="care-privacy-strip">
+        <ShieldCheck size={14} /> {t("carePrivacyPromise")}
+      </div>
 
       <div className="cons-tabs">
         {([

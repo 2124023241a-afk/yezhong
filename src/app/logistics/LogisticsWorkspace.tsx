@@ -12,6 +12,7 @@ import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
+import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import RecycleBin from "../../components/RecycleBin";
 import BoardOcrButton from "../../components/BoardOcrButton";
@@ -194,7 +195,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
       toast("info", t("logClientRequired"));
       return;
     }
-    if (trialFull(trips.length)) {
+    if (trialFull(trips.length) && !isBoardSubscribed("logistics")) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
     }

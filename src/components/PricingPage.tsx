@@ -5,6 +5,7 @@ import { exportImportGuidePdf } from "../lib/invoice/ebunsho";
 import type { Plan } from "../config/billing";
 import { OFFICE_MODULES } from "../config/modules";
 import { BOARDS, BOARD_DISCOUNTS, isBoardOpen, type BoardConfig } from "../config/boards";
+import { isBoardSubscribed } from "../lib/subscriptions";
 import { useToast } from "./useToast";
 import LicenseManager from "./LicenseManager";
 import { useAppLocale } from "./useAppLocale";
@@ -290,7 +291,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
                   <small>{board.priceUnit}</small>
                 </div>
                 {board.status === "beta" && (
-                  <span className="board-trial-chip"><Sparkles size={11} /> {t("boardsTrialChip")}</span>
+                  <span className="board-trial-chip">{isBoardSubscribed(board.id) ? t("boardSubscribedPlan") : t("boardsTrialChip")}</span>
                 )}
                 <ul>
                   {board.docTypes.slice(0, 3).map((d) => (
