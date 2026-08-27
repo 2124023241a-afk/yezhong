@@ -20,6 +20,7 @@ export interface ConstructionProject {
   end: string;
   notes: string;
   amount?: number;
+  cost?: number;
   createdAt: number;
 }
 

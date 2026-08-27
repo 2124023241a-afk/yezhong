@@ -87,6 +87,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [pEnd, setPEnd] = useState("");
   const [pNotes, setPNotes] = useState("");
   const [pAmount, setPAmount] = useState("");
+  const [pCost, setPCost] = useState("");
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
 
   const [phTitle, setPhTitle] = useState("");
@@ -157,14 +158,14 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   // ---- project CRUD ----
   const openNewProject = () => {
     setEditProjectId(null);
-    setPName(""); setPSite(""); setPClient(""); setPStart(""); setPEnd(""); setPNotes(""); setPAmount("");
+    setPName(""); setPSite(""); setPClient(""); setPStart(""); setPEnd(""); setPNotes(""); setPAmount(""); setPCost("");
     setProjectModal(true);
   };
   const openEditProject = () => {
     if (!selected) return;
     setEditProjectId(selected.id);
     setPName(selected.name); setPSite(selected.site); setPClient(selected.client);
-    setPStart(selected.start); setPEnd(selected.end); setPNotes(selected.notes); setPAmount(selected.amount ? String(selected.amount) : "");
+    setPStart(selected.start); setPEnd(selected.end); setPNotes(selected.notes); setPAmount(selected.amount ? String(selected.amount) : ""); setPCost(selected.cost ? String(selected.cost) : "");
     setProjectModal(true);
   };
   const saveProject = () => {
@@ -177,10 +178,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       return;
     }
     const amount = Math.max(0, parseInt(pAmount, 10) || 0);
+    const cost = Math.max(0, parseInt(pCost, 10) || 0);
     if (editProjectId) {
       setProjects((prev) => prev.map((p) =>
         p.id === editProjectId
-          ? { ...p, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), amount: amount || undefined }
+          ? { ...p, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), amount: amount || undefined, cost: cost || undefined }
           : p
       ));
       toast("success", t("consSaved"));
@@ -189,7 +191,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       const now = Date.now();
       setProjects((prev) => [
         ...prev,
-        { id, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), amount: amount || undefined, createdAt: now },
+        { id, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), amount: amount || undefined, cost: cost || undefined, createdAt: now },
       ]);
       setSelectedId(id);
       toast("success", t("consProjectCreated"));
@@ -327,6 +329,22 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       sessionStorage.setItem(
         "ft-cons-request",
         JSON.stringify({ client: selected.client, name: selected.name, site: selected.site })
+      );
+    } catch {}
+    onOpenCreator?.();
+  };
+
+  const openEstimator = () => {
+    if (!selected) return;
+    try {
+      sessionStorage.setItem(
+        "ft-board-request",
+        JSON.stringify({
+          client: selected.client,
+          name: selected.name,
+          notes: `【工事見積】${selected.name}${selected.site ? `\n現場：${selected.site}` : ""}`,
+          docType: "quotation",
+        })
       );
     } catch {}
     onOpenCreator?.();
@@ -494,6 +512,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             </div>
             <div className="cons-project-actions">
               <button type="button" className="cons-btn primary" onClick={openCreator}><FileText size={13} /> {t("consCreateInvoice")}</button>
+              <button type="button" className="cons-btn ghost" onClick={openEstimator}><FileText size={13} /> {t("consCreateQuotation")}</button>
               {selected.amount ? (
                 <button type="button" className="cons-btn primary" onClick={sendToLedger}><Send size={13} /> {t("consSendLedger")}</button>
               ) : null}
@@ -503,6 +522,12 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           </div>
           <div className="cons-project-info-row">
             <span><Calendar size={12} /> {selected.start || "—"} ~ {selected.end || "—"}</span>
+            {selected.amount ? (
+              <span className="cons-profit">
+                <strong>{t("consProfit")}: {(selected.amount - (selected.cost || 0)).toLocaleString("ja-JP")}円</strong>
+                {selected.cost ? <small> / {t("consCost")} {selected.cost.toLocaleString("ja-JP")}円</small> : null}
+              </span>
+            ) : null}
             {selected.notes && <span className="cons-project-notes">{selected.notes}</span>}
           </div>
         </div>
@@ -664,6 +689,9 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               </div>
               <label>{t("consAmount")}
                 <input type="number" min={0} value={pAmount} onChange={(e) => setPAmount(e.target.value)} placeholder="0" />
+              </label>
+              <label>{t("consCost")}
+                <input type="number" min={0} value={pCost} onChange={(e) => setPCost(e.target.value)} placeholder="0" />
               </label>
               <label>{t("consNotes")}
                 <textarea value={pNotes} onChange={(e) => setPNotes(e.target.value)} rows={2} />

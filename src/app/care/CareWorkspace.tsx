@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, Calendar, Check, ClipboardList, Download, FileText,
-  HeartPulse, Pencil, Plus, Save, Stethoscope, Trash2, UserRound, Users, X, XCircle, Clock,
+  HeartPulse, Pencil, Plus, Save, Sparkles, Stethoscope, Trash2, UserRound, Users, X, XCircle, Clock,
 } from "lucide-react";
 import type { CareCheck, CareClient, CareRecord, CareServiceType, CheckStatus } from "../../lib/care/types";
 import { CARE_CHECK_ITEMS, CARE_ROLES, CARE_SERVICE_TYPES, currentMonth, newCareId } from "../../lib/care/types";
@@ -14,6 +14,7 @@ import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
+import { detectBonusFromRecords } from "../../lib/care/bonusDetect";
 
 const SERVICE_LABELS: Record<CareServiceType, string> = {
   home: "訪問介護",
@@ -155,6 +156,8 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
       pending: list.filter((s) => s === "pending").length,
     };
   }, [monthChecks]);
+
+  const detectedBonus = useMemo(() => detectBonusFromRecords(records.filter((r) => !r.deletedAt)), [records]);
 
   // ---- CRUD ----
   const openNewClient = () => {
@@ -446,6 +449,29 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
             <span className="pending"><Clock size={13} /> {checkTotals.pending}</span>
             <em>{Math.round((checkTotals.ok / Math.max(1, monthChecks.length)) * 100)}% {t("careCheckProgress")}</em>
           </div>
+
+          {detectedBonus.length > 0 && (
+            <div className="care-detect">
+              <h4><Sparkles size={13} /> {t("careDetectedBonus")}</h4>
+              <div className="care-detect-list">
+                {detectedBonus.map((d) => (
+                  <button
+                    key={d.itemId}
+                    type="button"
+                    className="care-detect-item"
+                    onClick={() => {
+                      setCheckStatus(d.itemId, "ok");
+                      toast("success", t("careMarkDetected"));
+                    }}
+                  >
+                    <span className="care-detect-label">{d.label}</span>
+                    <span className="care-detect-count">{d.count}件</span>
+                    <span className="care-detect-action">{t("careMarkDetected")}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="care-check-table">
             <div className="care-check-row head">

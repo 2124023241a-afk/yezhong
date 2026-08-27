@@ -42,6 +42,7 @@ export interface RetailExpense {
   amount: number;
   vendor: string;
   note: string;
+  taxRate?: "8" | "10" | "none";
   createdAt: number;
 }
 

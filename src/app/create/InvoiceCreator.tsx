@@ -231,6 +231,7 @@ interface BoardRequestPrefill {
   client?: string;
   name?: string;
   notes?: string;
+  docType?: CreatorDocType;
   rows?: { itemName?: string; quantity?: string | number; unitPrice?: string | number }[];
 }
 
@@ -321,19 +322,20 @@ export default function InvoiceCreator() {
           id,
           name: (payload.name ? payload.name : "新規請求書") + " 請求書",
           updatedAt: new Date().toISOString(),
-          draft: {
-            ...base,
-            clientName: payload.client || base.clientName,
-            notes: notes || base.notes,
-            rows: hasRows
-              ? prefillRows.map((r) => ({
-                  ...base.rows[0],
-                  itemName: r.itemName || "",
-                  quantity: Number(r.quantity) || 1,
-                  unitPrice: Number(r.unitPrice) || 0,
-                }))
-              : base.rows,
-          },
+draft: {
+          ...base,
+          docType: payload.docType || base.docType,
+          clientName: payload.client || base.clientName,
+          notes: notes || base.notes,
+          rows: hasRows
+            ? prefillRows.map((r) => ({
+                ...base.rows[0],
+                itemName: r.itemName || "",
+                quantity: Number(r.quantity) || 1,
+                unitPrice: Number(r.unitPrice) || 0,
+              }))
+            : base.rows,
+        },
         };
         setDrafts((prev) => [entry, ...prev]);
         return { needsSelect: id };
@@ -347,19 +349,20 @@ export default function InvoiceCreator() {
           return {
             ...entry,
             name: (payload.name ? payload.name : entry.name) + " 請求書",
-            draft: {
-              ...existing,
-              clientName: payload.client || existing.clientName,
-              notes: notes || existing.notes,
-              rows: hasRows
-                ? prefillRows.map((r) => ({
-                    ...existing.rows[0],
-                    itemName: r.itemName || "",
-                    quantity: Number(r.quantity) || 1,
-                    unitPrice: Number(r.unitPrice) || 0,
-                  }))
-                : existing.rows,
-            },
+draft: {
+            ...existing,
+            docType: payload.docType || existing.docType,
+            clientName: payload.client || existing.clientName,
+            notes: notes || existing.notes,
+            rows: hasRows
+              ? prefillRows.map((r) => ({
+                  ...existing.rows[0],
+                  itemName: r.itemName || "",
+                  quantity: Number(r.quantity) || 1,
+                  unitPrice: Number(r.unitPrice) || 0,
+                }))
+              : existing.rows,
+          },
           };
         })
       );

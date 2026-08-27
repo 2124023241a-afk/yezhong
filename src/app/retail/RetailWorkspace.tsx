@@ -88,6 +88,7 @@ export default function RetailWorkspace() {
   const [exAmount, setExAmount] = useState("");
   const [exVendor, setExVendor] = useState("");
   const [exNote, setExNote] = useState("");
+  const [exTaxRate, setExTaxRate] = useState<"8" | "10" | "none">("10");
 
   const saveExpenses = useCallback((e: RetailExpense[]) => {
     void saveExpensesAsync(e).catch((err) => console.warn("retail save failed", err));
@@ -133,6 +134,11 @@ export default function RetailWorkspace() {
   const monthTotal = useMemo(() => monthExpenses.reduce((s, e) => s + e.amount, 0), [monthExpenses]);
   const monthCount = monthExpenses.length;
 
+  const vendorOptions = useMemo(
+    () => [...new Set(expenses.map((e) => e.vendor).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja")),
+    [expenses]
+  );
+
   const payBreakdown = useMemo(() => {
     const map = new Map<PayMethod, number>();
     for (const e of monthExpenses) map.set(e.payMethod, (map.get(e.payMethod) ?? 0) + e.amount);
@@ -140,7 +146,7 @@ export default function RetailWorkspace() {
   }, [monthExpenses]);
 
   const openNew = () => {
-    setExDate(todayStr()); setExCategory("shiiire"); setExPay("cash"); setExAmount(""); setExVendor(""); setExNote("");
+    setExDate(todayStr()); setExCategory("shiiire"); setExPay("cash"); setExAmount(""); setExVendor(""); setExNote(""); setExTaxRate("10");
     setModal(true);
   };
 
@@ -156,7 +162,7 @@ export default function RetailWorkspace() {
     }
     setExpenses((prev) => [
       ...prev,
-      { id: newRetailId(), date: exDate, category: exCategory, payMethod: exPay, amount, vendor: exVendor.trim(), note: exNote.trim(), createdAt: Date.now() },
+      { id: newRetailId(), date: exDate, category: exCategory, payMethod: exPay, amount, vendor: exVendor.trim(), note: exNote.trim(), taxRate: exTaxRate, createdAt: Date.now() },
     ]);
     setModal(false);
     toast("success", t("retailSaved"));
@@ -185,8 +191,8 @@ export default function RetailWorkspace() {
   };
 
   const exportListCsv = () => {
-    const rows = monthExpenses.map((e) => [e.date, CATEGORY_LABELS[e.category], PAY_LABELS[e.payMethod], e.amount, e.vendor, e.note]);
-    const csv = [["日付", "区分", "支払方法", "金額(円)", "取引先", "備考"], ...rows]
+    const rows = monthExpenses.map((e) => [e.date, CATEGORY_LABELS[e.category], PAY_LABELS[e.payMethod], e.amount, e.vendor, e.taxRate === "none" ? "なし" : e.taxRate ? e.taxRate + "%" : "", e.note]);
+    const csv = [["日付", "区分", "支払方法", "金額(円)", "取引先", "消費税", "備考"], ...rows]
       .map((r) => r.map(csvCell).join(",")).join("\r\n");
     downloadCsv(`経費台账_${month}.csv`, csv);
     toast("success", t("retailExported"));
@@ -293,6 +299,7 @@ export default function RetailWorkspace() {
                       </p>
                       <div className="cons-log-meta">
                         <span><PayIcon size={12} /> {PAY_LABELS[pay]}</span>
+                        {e.taxRate && e.taxRate !== "none" && <span>{t("retailTax")} {e.taxRate}%</span>}
                         {e.note && <span className="cons-log-notes">{e.note}</span>}
                       </div>
                     </div>
@@ -396,8 +403,21 @@ export default function RetailWorkspace() {
                 </label>
               </div>
               <label>{t("retailVendor")}
-                <input value={exVendor} onChange={(e) => setExVendor(e.target.value)} placeholder={t("retailVendorPlaceholder")} />
+                <input value={exVendor} onChange={(e) => setExVendor(e.target.value)} list="retail-vendors" placeholder={t("retailVendorPlaceholder")} />
+                <datalist id="retail-vendors">
+                  {vendorOptions.map((v) => <option key={v} value={v} />)}
+                </datalist>
               </label>
+              <div className="cons-form-row">
+                <label>{t("retailTaxRate")}
+                  <select value={exTaxRate} onChange={(e) => setExTaxRate(e.target.value as "8" | "10" | "none")}>
+                    <option value="10">10%</option>
+                    <option value="8">8%</option>
+                    <option value="none">{t("retailTaxNone")}</option>
+                  </select>
+                </label>
+                <div />
+              </div>
               <label>{t("retailNote")}
                 <textarea value={exNote} onChange={(e) => setExNote(e.target.value)} rows={2} />
               </label>
