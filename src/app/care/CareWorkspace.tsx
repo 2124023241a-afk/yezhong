@@ -12,6 +12,7 @@ import {
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
+import BetaTrialBanner from "../../components/BetaTrialBanner";
 
 const SERVICE_LABELS: Record<CareServiceType, string> = {
   home: "訪問介護",
@@ -278,6 +279,8 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
           <span><HeartPulse size={14} /> {checkTotals.ok + checkTotals.ng}/{monthChecks.length} {t("careCountChecks")}</span>
         </div>
       </div>
+
+      <BetaTrialBanner boardId="care" count={clients.length + records.length} />
 
       <div className="cons-tabs">
         {([

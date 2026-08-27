@@ -9,6 +9,7 @@ import { loadExpensesAsync, saveExpensesAsync } from "../../lib/retail/storage";
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
+import BetaTrialBanner from "../../components/BetaTrialBanner";
 
 type Tab = "list" | "summary";
 
@@ -200,6 +201,8 @@ export default function RetailWorkspace() {
           <span><Banknote size={14} /> {yen(monthTotal)}</span>
         </div>
       </div>
+
+      <BetaTrialBanner boardId="retail" count={expenses.length} />
 
       <div className="cons-tabs">
         {([

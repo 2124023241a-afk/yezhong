@@ -13,6 +13,7 @@ import {
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
+import BetaTrialBanner from "../../components/BetaTrialBanner";
 
 type Tab = "overview" | "photos" | "logs";
 
@@ -328,14 +329,16 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               <p>{t("consHeaderDesc")}</p>
             </div>
           </div>
-          <div className="cons-header-stats">
-            <span><Building2 size={14} /> {projects.length} {t("consCountProjects")}</span>
-            <span><ImageIcon size={14} /> {photos.length} {t("consCountPhotos")}</span>
-            <span><ClipboardList size={14} /> {logs.length} {t("consCountLogs")}</span>
-          </div>
+<div className="cons-header-stats">
+          <span><Building2 size={14} /> {projects.length} {t("consCountProjects")}</span>
+          <span><ImageIcon size={14} /> {photos.length} {t("consCountPhotos")}</span>
+          <span><ClipboardList size={14} /> {logs.length} {t("consCountLogs")}</span>
         </div>
+      </div>
 
-        <div className="cons-list-head">
+      <BetaTrialBanner boardId="construction" count={projects.length + photos.length + logs.length} />
+
+      <div className="cons-list-head">
           <h2>{t("consProjects")}</h2>
           <button className="btn-primary" onClick={openNewProject}><Plus size={15} /> {t("consNewProject")}</button>
         </div>
@@ -429,6 +432,8 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           <span><ClipboardList size={14} /> {logs.length} {t("consCountLogs")}</span>
         </div>
       </div>
+
+      <BetaTrialBanner boardId="construction" count={projects.length + photos.length + logs.length} />
 
       <div className="cons-detail">
         <button type="button" className="cons-back" onClick={() => setSelectedId(null)}>

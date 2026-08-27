@@ -289,6 +289,9 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
                   <span>{board.priceMonthly}</span>
                   <small>{board.priceUnit}</small>
                 </div>
+                {board.status === "beta" && (
+                  <span className="board-trial-chip"><Sparkles size={11} /> {t("boardsTrialChip")}</span>
+                )}
                 <ul>
                   {board.docTypes.slice(0, 3).map((d) => (
                     <li key={d}><Check size={12} /> {d}</li>

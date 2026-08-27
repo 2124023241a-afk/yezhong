@@ -11,6 +11,7 @@ import {
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
+import BetaTrialBanner from "../../components/BetaTrialBanner";
 
 type Tab = "vehicles" | "trips" | "summary";
 
@@ -227,6 +228,8 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
           <span><Banknote size={14} /> {yen(monthTotal)}</span>
         </div>
       </div>
+
+      <BetaTrialBanner boardId="logistics" count={vehicles.length + trips.length} />
 
       <div className="cons-tabs">
         {([

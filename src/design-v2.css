@@ -7138,6 +7138,73 @@ textarea:focus-visible,
   color: var(--text-muted);
   font-size: 11.5px;
 }
+.board-trial-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-strong);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+}
+.beta-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  max-width: 1080px;
+  margin: 0 auto 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: 12.5px;
+}
+.beta-banner.near-limit {
+  border-color: var(--stamp);
+  background: rgba(217, 119, 6, 0.1);
+}
+.beta-banner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 800;
+  color: var(--accent-strong);
+  white-space: nowrap;
+}
+.beta-banner.near-limit .beta-banner-badge {
+  color: var(--stamp);
+}
+.beta-banner-text {
+  flex: 1;
+  min-width: 180px;
+  color: var(--text);
+}
+.beta-banner-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: box-shadow 0.14s ease;
+}
+.beta-banner-cta:hover {
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+.beta-banner.near-limit .beta-banner-cta {
+  border-color: var(--stamp);
+  background: var(--stamp);
+}
 
 /* ============================================================
    2026-08-24 建設業ボード: 工事台帳・工事写真・施工日誌
