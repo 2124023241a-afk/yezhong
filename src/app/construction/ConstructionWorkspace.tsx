@@ -72,7 +72,6 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [photoModal, setPhotoModal] = useState(false);
   const [logModal, setLogModal] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [invalidField, setInvalidField] = useState<string | null>(null);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -166,11 +165,9 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   };
   const saveProject = () => {
     if (!pName.trim()) {
-      setInvalidField("name");
       toast("info", t("consNameRequired"));
       return;
     }
-    setInvalidField(null);
     if (trialFull(projects.length)) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
@@ -339,12 +336,6 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
 
       <BetaTrialBanner boardId="construction" count={projects.length + photos.length + logs.length} />
 
-      <nav className="cons-breadcrumb">
-        <button type="button" onClick={() => { window.location.hash = "#/"; }}>{t("home")}</button>
-        <span>/</span>
-        <strong>{board.name}</strong>
-      </nav>
-
       <div className="cons-list-head">
           <h2>{t("consProjects")}</h2>
           <button className="btn-primary" onClick={openNewProject}><Plus size={15} /> {t("consNewProject")}</button>
@@ -354,7 +345,6 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           <div className="cons-empty">
             <Factory size={28} />
             <p>{t("consEmptyProjects")}</p>
-            <small className="cons-empty-hint">{t("consEmptyHint")}</small>
             <button className="btn-primary" onClick={openNewProject}><Plus size={15} /> {t("consNewProject")}</button>
           </div>
         ) : (
@@ -390,7 +380,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               </div>
               <div className="cons-form">
                 <label>{t("consName")} <b>*</b>
-                  <input className={invalidField === "name" ? "invalid" : ""} value={pName} onChange={(e) => { setPName(e.target.value); if (invalidField) setInvalidField(null); }} placeholder={t("consNamePlaceholder")} />
+                  <input value={pName} onChange={(e) => setPName(e.target.value)} placeholder={t("consNamePlaceholder")} />
                 </label>
                 <div className="cons-form-row">
                   <label>{t("consSite")}
@@ -603,7 +593,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             </div>
             <div className="cons-form">
               <label>{t("consName")} <b>*</b>
-                <input className={invalidField === "name" ? "invalid" : ""} value={pName} onChange={(e) => { setPName(e.target.value); if (invalidField) setInvalidField(null); }} placeholder={t("consNamePlaceholder")} />
+                <input value={pName} onChange={(e) => setPName(e.target.value)} placeholder={t("consNamePlaceholder")} />
               </label>
               <div className="cons-form-row">
                 <label>{t("consSite")}

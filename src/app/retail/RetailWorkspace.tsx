@@ -85,7 +85,6 @@ export default function RetailWorkspace() {
   const [exAmount, setExAmount] = useState("");
   const [exVendor, setExVendor] = useState("");
   const [exNote, setExNote] = useState("");
-  const [invalidField, setInvalidField] = useState<string | null>(null);
 
   const saveExpenses = useCallback((e: RetailExpense[]) => {
     void saveExpensesAsync(e).catch((err) => console.warn("retail save failed", err));
@@ -145,11 +144,9 @@ export default function RetailWorkspace() {
   const saveExpense = () => {
     const amount = Math.max(1, parseInt(exAmount, 10) || 0);
     if (!amount) {
-      setInvalidField("amount");
       toast("info", t("retailAmountRequired"));
       return;
     }
-    setInvalidField(null);
     if (trialFull(expenses.length)) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
@@ -211,12 +208,6 @@ export default function RetailWorkspace() {
 
       <BetaTrialBanner boardId="retail" count={expenses.length} />
 
-      <nav className="cons-breadcrumb">
-        <button type="button" onClick={() => { window.location.hash = "#/"; }}>{t("home")}</button>
-        <span>/</span>
-        <strong>{board.name}</strong>
-      </nav>
-
       <div className="cons-tabs">
         {([
           ["list", t("retailList"), Receipt],
@@ -247,7 +238,6 @@ export default function RetailWorkspace() {
             <div className="cons-empty small">
               <Receipt size={24} />
               <p>{t("retailEmpty")}</p>
-              <small className="cons-empty-hint">{t("retailEmptyHint")}</small>
               <button className="btn-primary" onClick={openNew}><Plus size={14} /> {t("retailAddExpense")}</button>
             </div>
           ) : (
@@ -354,7 +344,7 @@ export default function RetailWorkspace() {
                   <input type="date" value={exDate} onChange={(e) => setExDate(e.target.value)} />
                 </label>
                 <label>{t("retailAmount")} <b>*</b>
-                  <input type="number" min={1} className={invalidField === "amount" ? "invalid" : ""} value={exAmount} onChange={(e) => { setExAmount(e.target.value); if (invalidField) setInvalidField(null); }} placeholder="0" />
+                  <input type="number" min={1} value={exAmount} onChange={(e) => setExAmount(e.target.value)} placeholder="0" />
                 </label>
               </div>
               <div className="cons-form-row">

@@ -1,8 +1,8 @@
-﻿import { useState, useCallback, lazy, Suspense, useEffect, useRef } from 'react';
+﻿import { useState, useCallback, lazy, Suspense, useEffect } from 'react';
 import type { JSX } from 'react';
 import {
-  AlertCircle, ArrowLeft, Calculator, ChevronDown, Crown, Diff, Download, Droplets, Factory, FileCode2, FileImage, FileOutput, FileText,
-  Files, ImageDown, ImagePlus, Images, Lock, MessageSquareText, Minimize2, ScanText, Scissors, Sheet, ShoppingBag, Sparkles, Stethoscope, Table2, Truck, Zap,
+  AlertCircle, ArrowLeft, Crown, Diff, Download, Droplets, FileCode2, FileImage, FileOutput, FileText,
+  Files, ImageDown, ImagePlus, Images, Lock, MessageSquareText, Minimize2, ScanText, Scissors, Sheet, Sparkles, Table2, Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { BillingContext } from './components/BillingContext';
@@ -22,7 +22,7 @@ import RetailWorkspace from './app/retail/RetailWorkspace';
 import LegalPage from './components/LegalPage';
 import PrivacyPage from './components/PrivacyPage';
 import { DEMO_PRO_ENABLED, TOKEN_PACK_CONVERSIONS } from './config/billing';
-import { BOARDS, isBoardOpen, routeForBoard } from './config/boards';
+import { routeForBoard } from './config/boards';
 import {
   activateLicense as activateLicenseApi,
   deactivateLicense as deactivateLicenseApi,
@@ -120,19 +120,6 @@ function activeToHash(active: string | null): string {
   return "#/tool/" + active;
 }
 
-const BOARD_ROUTES = new Set(["invoice", "construction", "care", "logistics", "retail"]);
-function isBoardRoute(active: string | null): boolean {
-  return !!active && BOARD_ROUTES.has(active);
-}
-
-const BOARD_MENU_ICONS: Record<string, LucideIcon> = {
-  calculator: Calculator,
-  factory: Factory,
-  stethoscope: Stethoscope,
-  truck: Truck,
-  shopping: ShoppingBag,
-};
-
 const DEFAULT_DESCRIPTION = "書類AI - 請求書・領収書やファイルを端末内で処理する変換ツール。アップロード不要・プライベート・高速。";
 const RECENT_TOOLS_KEY = "ft-recent-tools";
 
@@ -162,19 +149,6 @@ function AppInner() {
   const [active, setActive] = useState<string | null>(() => parseHash());
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [boardMenuOpen, setBoardMenuOpen] = useState(false);
-  const boardMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!boardMenuOpen) return;
-    const onClick = (e: MouseEvent) => {
-      if (boardMenuRef.current && !boardMenuRef.current.contains(e.target as Node)) {
-        setBoardMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, [boardMenuOpen]);
   const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null>(null);
   const [isPro, setIsPro] = useState(() => DEMO_PRO_ENABLED && localStorage.getItem('ft-pro-active') === '1');
   const [licenseKey, setLicenseKey] = useState<string | null>(() => getStoredLicenseKey());
@@ -479,41 +453,9 @@ function AppInner() {
             <button className={'topnav-link ' + (active === null ? 'active' : '')} aria-current={active === null ? 'page' : undefined} onClick={goHome}>{t("home")}</button>
             <button className={'topnav-link ' + (active === 'create' ? 'active' : '')} aria-current={active === 'create' ? 'page' : undefined} onClick={() =>navigate('create')}>{t("createDoc")}</button>
             <button className={'topnav-link ' + (active === 'invoice' ? 'active' : '')} aria-current={active === 'invoice' ? 'page' : undefined} onClick={() =>navigate('invoice')}>{t("invoice")}</button>
-            <div className="topnav-board" ref={boardMenuRef}>
-              <button
-                className={'topnav-link board-trigger' + (isBoardRoute(active) ? ' active' : '')}
-                aria-haspopup="true"
-                aria-expanded={boardMenuOpen}
-                onClick={() => setBoardMenuOpen((o) => !o)}
-              >
-                {t("navBoards")} <ChevronDown size={12} className={"board-chevron" + (boardMenuOpen ? " open" : "")} />
-              </button>
-              {boardMenuOpen && (
-                <div className="board-menu" role="menu">
-                  {BOARDS.map((b) => {
-                    const route = routeForBoard(b);
-                    const Icon = BOARD_MENU_ICONS[b.icon] || Calculator;
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        role="menuitem"
-                        className={"board-menu-item" + (route && active === route ? " current" : "")}
-                        onClick={() => {
-                          setBoardMenuOpen(false);
-                          if (route) navigate(route);
-                        }}
-                      >
-                        <span className="board-menu-icon"><Icon size={15} /></span>
-                        <span className="board-menu-name">{b.name}</span>
-                        {b.status === "beta" ? <em>β</em> : isBoardOpen(b) ? null : <em className="muted">{t("boardPlanned")}</em>}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
             <button className={'topnav-link ' + (active === 'pricing' ? 'active' : '')} aria-current={active === 'pricing' ? 'page' : undefined} onClick={() =>navigate('pricing')}>{t("plans")}{isPro && <span className='topnav-pro'>{t("active")}</span>}</button>
+            <button className={'topnav-link ' + (active === 'legal' ? 'active' : '')} aria-current={active === 'legal' ? 'page' : undefined} onClick={() =>navigate('legal')}>{t("terms")}</button>
+            <button className={'topnav-link ' + (active === 'privacy' ? 'active' : '')} aria-current={active === 'privacy' ? 'page' : undefined} onClick={() =>navigate('privacy')}>{t("privacyNav")}</button>
           </nav>
           <div className='topnav-actions'>
             <span className='topnav-plan' title={isPro || isTrial ? t("proActiveDevice") : isTokenUser ? t("tokenPackActive") : t("freeLeftToday", { done: remaining, limit })}>
@@ -671,21 +613,8 @@ function AppInner() {
         </main>
         <footer className="app-footer">
           <div className="app-footer-inner">
-            <div className="app-footer-brand">
-              <span className="logo-mark">書</span>
-              <span>{t("appName")} · {t("filesStayLocal")}</span>
-            </div>
-            <nav className="app-footer-links">
-              {BOARDS.map((b) =>
-                isBoardOpen(b) ? (
-                  <button key={b.id} type="button" onClick={() => { const r = routeForBoard(b); if (r) navigate(r); }}>
-                    {b.name}
-                  </button>
-                ) : null
-              )}
-              <a href="#/pricing">{t("plans")}</a>
-              <a href="#/legal">利用規約・プライバシー・特定商取引法・返金ポリシー・免責事項</a>
-            </nav>
+            <a href="#/legal">利用規約・プライバシー・特定商取引法・返金ポリシー・免責事項</a>
+            <span>{t("filesStayLocal")}</span>
           </div>
         </footer>
       </div>
