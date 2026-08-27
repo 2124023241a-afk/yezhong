@@ -507,6 +507,9 @@ function AppInner() {
                   if (board.status === "active") {
                     navigate('invoice');
                   } else {
+                    try {
+                      sessionStorage.setItem("ft-board-plans", "1");
+                    } catch {}
                     navigate('pricing');
                   }
                 }}

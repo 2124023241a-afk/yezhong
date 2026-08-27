@@ -6994,6 +6994,151 @@ textarea:focus-visible,
   color: var(--stamp);
 }
 
+/* 板块订阅区段（定价页） */
+.pricing-boards {
+  max-width: 1120px;
+  margin: 0 auto 22px;
+  padding: 0 16px;
+}
+.pricing-boards-head {
+  margin-bottom: 14px;
+}
+.pricing-boards-head h3 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.pricing-boards-head p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.board-price-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+.board-price-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.board-price-card.active {
+  border-color: var(--accent);
+}
+.board-price-card.planned {
+  opacity: 0.62;
+}
+.board-price-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.board-price-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  flex-shrink: 0;
+}
+.board-price-head strong {
+  font-size: 14px;
+  font-weight: 700;
+  flex: 1;
+}
+.board-price-head em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--border-soft);
+}
+.board-price-head em.avail {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+.board-price-value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.board-price-value span {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text);
+}
+.board-price-value small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.board-price-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.board-price-card ul li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.board-price-card ul li svg {
+  color: var(--accent-strong);
+  flex-shrink: 0;
+}
+.board-price-card .plan-cta {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.board-discounts {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 12.5px;
+}
+.board-discounts svg {
+  color: var(--accent-strong);
+}
+.board-discounts strong {
+  font-weight: 700;
+}
+.board-discounts span {
+  color: var(--accent-strong);
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+}
+.board-discounts small {
+  width: 100%;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
 /* ============================================================
    2026-08-24 数据看板 + 站内使い方
    ============================================================ */

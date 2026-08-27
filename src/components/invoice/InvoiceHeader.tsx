@@ -1,5 +1,6 @@
-import { Building2, Crown, ShieldCheck, Zap } from "lucide-react";
+import { Building2, Calculator, Crown, ShieldCheck, Zap } from "lucide-react";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
+import { DEFAULT_BOARD, boardById } from "../../config/boards";
 
 export type InvoiceT = (key: InvoiceI18nKey, vars?: Record<string, string | number>) => string;
 
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export default function InvoiceHeader({ t, clientName, planLabel, quotaLabel }: Props) {
+  const board = boardById(DEFAULT_BOARD);
   return (
     <header className="invoice-header">
       <div className="invoice-brand">
@@ -24,6 +26,10 @@ export default function InvoiceHeader({ t, clientName, planLabel, quotaLabel }: 
         <span className="invoice-privacy-note"><ShieldCheck size={14} /> {t("privacyNote")}</span>
       </div>
       <div className="invoice-header-meta" aria-label={t("clients")}>
+        <span className="invoice-meta-chip" title={board.name}>
+          <Calculator size={13} />
+          <span>{board.name}</span>
+        </span>
         <span className="invoice-meta-chip" title={t("clients")}>
           <Building2 size={13} />
           <span>{clientName}</span>

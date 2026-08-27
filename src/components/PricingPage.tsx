@@ -1,8 +1,10 @@
-﻿import { Check, CheckCircle2, Clock, Crown, FileDown, Globe, ShieldCheck, Sparkles, Table2, Zap } from "lucide-react";
+﻿import { Check, CheckCircle2, Clock, Crown, FileDown, Globe, ShieldCheck, Sparkles, Table2, Zap, Boxes, Calculator, Factory, ShoppingBag, Stethoscope, Truck, ArrowRight } from "lucide-react";
+import { useEffect } from "react";
 import { DEMO_PRO_ENABLED, PLANS, PAYMENT_LINKS, SUPPORT_EMAIL, isConfiguredCheckout } from "../config/billing";
 import { exportImportGuidePdf } from "../lib/invoice/ebunsho";
 import type { Plan } from "../config/billing";
 import { OFFICE_MODULES } from "../config/modules";
+import { BOARDS, BOARD_DISCOUNTS } from "../config/boards";
 import { useToast } from "./useToast";
 import LicenseManager from "./LicenseManager";
 import { useAppLocale } from "./useAppLocale";
@@ -37,6 +39,14 @@ const PRIVACY_JA: [string, string, string][] = [
   ["データ保持期間", "端末に残る限り", "サービス側のポリシー次第"],
 ];
 
+const BOARD_ICONS = {
+  calculator: Calculator,
+  factory: Factory,
+  stethoscope: Stethoscope,
+  truck: Truck,
+  shopping: ShoppingBag,
+} as const;
+
 
 
 
@@ -48,6 +58,17 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
   const { t } = useAppLocale();
   const COMPARISON = COMPARISON_JA;
   const PRIVACY = PRIVACY_JA;
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("ft-board-plans") === "1") {
+        sessionStorage.removeItem("ft-board-plans");
+        requestAnimationFrame(() => {
+          document.getElementById("board-plans")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+    } catch {}
+  }, []);
 
   const checkout = (plan: Plan) => {
     const url = PAYMENT_LINKS[plan.linkKey];
@@ -214,7 +235,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         ))}
       </div>
 
-      <section className="pricing-tax">
+      <section className="pricing-tax" id="tax-pro">
         <div>
           <h3>{t("taxProfessionalTitle")}</h3>
           <p>{t("taxProfessionalDesc")}</p>
@@ -243,6 +264,62 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         <button className="plan-cta ghost" onClick={() => void exportImportGuidePdf()}>
           <FileDown size={14} /> {t("importGuideCta")}
         </button>
+      </section>
+
+      <section className="pricing-boards" id="board-plans">
+        <div className="pricing-boards-head">
+          <h3>{t("boardsPricingTitle")}</h3>
+          <p>{t("boardsPricingDesc")}</p>
+        </div>
+        <div className="board-price-grid">
+          {BOARDS.map((board) => {
+            const Icon = BOARD_ICONS[board.icon as keyof typeof BOARD_ICONS] || Calculator;
+            const active = board.status === "active";
+            return (
+              <div key={board.id} className={"board-price-card" + (active ? " active" : " planned")}>
+                <div className="board-price-head">
+                  <span className="board-price-icon"><Icon size={17} /></span>
+                  <strong>{board.name}</strong>
+                  <em className={active ? "avail" : ""}>
+                    {active ? t("boardAvailable") : t("boardPlanned")}
+                  </em>
+                </div>
+                <div className="board-price-value">
+                  <span>{board.priceMonthly}</span>
+                  <small>{board.priceUnit}</small>
+                </div>
+                <ul>
+                  {board.docTypes.slice(0, 3).map((d) => (
+                    <li key={d}><Check size={12} /> {d}</li>
+                  ))}
+                </ul>
+                <button
+                  className={"plan-cta" + (active ? "" : " ghost")}
+                  onClick={() => {
+                    if (active) {
+                      const el = document.getElementById("tax-pro");
+                      if (el) el.scrollIntoView({ behavior: "smooth" });
+                      else checkout(PLANS[0]);
+                    } else {
+                      toast("info", t("boardsPlannedToast"));
+                    }
+                  }}
+                >
+                  {active ? t("boardInquiryCta") : t("boardPlannedCta")}
+                  {active && <ArrowRight size={13} />}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="board-discounts">
+          <Boxes size={15} />
+          <strong>{t("boardsDiscountTitle")}</strong>
+          {BOARD_DISCOUNTS.map((d) => (
+            <span key={d.minBoards}>{d.label}</span>
+          ))}
+          <small>{t("boardsDiscountNote")}</small>
+        </div>
       </section>
 
       <section className="pricing-ecosystem">

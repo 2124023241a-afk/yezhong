@@ -5,6 +5,12 @@
 
 export type BoardId = "accounting" | "construction" | "care" | "logistics" | "retail";
 
+export interface BoardDiscount {
+  minBoards: number;
+  rate: string;
+  label: string;
+}
+
 export interface BoardConfig {
   id: BoardId;
   name: string;
@@ -14,9 +20,17 @@ export interface BoardConfig {
   docTypes: string[];
   exports: string[];
   reports: string[];
+  priceMonthly: string;
+  priceUnit: string;
   priceNote: string;
   icon: string;
 }
+
+// 複数ボードをまとめて契約すると割引になる（プラットフォームの売上増加策）。
+export const BOARD_DISCOUNTS: BoardDiscount[] = [
+  { minBoards: 2, rate: "85%", label: "2ボード以上で15%OFF" },
+  { minBoards: 3, rate: "70%", label: "3ボード以上で30%OFF" },
+];
 
 export const BOARDS: BoardConfig[] = [
   {
@@ -28,7 +42,9 @@ export const BOARDS: BoardConfig[] = [
     docTypes: ["請求書", "領収書", "見積書", "納品書", "銀行明細"],
     exports: ["freee CSV", "弥生 CSV", "マネーフワード CSV", "Excel", "kintone CSV"],
     reports: ["取引台帳", "月次締め", "月報（CSV/PDF）", "回収予定表", "電子帳簿保存法パック"],
-    priceNote: "事務所向けプラン（お問い合わせ）",
+    priceMonthly: "¥30,000~",
+    priceUnit: "/月（1契約・お問い合わせ）",
+    priceNote: "事務所向けプラン",
     icon: "calculator",
   },
   {
@@ -40,6 +56,8 @@ export const BOARDS: BoardConfig[] = [
     docTypes: ["見積書", "請求書", "納品書", "労務関係書類"],
     exports: ["CSV", "Excel"],
     reports: ["工事台帳", "月次集計"],
+    priceMonthly: "¥20,000~",
+    priceUnit: "/月（お問い合わせ）",
     priceNote: "準備中",
     icon: "factory",
   },
@@ -52,6 +70,8 @@ export const BOARDS: BoardConfig[] = [
     docTypes: ["領収書", "加算資料", "明細書"],
     exports: ["CSV", "Excel"],
     reports: ["経費台账", "加算チェックリスト"],
+    priceMonthly: "¥20,000~",
+    priceUnit: "/月（お問い合わせ）",
     priceNote: "準備中",
     icon: "stethoscope",
   },
@@ -64,6 +84,8 @@ export const BOARDS: BoardConfig[] = [
     docTypes: ["納品書", "運行記録", "請求書"],
     exports: ["CSV", "Excel"],
     reports: ["運行台账", "月次集計"],
+    priceMonthly: "¥15,000~",
+    priceUnit: "/月（お問い合わせ）",
     priceNote: "準備中",
     icon: "truck",
   },
@@ -76,6 +98,8 @@ export const BOARDS: BoardConfig[] = [
     docTypes: ["仕入請求書", "レシート", "領収書"],
     exports: ["CSV", "Excel"],
     reports: ["経費台账", "月次集計"],
+    priceMonthly: "¥5,000~",
+    priceUnit: "/月（お問い合わせ）",
     priceNote: "準備中",
     icon: "shopping",
   },
