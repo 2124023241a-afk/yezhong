@@ -1,4 +1,4 @@
-// 入金消込: 銀行明細CSVから未収請求と自動照合する。
+﻿// 入金消込: 銀行明細CSVから未収請求と自動照合する。
 
 import type { InvoiceItem } from "./types";
 
@@ -36,14 +36,14 @@ export function parseBankCsv(text: string): BankRow[] {
     const amountCandidates: number[] = [];
     for (const col of cols) {
       const num = parseInt(col.replace(/[^\d]/g, ""), 10);
-      if (col.replace(/[,]/g, "").match(/^[\-−]?\d+(\.\d+)?$/) && num) amountCandidates.push(num);
+      if (col.replace(/[,]/g, "").match(/^[-−]?\d+(\.\d+)?$/) && num) amountCandidates.push(num);
     }
     // 入金側（正の金額）のみ扱う。
     const amount = amountCandidates.find((a) => a > 0);
     if (amount === undefined) continue;
     const dateMatch = cols.map((c) => c.match(dateRe)).find((m) => m);
-    const date = dateMatch ? dateMatch[1].replace(/[\/\-\.]/g, "/") : "";
-    const name = cols.find((c) => c && !dateRe.test(c) && !/^[\-−]?\d+/.test(c)) || "";
+    const date = dateMatch ? dateMatch[1].replace(/[/\-.]/g, "/") : "";
+    const name = cols.find((c) => c && !dateRe.test(c) && !/^[-−]?\d+/.test(c)) || "";
     rows.push({ date, amount, name });
   }
   return rows;
