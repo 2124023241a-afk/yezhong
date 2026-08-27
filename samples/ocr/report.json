@@ -1,0 +1,264 @@
+{
+  "generatedAt": "2026-08-26T07:34:49.736Z",
+  "sampleCount": 5,
+  "summary": {
+    "docType": {
+      "hit": 5,
+      "close": 0,
+      "miss": 0,
+      "empty": 0
+    },
+    "issuer": {
+      "hit": 5,
+      "close": 0,
+      "miss": 0,
+      "empty": 0
+    },
+    "invoiceNumber": {
+      "hit": 3,
+      "close": 0,
+      "miss": 2,
+      "empty": 0
+    },
+    "issueDate": {
+      "hit": 5,
+      "close": 0,
+      "miss": 0,
+      "empty": 0
+    },
+    "dueDate": {
+      "hit": 1,
+      "close": 0,
+      "miss": 2,
+      "empty": 2
+    },
+    "subtotal": {
+      "hit": 3,
+      "close": 0,
+      "miss": 0,
+      "empty": 2
+    },
+    "tax": {
+      "hit": 3,
+      "close": 0,
+      "miss": 0,
+      "empty": 2
+    },
+    "total": {
+      "hit": 3,
+      "close": 0,
+      "miss": 0,
+      "empty": 2
+    },
+    "registrationNumber": {
+      "hit": 4,
+      "close": 0,
+      "miss": 0,
+      "empty": 1
+    },
+    "paymentMethod": {
+      "hit": 0,
+      "close": 0,
+      "miss": 2,
+      "empty": 3
+    },
+    "amount": {
+      "hit": 2,
+      "close": 0,
+      "miss": 3,
+      "empty": 0
+    },
+    "taxIncluded": {
+      "hit": 2,
+      "close": 0,
+      "miss": 2,
+      "empty": 1
+    },
+    "itemName": {
+      "hit": 2,
+      "close": 0,
+      "miss": 3,
+      "empty": 0
+    }
+  },
+  "perDocument": [
+    {
+      "file": "s1-invoice-table.png",
+      "expected": {
+        "docType": "invoice",
+        "issuer": "株式会社青山商事",
+        "invoiceNumber": "INV-2026-0101",
+        "issueDate": "2026-08-10",
+        "dueDate": "2026-08-31",
+        "subtotal": "3500",
+        "tax": "350",
+        "total": "3850",
+        "registrationNumber": "T1234567890123"
+      },
+      "actual": {
+        "docType": "invoice",
+        "issuer": "株式会社青山商事",
+        "invoiceNumber": "INV-2026-0101",
+        "issueDate": "2026-08-10",
+        "dueDate": "2026-08-31",
+        "subtotal": "3500",
+        "tax": "350",
+        "total": "3850",
+        "registrationNumber": "T1234567890123",
+        "paymentMethod": "銀行振込",
+        "bankInfo": ". みずほ銀行青山支店普通 1234567",
+        "notes": "お振込のほどよろしくお願い申し上げます。",
+        "receiptNumber": "",
+        "amount": "3500",
+        "taxIncluded": "税抜",
+        "itemName": "数量単価金額",
+        "category": "",
+        "direction": "income",
+        "taxRate": "10%"
+      },
+      "detailCount": 0,
+      "ocrText": "請求書               No. INV-2026-0101\n発行日: 2026-08-10\n支払期限: 2026-08-31\n\n株式会社青山商事 様\n\n下記のとおりご請求申し上げます。\n\n品名               数量     単価      金額\n\n小計 (税抜)                     3,500\n\n消費税 (10%)                    350\n\n合計 (税込)                    3, 850\n\n登録番号: T1234567890123\n\n支払方法: 銀行振込\n\n振込先・ みずほ銀行 青山支店 普通 1234567\n\n備考: お振込のほどよろしくお願い申し上げます。\n\n"
+    },
+    {
+      "file": "s2-receipt.png",
+      "expected": {
+        "docType": "receipt",
+        "issuer": "株式会社白川運輸",
+        "issueDate": "2026-08-12",
+        "amount": "5500",
+        "taxIncluded": "税込",
+        "registrationNumber": "T9876543210987",
+        "itemName": "運送料"
+      },
+      "actual": {
+        "docType": "receipt",
+        "issuer": "株式会社白川運輸",
+        "invoiceNumber": "R-2041",
+        "issueDate": "2026-08-12",
+        "dueDate": "",
+        "subtotal": "",
+        "tax": "",
+        "total": "",
+        "registrationNumber": "T9876543210987",
+        "paymentMethod": "",
+        "bankInfo": "",
+        "notes": "",
+        "receiptNumber": "",
+        "amount": "5500",
+        "taxIncluded": "税込",
+        "itemName": "運送料",
+        "category": "",
+        "direction": "expense",
+        "taxRate": "10%"
+      },
+      "detailCount": 0,
+      "ocrText": "領収書                  No. R-2041\n発行日: 2026-08-12\n株式会社白川運輸\n登録番号: 19876543210987\n但し書き: 運送料\n金額: 5, 500円\n(税込)\n上記正に領収いたしました。\n\n"
+    },
+    {
+      "file": "s3-invoice-left.png",
+      "expected": {
+        "docType": "invoice",
+        "issuer": "テスト商事合同会社",
+        "invoiceNumber": "SH-2026-002",
+        "issueDate": "2026-08-15",
+        "subtotal": "10000",
+        "tax": "800",
+        "total": "10800",
+        "registrationNumber": "T1111222233334"
+      },
+      "actual": {
+        "docType": "invoice",
+        "issuer": "テスト商事合同会社",
+        "invoiceNumber": "SH-2026-002",
+        "issueDate": "2026-08-15",
+        "dueDate": "2026-09-15",
+        "subtotal": "10000",
+        "tax": "800",
+        "total": "10800",
+        "registrationNumber": "T1111222233334",
+        "paymentMethod": "",
+        "bankInfo": "",
+        "notes": "",
+        "receiptNumber": "",
+        "amount": "11000010000",
+        "taxIncluded": "",
+        "itemName": "数量単価金額",
+        "category": "",
+        "direction": "income",
+        "taxRate": "8%"
+      },
+      "detailCount": 2,
+      "ocrText": "請求書\n発行: テスト商事合同会社\nNo. SH-2026-002\n発行日: 2026-08-15\n株式会社サンプル工業 御中 様\n品名                             数量         単価           金額\nコンサルティング料        1          10,000      10,000\n小計                                                            10,000\n消費税 (8%)                    800\n合計                                                            10, 800\n登録番号: T1111222233334\nお支払い期限: 2026-09-15\n\n"
+    },
+    {
+      "file": "s4-invoice-table2.png",
+      "expected": {
+        "docType": "invoice",
+        "issuer": "株式会社青山商事",
+        "invoiceNumber": "SK-026",
+        "issueDate": "2026-08-20",
+        "subtotal": "20000",
+        "tax": "2000",
+        "total": "22000",
+        "registrationNumber": "T4444555566667"
+      },
+      "actual": {
+        "docType": "invoice",
+        "issuer": "株式会社青山商事",
+        "invoiceNumber": "SK-026",
+        "issueDate": "2026-08-20",
+        "dueDate": "2026-09-10",
+        "subtotal": "20000",
+        "tax": "2000",
+        "total": "22000",
+        "registrationNumber": "T4444555566667",
+        "paymentMethod": "銀行振込",
+        "bankInfo": ". みずほ銀行青山支店普通 1234567",
+        "notes": "お振込のほどよろしくお願い申し上げます。",
+        "receiptNumber": "",
+        "amount": "20000",
+        "taxIncluded": "税抜",
+        "itemName": "数量単価金額",
+        "category": "",
+        "direction": "income",
+        "taxRate": "10%"
+      },
+      "detailCount": 0,
+      "ocrText": "請求書               No. SK-026\n発行日: 2026-08-20\n支払期限: 2026-09-10\n株式会社青山商事 様\n下記のとおりご請求申し上げます。\n品名                数量     単価      金額\n小計 (税抜)                     20, 000\n消費税 (10%)                    2,000\n合計 (税込)                            22,000\n登録番号: T4444555566667\n支払方法: 銀行振込\n振込先・ みずほ銀行 青山支店 普通 1234567\n備考: お振込のほどよろしくお願い申し上げます。\n\n"
+    },
+    {
+      "file": "s5-receipt-small.png",
+      "expected": {
+        "docType": "receipt",
+        "issuer": "有限会社みどり商店",
+        "issueDate": "2026-08-22",
+        "amount": "1280",
+        "taxIncluded": "税込",
+        "itemName": "消耗品"
+      },
+      "actual": {
+        "docType": "receipt",
+        "issuer": "有限会社みどり商店",
+        "invoiceNumber": "R-9901",
+        "issueDate": "2026-08-22",
+        "dueDate": "",
+        "subtotal": "",
+        "tax": "",
+        "total": "",
+        "registrationNumber": "",
+        "paymentMethod": "",
+        "bankInfo": "",
+        "notes": "",
+        "receiptNumber": "",
+        "amount": "1280",
+        "taxIncluded": "税込",
+        "itemName": "消耗品",
+        "category": "",
+        "direction": "expense",
+        "taxRate": "10%"
+      },
+      "detailCount": 0,
+      "ocrText": "領収書                  No. R-9901\n発行日: 2026-08-22\n有限会社みどり商店\n登録番号:\n但し書き: 消耗品\n金額: 1, 280円\n(税込)\n上記正に領収いたしました。\n\n"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "s1-invoice-table.png": {
+    "docType": "invoice",
+    "issuer": "株式会社青山商事",
+    "invoiceNumber": "INV-2026-0101",
+    "issueDate": "2026-08-10",
+    "dueDate": "2026-08-31",
+    "subtotal": "3500",
+    "tax": "350",
+    "total": "3850",
+    "registrationNumber": "T1234567890123"
+  },
+  "s2-receipt.png": {
+    "docType": "receipt",
+    "issuer": "株式会社白川運輸",
+    "issueDate": "2026-08-12",
+    "amount": "5500",
+    "taxIncluded": "税込",
+    "registrationNumber": "T9876543210987",
+    "itemName": "運送料"
+  },
+  "s3-invoice-left.png": {
+    "docType": "invoice",
+    "issuer": "テスト商事合同会社",
+    "invoiceNumber": "SH-2026-002",
+    "issueDate": "2026-08-15",
+    "subtotal": "10000",
+    "tax": "800",
+    "total": "10800",
+    "registrationNumber": "T1111222233334"
+  },
+  "s4-invoice-table2.png": {
+    "docType": "invoice",
+    "issuer": "株式会社青山商事",
+    "invoiceNumber": "SK-026",
+    "issueDate": "2026-08-20",
+    "subtotal": "20000",
+    "tax": "2000",
+    "total": "22000",
+    "registrationNumber": "T4444555566667"
+  },
+  "s5-receipt-small.png": {
+    "docType": "receipt",
+    "issuer": "有限会社みどり商店",
+    "issueDate": "2026-08-22",
+    "amount": "1280",
+    "taxIncluded": "税込",
+    "itemName": "消耗品"
+  }
+}

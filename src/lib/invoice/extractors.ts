@@ -107,7 +107,10 @@ function cleanOcrDigits(value: string): string {
 }
 
 export function parseAmountText(value: string): string | null {
-  const normalized = cleanOcrDigits(normalizeText(value));
+  const normalized = cleanOcrDigits(normalizeText(value))
+    .replace(/\(\s*\d{1,2}\s*%\)/g, " ") // "消費税(10%) 350" -> the percentage must not be read as an amount
+    .replace(/\d{1,2}\s*%/g, " ")
+    .replace(/([\d,])\s+(?=\d)/g, "$1"); // OCR inserts spaces after commas: "3, 850"
   let match = normalized.match(/[¥￥]?\s*([\d,]+(?:[.,]\d+)?)/);
   if (!match) return null;
   let raw = match[1];
@@ -174,10 +177,14 @@ function findLine(lines: OcrLineData[], test: (text: string) => boolean): OcrLin
 }
 
 function extractIssuer(lines: OcrLineData[]): LabelResult {
+  const clean = (text: string): string =>
+    normalizeText(text)
+      .replace(/^(発行|発行者|請求元|発行元|御中|殿|様)\s*[:：]?\s*/i, "")
+      .replace(/\s*(様|御中|殿|行)$/, "");
   const named = findLine(lines, (text) =>
     /(株式会社|合同会社|有限会社|合名会社|個人事業主|事務所|法人)/.test(text)
   );
-  if (named) return { value: normalizeText(named.text.replace(/^[「『[]|[」』]$/g, "")), raw: named.text, line: named };
+  if (named) return { value: clean(named.text), raw: named.text, line: named };
   const first = lines.slice(0, Math.min(5, lines.length)).find((line) => {
     const text = normalizeText(line.text);
     return (
@@ -187,15 +194,18 @@ function extractIssuer(lines: OcrLineData[]): LabelResult {
     );
   });
   return first
-    ? { value: normalizeText(first.text), raw: first.text, line: first }
+    ? { value: clean(first.text), raw: first.text, line: first }
     : { value: "", raw: "" };
 }
 
 function extractRegistration(lines: OcrLineData[]): LabelResult {
-  const line = findLine(lines, (text) => /T\d{13}/.test(text));
+  const line = findLine(lines, (text) => /T\d{13}/.test(text) || /登録番号/.test(text));
   if (!line) return { value: "", raw: "" };
-  const match = normalizeText(line.text).match(/T\d{13}/);
-  return { value: match ? match[0] : "", raw: line.text, line };
+  const normalized = normalizeText(line.text);
+  // OCR often misreads the leading T as "1" (T123... -> 1123...).
+  const match = normalized.match(/[T1]\d{13}/);
+  const value = match ? match[0].replace(/^1(?=\d{13}$)/, "T") : "";
+  return { value, raw: line.text, line };
 }
 
 function extractPaymentMethod(lines: OcrLineData[]): LabelResult {
@@ -210,6 +220,9 @@ function extractPaymentMethod(lines: OcrLineData[]): LabelResult {
 function extractMultiLine(lines: OcrLineData[], label: string, maxLines: number): LabelResult {
   const index = lines.findIndex((line) => normalizeText(line.text).includes(label));
   if (index < 0) return { value: "", raw: "" };
+  // ラベル行に同じ行の内容があればそれを優先（「但し書き: 運送料」形式）。
+  const inlineAfter = normalizeText(lines[index].text).split(label)[1]?.replace(/^[:：\s]+/, "").trim();
+  if (inlineAfter) return { value: inlineAfter, raw: inlineAfter, line: lines[index] };
   const parts: string[] = [];
   let cursor = index + 1;
   while (cursor < lines.length && parts.length < maxLines) {

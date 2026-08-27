@@ -23,12 +23,12 @@ import { createServer } from "node:http";
 // ---------------------------------------------------------------------------
 
 const ROOT = resolve(import.meta.dirname, "..");
-const DEV_PORT = Number(process.env.OCR_ACC_PORT || 4196);
-const DEBUG_PORT = Number(process.env.OCR_ACC_DEBUG_PORT || 9233);
-const SAMPLES_PORT = Number(process.env.OCR_ACC_SAMPLES_PORT || 4200);
+let DEV_PORT = Number(process.env.OCR_ACC_PORT || 4196);
+let DEBUG_PORT = Number(process.env.OCR_ACC_DEBUG_PORT || 9233);
+let SAMPLES_PORT = Number(process.env.OCR_ACC_SAMPLES_PORT || 4200);
 const SAMPLES_DIR = resolve(ROOT, process.env.OCR_ACC_SAMPLES || "samples/ocr");
-const BASE_URL = `http://127.0.0.1:${DEV_PORT}`;
-const SAMPLES_URL = `http://127.0.0.1:${SAMPLES_PORT}`;
+let BASE_URL = `http://127.0.0.1:${DEV_PORT}`;
+let SAMPLES_URL = `http://127.0.0.1:${SAMPLES_PORT}`;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const FIELDS = [
@@ -77,7 +77,11 @@ function startSamplesServer() {
       const data = readFileSync(target);
       const ext = name.split(".").pop() || "";
       const types = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", bmp: "image/bmp" };
-      res.writeHead(200, { "Content-Type": types[ext] || "application/octet-stream", "Cache-Control": "no-store" });
+      res.writeHead(200, {
+        "Content-Type": types[ext] || "application/octet-stream",
+        "Cache-Control": "no-store",
+        "Access-Control-Allow-Origin": "*",
+      });
       res.end(data);
     } catch {
       res.writeHead(404);
@@ -148,6 +152,7 @@ function fieldMatch(field, expected, actual) {
   const e = normalize(expected);
   const a = normalize(actual);
   if (!e && !a) return "empty";
+  if (!e && a) return "extra"; // unlabelled field that was extracted — not judged as a miss
   if (e === a) return "hit";
   if (["subtotal", "tax", "total", "amount"].includes(field)) {
     const en = Number(e.replace(/,/g, "")) || 0;
@@ -185,7 +190,14 @@ async function main() {
     { cwd: ROOT, stdio: "ignore", windowsHide: true }
   );
   const samplesServer = startSamplesServer();
-  await new Promise((resolve) => samplesServer.listen(SAMPLES_PORT, "127.0.0.1", resolve));
+  await new Promise((resolve, reject) => {
+      samplesServer.once("error", reject);
+      samplesServer.listen(0, "127.0.0.1", () => {
+        SAMPLES_PORT = samplesServer.address().port;
+        SAMPLES_URL = `http://127.0.0.1:${SAMPLES_PORT}`;
+        resolve();
+      });
+    });
   const profileDir = mkdtempSync(join(tmpdir(), "ocr-accuracy-"));
   const browserPath = findBrowser();
   const edge = spawn(
@@ -204,15 +216,29 @@ async function main() {
   try {
     await waitForJson(`${BASE_URL}/`);
     const { ws, send } = await connectCdp();
+    console.log("step: connected, navigating...");
     await send("Page.navigate", { url: `${BASE_URL}/` });
-    await sleep(1500);
+    await sleep(2500);
+    console.log("step: navigated, warmup...");
     // Warm up module graph + tesseract worker once.
     const warm = await evaluate(
       send,
       `(async () => {
         try {
           const { ocrFileDetailed } = await import("${BASE_URL}/src/utils/converters.ts");
-          return JSON.stringify({ ok: true });
+          const canvas = document.createElement("canvas");
+          canvas.width = 120;
+          canvas.height = 80;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, 120, 80);
+          ctx.fillStyle = "#000000";
+          ctx.font = "24px 'MS Gothic',sans-serif";
+          ctx.fillText("TEST123", 10, 40);
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+          const file = new File([blob], "warm.png");
+          const result = await ocrFileDetailed(file, "jpn");
+          return JSON.stringify({ ok: true, text: (result.text || "").slice(0, 60) });
         } catch (e) {
           return JSON.stringify({ error: String(e && e.message || e) });
         }
@@ -225,6 +251,7 @@ async function main() {
       ws.close();
       return;
     }
+    console.log("warmup OCR ok:", warm.text);
 
     const results = [];
     for (const entry of entries) {
@@ -236,7 +263,7 @@ async function main() {
             const blob = await (await fetch("${SAMPLES_URL}/${entry.file}")).blob();
             const file = new File([blob], ${JSON.stringify(entry.file)});
             const result = await ocrFileDetailed(file, "jpn");
-            return JSON.stringify({ lines: result.lines, pageWidth: result.pageWidth, pageHeight: result.pageHeight });
+            return JSON.stringify({ text: result.text, lines: result.lines, pageWidth: result.pageWidth, pageHeight: result.pageHeight });
           } catch (e) {
             return JSON.stringify({ error: String(e && e.message || e) });
           }
@@ -262,14 +289,14 @@ async function main() {
         })()`,
         true
       );
-      results.push({ file: entry.file, expected: entry.expected, actual: extracted.fields, detailCount: extracted.detailRows?.length || 0 });
+      results.push({ file: entry.file, expected: entry.expected, actual: extracted.fields, detailCount: extracted.detailRows?.length || 0, ocrText: ocr.text });
       console.log(`  ${entry.file}: done`);
     }
     ws.close();
 
     const summary = {};
     for (const field of FIELDS) {
-      summary[field] = { hit: 0, close: 0, miss: 0, empty: 0 };
+      summary[field] = { hit: 0, close: 0, miss: 0, empty: 0, extra: 0 };
     }
     for (const r of results) {
       if (!r.actual) continue;
@@ -308,6 +335,34 @@ async function main() {
 }
 
 main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
+
+// The vite dev page occasionally reloads (HMR/deps) mid-run, which closes the
+// CDP target. Retry the whole run a couple of times instead of failing.
+let attempts = 0;
+const MAX_ATTEMPTS = 3;
+const originalMain = main;
+const retryMain = async () => {
+  try {
+    await originalMain();
+  } catch (error) {
+    if (attempts++ < MAX_ATTEMPTS) {
+      console.error(`run failed (${error.message}); retrying (${attempts}/${MAX_ATTEMPTS})...`);
+      // Use fresh ports so any lingering listener from the failed run is skipped.
+      DEV_PORT += 1;
+      DEBUG_PORT += 1;
+      BASE_URL = `http://127.0.0.1:${DEV_PORT}`;
+      await sleep(3000);
+      await retryMain();
+      return;
+    }
+    throw error;
+  }
+};
+main = retryMain;
+retryMain().catch((error) => {
   console.error(error);
   process.exit(1);
 });
