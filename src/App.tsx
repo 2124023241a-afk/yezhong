@@ -589,12 +589,6 @@ function AppInner() {
                     navigate('pricing');
                   }
                 }}
-                onCreateIndustry={(industryId) => {
-                  try {
-                    localStorage.setItem("ft-industry", industryId);
-                  } catch {}
-                  navigate("create");
-                }}
                 recentIds={recentTools}
               />
             ) : active === 'create' ? (

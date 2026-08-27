@@ -5,7 +5,6 @@ import { useToast } from "./useToast";
 import BoardSelector from "./BoardSelector";
 import type { BoardConfig } from "../config/boards";
 import SharedFiles from "./SharedFiles";
-import IndustryPacks from "./IndustryPacks";
 
 const TOOL_GROUPS: Record<string, string> = {
   docx2pdf: "pdf",
@@ -42,7 +41,6 @@ interface Props {
   onUpgrade: () => void;
   onInvoice: () => void;
   onCreate: () => void;
-  onCreateIndustry: (industryId: string) => void;
   onPrivacy: () => void;
   onQuickCapture: () => void;
   onOpenBoard: (board: BoardConfig) => void;
@@ -61,7 +59,6 @@ export default function Home({
   onSelect,
   onUpgrade,
   onCreate,
-  onCreateIndustry,
   onPrivacy,
   onQuickCapture,
   onOpenBoard,
@@ -211,8 +208,6 @@ export default function Home({
           </div>
         </section>
       )}
-
-      <IndustryPacks onCreateDoc={onCreateIndustry} />
 
       <SharedFiles />
 
