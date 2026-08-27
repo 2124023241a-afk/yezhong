@@ -227,6 +227,13 @@ function field(
   );
 }
 
+interface BoardRequestPrefill {
+  client?: string;
+  name?: string;
+  notes?: string;
+  rows?: { itemName?: string; quantity?: string | number; unitPrice?: string | number }[];
+}
+
 export default function InvoiceCreator() {
   const { toast } = useToast();
   const { isPro, isTrial, invoicePlan, invoiceTokenBalance, openUpgrade } = useBilling();
@@ -295,6 +302,45 @@ export default function InvoiceCreator() {
       })
     );
   }, [industryId]);
+
+  useEffect(() => {
+    // ボード（物流・介護等）から来た要求書プリフィル（取引先・備考・行）。
+    let payload: BoardRequestPrefill | null = null;
+    try {
+      const raw = sessionStorage.getItem("ft-board-request");
+      if (raw) payload = JSON.parse(raw) as BoardRequestPrefill;
+    } catch {}
+    if (!payload) return;
+    try {
+      sessionStorage.removeItem("ft-board-request");
+    } catch {}
+    setDrafts((prev) =>
+      prev.map((entry, idx) => {
+        if (idx !== 0) return entry;
+        const existing = entry.draft;
+        const notes = [payload.notes, payload.name].filter(Boolean).join("\n");
+        const prefillRows = payload.rows;
+        const hasRows = !!prefillRows && prefillRows.length > 0;
+        return {
+          ...entry,
+          name: (payload.name ? payload.name : entry.name) + " 請求書",
+          draft: {
+            ...existing,
+            clientName: payload.client || existing.clientName,
+            notes: notes || existing.notes,
+            rows: hasRows
+              ? prefillRows.map((r) => ({
+                  ...existing.rows[0],
+                  itemName: r.itemName || "",
+                  quantity: Number(r.quantity) || 1,
+                  unitPrice: Number(r.unitPrice) || 0,
+                }))
+              : existing.rows,
+          },
+        };
+      })
+    );
+  }, []);
 
   useEffect(() => {
     // 建設業ボードから来た工事情報を初期草稿へ反映（取引先・備考）。

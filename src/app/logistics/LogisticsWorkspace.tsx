@@ -1,0 +1,469 @@
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft, Download, FileText, Plus,
+  Save, Trash2, Truck, UserRound, Users, Wrench, X, Banknote, Route, Fuel,
+} from "lucide-react";
+import type { LogisticsTrip, LogisticsVehicle, TripSummaryRow } from "../../lib/logistics/types";
+import { VEHICLE_TYPES, newLogisticsId } from "../../lib/logistics/types";
+import {
+  loadTripsAsync, loadVehiclesAsync, saveTripsAsync, saveVehiclesAsync,
+} from "../../lib/logistics/storage";
+import { useAppLocale } from "../../components/useAppLocale";
+import { useToast } from "../../components/useToast";
+import { boardById } from "../../config/boards";
+
+type Tab = "vehicles" | "trips" | "summary";
+
+function todayStr(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function currentMonth(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function downloadCsv(filename: string, content: string) {
+  const blob = new Blob(["\uFEFF" + content], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function csvCell(v: string | number): string {
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+const yen = (n: number) => n.toLocaleString("ja-JP") + "円";
+
+interface Props {
+  onOpenCreator?: () => void;
+}
+
+export default function LogisticsWorkspace({ onOpenCreator }: Props) {
+  const { t } = useAppLocale();
+  const { toast } = useToast();
+
+  const [vehicles, setVehicles] = useState<LogisticsVehicle[]>([]);
+  const [trips, setTrips] = useState<LogisticsTrip[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [tab, setTab] = useState<Tab>("trips");
+  const [summaryMonth, setSummaryMonth] = useState(currentMonth());
+
+  const [vehicleModal, setVehicleModal] = useState(false);
+  const [vPlate, setVPlate] = useState("");
+  const [vType, setVType] = useState(VEHICLE_TYPES[0]);
+  const [vLoad, setVLoad] = useState("");
+
+  const [tripModal, setTripModal] = useState(false);
+  const [tpDate, setTpDate] = useState(todayStr());
+  const [tpVehicle, setTpVehicle] = useState("");
+  const [tpDriver, setTpDriver] = useState("");
+  const [tpClient, setTpClient] = useState("");
+  const [tpFrom, setTpFrom] = useState("");
+  const [tpTo, setTpTo] = useState("");
+  const [tpDist, setTpDist] = useState("");
+  const [tpFare, setTpFare] = useState("");
+  const [tpNotes, setTpNotes] = useState("");
+
+  const persistTimer = useRef<number | null>(null);
+  const persist = useCallback((fn: () => Promise<void>) => {
+    if (persistTimer.current) window.clearTimeout(persistTimer.current);
+    persistTimer.current = window.setTimeout(() => void fn(), 120);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([loadVehiclesAsync(), loadTripsAsync()])
+      .then(([v, tr]) => {
+        if (!alive) return;
+        setVehicles(v);
+        setTrips(tr);
+        setLoaded(true);
+      })
+      .catch(() => alive && setLoaded(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (loaded) persist(() => saveVehiclesAsync(vehicles));
+  }, [vehicles, loaded, persist]);
+  useEffect(() => {
+    if (loaded) persist(() => saveTripsAsync(trips));
+  }, [trips, loaded, persist]);
+
+  const board = boardById("logistics");
+
+  const vehicleLabel = (id: string) => vehicles.find((v) => v.id === id)?.plate ?? "—";
+
+  const tripCount = (vid: string) => trips.filter((tr) => tr.vehicleId === vid).length;
+  const vehicleDistance = (vid: string) => trips.filter((tr) => tr.vehicleId === vid).reduce((s, tr) => s + tr.distance, 0);
+
+  // summary by client for a month
+  const summaryRows = useMemo<TripSummaryRow[]>(() => {
+    const monthTrips = trips.filter((tr) => tr.date.startsWith(summaryMonth));
+    const map = new Map<string, { count: number; distance: number; fare: number }>();
+    for (const tr of monthTrips) {
+      const key = tr.client || t("logUnassigned");
+      const cur = map.get(key) ?? { count: 0, distance: 0, fare: 0 };
+      cur.count += 1;
+      cur.distance += tr.distance;
+      cur.fare += tr.fare;
+      map.set(key, cur);
+    }
+    return [...map.entries()]
+      .map(([client, v]) => ({ client, ...v }))
+      .sort((a, b) => b.fare - a.fare);
+  }, [trips, summaryMonth, t]);
+
+  const monthTotal = useMemo(() => summaryRows.reduce((s, r) => s + r.fare, 0), [summaryRows]);
+  const monthDistance = useMemo(() => summaryRows.reduce((s, r) => s + r.distance, 0), [summaryRows]);
+
+  const saveVehicle = () => {
+    if (!vPlate.trim()) {
+      toast("info", t("logPlateRequired"));
+      return;
+    }
+    setVehicles((prev) => [...prev, { id: newLogisticsId(), plate: vPlate.trim(), type: vType, maxLoad: vLoad.trim(), createdAt: Date.now() }]);
+    setVehicleModal(false);
+    toast("success", t("logSaved"));
+  };
+  const deleteVehicle = (id: string) => {
+    setVehicles((prev) => prev.filter((v) => v.id !== id));
+    toast("success", t("logDeleted"));
+  };
+
+  const saveTrip = () => {
+    if (!tpClient.trim()) {
+      toast("info", t("logClientRequired"));
+      return;
+    }
+    const distance = Math.max(0, parseFloat(tpDist) || 0);
+    const fare = Math.max(0, parseInt(tpFare, 10) || 0);
+    setTrips((prev) => [
+      ...prev,
+      {
+        id: newLogisticsId(),
+        date: tpDate,
+        vehicleId: tpVehicle,
+        driver: tpDriver.trim(),
+        client: tpClient.trim(),
+        from: tpFrom.trim(),
+        to: tpTo.trim(),
+        distance,
+        fare,
+        notes: tpNotes.trim(),
+        createdAt: Date.now(),
+      },
+    ]);
+    setTripModal(false);
+    toast("success", t("logSaved"));
+  };
+  const deleteTrip = (id: string) => {
+    setTrips((prev) => prev.filter((tr) => tr.id !== id));
+    toast("success", t("logDeleted"));
+  };
+
+  const exportTripsCsv = () => {
+    const rows = [...trips]
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((tr) => [tr.date, vehicleLabel(tr.vehicleId), tr.driver, tr.client, tr.from, tr.to, tr.distance, tr.fare, tr.notes]);
+    const csv = [["日付", "車両", "ドライバー", "荷主", "出発地", "到着地", "距離(km)", "運賃(円)", "備考"], ...rows]
+      .map((r) => r.map(csvCell).join(",")).join("\r\n");
+    downloadCsv("運行記録.csv", csv);
+    toast("success", t("logExported"));
+  };
+
+  const exportSummaryCsv = () => {
+    const rows = summaryRows.map((r) => [r.client, r.count, r.distance, r.fare]);
+    const csv = [["荷主", "件数", "距離(km)", "運賃(円)"], ...rows]
+      .map((r) => r.map(csvCell).join(",")).join("\r\n");
+    downloadCsv(`運賃集計_${summaryMonth}.csv`, csv);
+    toast("success", t("logExported"));
+  };
+
+  const openFareInvoice = (row: TripSummaryRow) => {
+    try {
+      sessionStorage.setItem(
+        "ft-board-request",
+        JSON.stringify({
+          client: row.client,
+          name: `${row.client} 運賃`,
+          notes: `【運送】集計：${summaryMonth} / ${row.count}件 / 距離 ${row.distance.toLocaleString("ja-JP")}km`,
+          rows: [{ itemName: `運送料（${row.count}件）`, quantity: 1, unitPrice: row.fare }],
+        })
+      );
+    } catch {}
+    onOpenCreator?.();
+  };
+
+  if (!loaded) {
+    return (
+      <div className="cons-workspace cons-loading">
+        <span className="spinner" />
+        <p>読み込み中...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="cons-workspace">
+      <div className="cons-header">
+        <div className="cons-brand">
+          <span className="cons-brand-icon"><Truck size={20} /></span>
+          <div>
+            <h1>{board.name} <em>β</em></h1>
+            <p>{t("logHeaderDesc")}</p>
+          </div>
+        </div>
+        <div className="cons-header-stats">
+          <span><Truck size={14} /> {vehicles.length} {t("logCountVehicles")}</span>
+          <span><Route size={14} /> {monthDistance.toLocaleString("ja-JP")}km</span>
+          <span><Banknote size={14} /> {yen(monthTotal)}</span>
+        </div>
+      </div>
+
+      <div className="cons-tabs">
+        {([
+          ["trips", t("logTrips"), Route],
+          ["vehicles", t("logVehicles"), Truck],
+          ["summary", t("logSummary"), Banknote],
+        ] as const).map(([id, label, Icon]) => (
+          <button key={id} type="button" className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
+            <Icon size={14} /> {label}
+          </button>
+        ))}
+      </div>
+
+      {/* 運行記録 */}
+      {tab === "trips" && (
+        <div className="cons-logs">
+          <div className="cons-section-head">
+            <h3>{t("logTrips")}</h3>
+            <div className="cons-section-actions">
+              <button type="button" className="cons-btn ghost" onClick={exportTripsCsv}><Download size={13} /> {t("logExportCsv")}</button>
+              <button type="button" className="btn-primary" onClick={() => setTripModal(true)}><Plus size={14} /> {t("logAddTrip")}</button>
+            </div>
+          </div>
+          {trips.length === 0 ? (
+            <div className="cons-empty small">
+              <Route size={24} />
+              <p>{t("logEmptyTrips")}</p>
+              <button className="btn-primary" onClick={() => setTripModal(true)}><Plus size={14} /> {t("logAddTrip")}</button>
+            </div>
+          ) : (
+            <div className="cons-log-list">
+              {[...trips].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).map((tr) => (
+                <div key={tr.id} className="cons-log-card">
+                  <div className="cons-log-date">
+                    <strong>{tr.date}</strong>
+                    <span>{vehicleLabel(tr.vehicleId)}</span>
+                  </div>
+                  <div className="cons-log-body">
+                    <p className="cons-log-work">
+                      <span className="log-from">{tr.from || "—"}</span> <ArrowLeft size={11} className="log-arrow" /> <span className="log-to">{tr.to || "—"}</span>
+                    </p>
+                    <div className="cons-log-meta">
+                      <span><UserRound size={12} /> {tr.driver || "—"}</span>
+                      <span><Users size={12} /> {tr.client}</span>
+                      {tr.distance > 0 && <span><Route size={12} /> {tr.distance}km</span>}
+                      <span className="log-fare"><Banknote size={12} /> {yen(tr.fare)}</span>
+                      {tr.notes && <span className="cons-log-notes">{tr.notes}</span>}
+                    </div>
+                  </div>
+                  <button type="button" className="cons-photo-delete" onClick={() => deleteTrip(tr.id)} title={t("logDelete")}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 車両台账 */}
+      {tab === "vehicles" && (
+        <div className="cons-photos">
+          <div className="cons-section-head">
+            <h3>{t("logVehicles")}</h3>
+            <div className="cons-section-actions">
+              <button type="button" className="btn-primary" onClick={() => setVehicleModal(true)}><Plus size={14} /> {t("logAddVehicle")}</button>
+            </div>
+          </div>
+          {vehicles.length === 0 ? (
+            <div className="cons-empty small">
+              <Truck size={24} />
+              <p>{t("logEmptyVehicles")}</p>
+              <button className="btn-primary" onClick={() => setVehicleModal(true)}><Plus size={14} /> {t("logAddVehicle")}</button>
+            </div>
+          ) : (
+            <div className="cons-project-grid">
+              {[...vehicles].sort((a, b) => b.createdAt - a.createdAt).map((v) => (
+                <div key={v.id} className="cons-project-card" style={{ position: "relative" }}>
+                  <div className="cons-project-card-head">
+                    <strong>{v.plate}</strong>
+                  </div>
+                  <div className="cons-project-card-meta">
+                    <span><Truck size={12} /> {v.type}</span>
+                    {v.maxLoad && <span><Fuel size={12} /> {t("logMaxLoad")}: {v.maxLoad}</span>}
+                  </div>
+                  <div className="cons-project-card-tags">
+                    <span><Route size={12} /> {tripCount(v.id)}件</span>
+                    <span><Wrench size={12} /> {vehicleDistance(v.id)}km</span>
+                  </div>
+                  <button type="button" className="care-card-delete" onClick={() => deleteVehicle(v.id)} title={t("logDelete")}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 運賃集計 */}
+      {tab === "summary" && (
+        <div className="care-checks">
+          <div className="cons-section-head">
+            <h3>{t("logSummary")} <small className="care-month">{summaryMonth}</small></h3>
+            <div className="cons-section-actions">
+              <button type="button" className="cons-btn ghost" onClick={exportSummaryCsv}><Download size={13} /> {t("logExportCsv")}</button>
+            </div>
+          </div>
+          <div className="care-client-select">
+            <label>{t("logSummaryMonth")}</label>
+            <input type="month" value={summaryMonth} onChange={(e) => setSummaryMonth(e.target.value)} />
+          </div>
+
+          <div className="care-check-summary">
+            <span className="ok"><Route size={13} /> {monthDistance.toLocaleString("ja-JP")}km</span>
+            <span className="ok"><Banknote size={13} /> {yen(monthTotal)}</span>
+            <span className="pending"><Users size={13} /> {summaryRows.length} {t("logCountClients")}</span>
+          </div>
+
+          {summaryRows.length === 0 ? (
+            <div className="cons-empty small">
+              <Route size={24} />
+              <p>{t("logEmptyMonth")}</p>
+            </div>
+          ) : (
+            <div className="cons-project-grid">
+              {summaryRows.map((r) => (
+                <div key={r.client} className="cons-project-card" style={{ position: "relative" }}>
+                  <div className="cons-project-card-head">
+                    <strong>{r.client}</strong>
+                  </div>
+                  <div className="cons-project-card-meta">
+                    <span><Route size={12} /> {r.count}件 / {r.distance.toLocaleString("ja-JP")}km</span>
+                  </div>
+                  <div className="cons-project-card-tags">
+                    <span><Banknote size={12} /> {yen(r.fare)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="log-fare-btn"
+                    onClick={() => openFareInvoice(r)}
+                  >
+                    <FileText size={12} /> {t("logCreateInvoice")}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* vehicle modal */}
+      {vehicleModal && (
+        <div className="cons-modal-backdrop" onClick={() => setVehicleModal(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3>{t("logAddVehicle")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setVehicleModal(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <label>{t("logPlate")} <b>*</b>
+                <input value={vPlate} onChange={(e) => setVPlate(e.target.value)} placeholder={t("logPlatePlaceholder")} />
+              </label>
+              <div className="cons-form-row">
+                <label>{t("logVehicleType")}
+                  <select value={vType} onChange={(e) => setVType(e.target.value)}>
+                    {VEHICLE_TYPES.map((vt) => <option key={vt} value={vt}>{vt}</option>)}
+                  </select>
+                </label>
+                <label>{t("logMaxLoad")}
+                  <input value={vLoad} onChange={(e) => setVLoad(e.target.value)} placeholder={t("logMaxLoadPlaceholder")} />
+                </label>
+              </div>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setVehicleModal(false)}>{t("logCancel")}</button>
+              <button className="btn-primary" onClick={saveVehicle}><Save size={14} /> {t("logSave")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* trip modal */}
+      {tripModal && (
+        <div className="cons-modal-backdrop" onClick={() => setTripModal(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3>{t("logAddTrip")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setTripModal(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <div className="cons-form-row">
+                <label>{t("logDate")}
+                  <input type="date" value={tpDate} onChange={(e) => setTpDate(e.target.value)} />
+                </label>
+                <label>{t("logVehicle")}
+                  <select value={tpVehicle} onChange={(e) => setTpVehicle(e.target.value)}>
+                    <option value="">{t("logNoVehicle")}</option>
+                    {vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="cons-form-row">
+                <label>{t("logDriver")}
+                  <input value={tpDriver} onChange={(e) => setTpDriver(e.target.value)} placeholder={t("logDriverPlaceholder")} />
+                </label>
+                <label>{t("logClient")} <b>*</b>
+                  <input value={tpClient} onChange={(e) => setTpClient(e.target.value)} placeholder={t("logClientPlaceholder")} />
+                </label>
+              </div>
+              <div className="cons-form-row">
+                <label>{t("logFrom")}
+                  <input value={tpFrom} onChange={(e) => setTpFrom(e.target.value)} placeholder={t("logFromPlaceholder")} />
+                </label>
+                <label>{t("logTo")}
+                  <input value={tpTo} onChange={(e) => setTpTo(e.target.value)} placeholder={t("logToPlaceholder")} />
+                </label>
+              </div>
+              <div className="cons-form-row">
+                <label>{t("logDistance")}
+                  <input type="number" min={0} value={tpDist} onChange={(e) => setTpDist(e.target.value)} placeholder="0" />
+                </label>
+                <label>{t("logFare")}
+                  <input type="number" min={0} value={tpFare} onChange={(e) => setTpFare(e.target.value)} placeholder="0" />
+                </label>
+              </div>
+              <label>{t("logNotes")}
+                <textarea value={tpNotes} onChange={(e) => setTpNotes(e.target.value)} rows={2} />
+              </label>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setTripModal(false)}>{t("logCancel")}</button>
+              <button className="btn-primary" onClick={saveTrip}><Save size={14} /> {t("logSave")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

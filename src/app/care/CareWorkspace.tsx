@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, Calendar, Check, ClipboardList, Download,
+  ArrowLeft, Calendar, Check, ClipboardList, Download, FileText,
   HeartPulse, Pencil, Plus, Save, Stethoscope, Trash2, UserRound, Users, X, XCircle, Clock,
 } from "lucide-react";
 import type { CareCheck, CareClient, CareRecord, CareServiceType, CheckStatus } from "../../lib/care/types";
@@ -45,7 +45,11 @@ const STATUS_LABELS: Record<CheckStatus, string> = {
   ng: "不備あり",
 };
 
-export default function CareWorkspace() {
+interface Props {
+  onOpenCreator?: () => void;
+}
+
+export default function CareWorkspace({ onOpenCreator }: Props) {
   const { t } = useAppLocale();
   const { toast } = useToast();
 
@@ -234,6 +238,21 @@ export default function CareWorkspace() {
     toast("success", t("careExported"));
   };
 
+  const openFeeInvoice = () => {
+    if (!selectedClient) return;
+    try {
+      sessionStorage.setItem(
+        "ft-board-request",
+        JSON.stringify({
+          client: selectedClient.name,
+          name: `${selectedClient.name} 利用料`,
+          notes: `【介護】${SERVICE_LABELS[selectedClient.serviceType]}`,
+        })
+      );
+    } catch {}
+    onOpenCreator?.();
+  };
+
   if (!loaded) {
     return (
       <div className="cons-workspace cons-loading">
@@ -323,6 +342,7 @@ export default function CareWorkspace() {
             <div className="cons-section-actions">
               {selectedClient && (
                 <>
+                  <button type="button" className="cons-btn ghost" onClick={openFeeInvoice}><FileText size={13} /> {t("careCreateInvoice")}</button>
                   <button type="button" className="cons-btn ghost" onClick={exportRecordsCsv}><Download size={13} /> {t("careExportCsv")}</button>
                   <button type="button" className="btn-primary" onClick={openNewRecord}><Plus size={14} /> {t("careAddRecord")}</button>
                 </>

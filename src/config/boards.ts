@@ -80,7 +80,7 @@ export const BOARDS: BoardConfig[] = [
     name: "物流・運送版",
     tagline: "納品書・運賃請求を端末内で",
     desc: "中小運送業者向け。納品書・運行記録のデータ化、運賃請求書の作成。",
-    status: "planned",
+    status: "beta",
     docTypes: ["納品書", "運行記録", "請求書"],
     exports: ["CSV", "Excel"],
     reports: ["運行台账", "月次集計"],
@@ -122,7 +122,7 @@ export function routeForBoard(board: BoardConfig): string | null {
     accounting: "invoice",
     construction: "construction",
     care: "care",
-    logistics: "invoice",
+    logistics: "logistics",
     retail: "invoice",
   };
   return map[board.id];
