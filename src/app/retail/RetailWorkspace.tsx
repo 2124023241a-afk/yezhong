@@ -134,6 +134,18 @@ export default function RetailWorkspace() {
   const monthTotal = useMemo(() => monthExpenses.reduce((s, e) => s + e.amount, 0), [monthExpenses]);
   const monthCount = monthExpenses.length;
 
+  const monthlyTrend = useMemo(() => {
+    const out: { month: string; total: number; count: number }[] = [];
+    const now = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const list = expenses.filter((e) => !e.deletedAt && e.date.startsWith(key));
+      out.push({ month: key, total: list.reduce((s, e) => s + e.amount, 0), count: list.length });
+    }
+    return out;
+  }, [expenses]);
+
   const vendorOptions = useMemo(
     () => [...new Set(expenses.map((e) => e.vendor).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja")),
     [expenses]
@@ -268,6 +280,14 @@ export default function RetailWorkspace() {
       {/* 一覧 */}
       {tab === "list" && (
         <div className="cons-logs">
+          <div className="retail-month-card">
+            <div className="retail-month-head"><Calendar size={14} /> {t("retailThisMonth")} <strong>{month}</strong></div>
+            <div className="retail-month-stats">
+              <span><Receipt size={12} /> {monthCount}件</span>
+              <span><Banknote size={12} /> {yen(monthTotal)}</span>
+            </div>
+          </div>
+
           <div className="cons-section-head">
             <h3>{t("retailList")}</h3>
             <div className="cons-section-actions">
@@ -328,6 +348,19 @@ export default function RetailWorkspace() {
           <div className="care-check-summary">
             <span className="ok"><Receipt size={13} /> {monthCount} {t("retailCountThisMonth")}</span>
             <span className="ok"><Banknote size={13} /> {yen(monthTotal)}</span>
+          </div>
+
+          <div className="retail-trend">
+            <h4>{t("retailByMonth")}</h4>
+            <div className="retail-trend-bars">
+              {monthlyTrend.map((m) => (
+                <div key={m.month} className="retail-trend-col">
+                  <span className="retail-trend-val">{m.total > 0 ? Math.round(m.total / 1000) + "k" : "0"}</span>
+                  <span className="retail-trend-bar"><i style={{ height: m.total > 0 ? Math.max(6, Math.round((m.total / Math.max(1, ...monthlyTrend.map((x) => x.total))) * 100)) + "%" : "4%" }} /></span>
+                  <small>{m.month.slice(2)}</small>
+                </div>
+              ))}
+            </div>
           </div>
 
           {summaryRows.length === 0 ? (

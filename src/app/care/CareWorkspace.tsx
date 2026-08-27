@@ -118,6 +118,8 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
     [records, selectedClientId]
   );
   const recordCount = (cid: string) => records.filter((r) => r.clientId === cid && !r.deletedAt).length;
+  const latestRecordOf = (cid: string) =>
+    records.filter((r) => r.clientId === cid && !r.deletedAt).sort((a, b) => b.date.localeCompare(a.date))[0]?.date;
 
   const board = boardById("care");
 
@@ -355,6 +357,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
                   </div>
                   <div className="cons-project-card-tags">
                     <span><ClipboardList size={12} /> {recordCount(c.id)}</span>
+                    {latestRecordOf(c.id) && <span className="care-latest"><Calendar size={12} /> {latestRecordOf(c.id)}</span>}
                   </div>
                   <button type="button" className="care-card-delete" title={t("careDelete")} onClick={(e) => { e.stopPropagation(); deleteClient(c.id); }}>
                     <Trash2 size={13} />
@@ -435,6 +438,16 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
             <h3>{t("careChecks")} <small className="care-month">{checkMonth}</small></h3>
             <div className="cons-section-actions">
               <button type="button" className="cons-btn ghost" onClick={exportChecksCsv}><Download size={13} /> {t("careExportCsv")}</button>
+              <button
+                type="button"
+                className="cons-btn ghost"
+                onClick={() => {
+                  monthChecks.filter(({ check }) => !check || check.status === "pending").forEach(({ item }) => setCheckStatus(item.id, "ok"));
+                  toast("success", t("careMarkAllDone"));
+                }}
+              >
+                <Check size={13} /> {t("careMarkAll")}
+              </button>
             </div>
           </div>
 

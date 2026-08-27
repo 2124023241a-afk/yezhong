@@ -1,6 +1,6 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ArrowLeft, Download, FileText, Plus,
+  ArrowLeft, Calendar, Download, FileText, Plus,
   Save, Send, Trash2, Truck, UserRound, Users, Wrench, X, Banknote, Route, Fuel,
 } from "lucide-react";
 import type { LogisticsTrip, LogisticsVehicle, TripSummaryRow } from "../../lib/logistics/types";
@@ -104,7 +104,10 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
 
   const board = boardById("logistics");
 
-  const vehicleLabel = (id: string) => vehicles.find((v) => v.id === id)?.plate ?? "—";
+  const vehicleLabel = useCallback(
+    (id: string) => vehicles.find((v) => v.id === id)?.plate ?? "—",
+    [vehicles]
+  );
 
   const tripCount = (vid: string) => trips.filter((tr) => tr.vehicleId === vid).length;
   const vehicleDistance = (vid: string) => trips.filter((tr) => tr.vehicleId === vid).reduce((s, tr) => s + tr.distance, 0);
@@ -145,6 +148,26 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
       .map(([driver, v]) => ({ driver, ...v }))
       .sort((a, b) => b.fare - a.fare);
   }, [trips, summaryMonth, t]);
+
+  const vehicleRows = useMemo(() => {
+    const monthTrips = trips.filter((tr) => tr.date.startsWith(summaryMonth) && !tr.deletedAt);
+    const map = new Map<string, { count: number; distance: number; fare: number }>();
+    for (const tr of monthTrips) {
+      const key = tr.vehicleId ? vehicleLabel(tr.vehicleId) : t("logNoVehicle");
+      const cur = map.get(key) ?? { count: 0, distance: 0, fare: 0 };
+      cur.count += 1;
+      cur.distance += tr.distance;
+      cur.fare += tr.fare;
+      map.set(key, cur);
+    }
+    return [...map.entries()]
+      .map(([vehicle, v]) => ({ vehicle, ...v }))
+      .sort((a, b) => b.fare - a.fare);
+  }, [trips, summaryMonth, t, vehicleLabel]);
+
+  const todayTrips = useMemo(() => trips.filter((tr) => !tr.deletedAt && tr.date === todayStr()), [trips]);
+  const todayKm = todayTrips.reduce((s, tr) => s + tr.distance, 0);
+  const todayFare = todayTrips.reduce((s, tr) => s + tr.fare, 0);
 
   const saveVehicle = () => {
     if (!vPlate.trim()) {
@@ -313,6 +336,15 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
       {/* 運行記録 */}
       {tab === "trips" && (
         <div className="cons-logs">
+          <div className="log-today">
+            <div className="log-today-head"><Calendar size={14} /> {t("logToday")} <strong>{todayStr()}</strong></div>
+            <div className="log-today-stats">
+              <span><Route size={12} /> {todayTrips.length}件</span>
+              <span><Wrench size={12} /> {todayKm}km</span>
+              <span><Banknote size={12} /> {yen(todayFare)}</span>
+            </div>
+          </div>
+
           <div className="cons-section-head">
             <h3>{t("logTrips")}</h3>
             <div className="cons-section-actions">
@@ -432,6 +464,27 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
                     <div className="cons-project-card-tags">
                       <span><Banknote size={12} /> {yen(d.fare)}</span>
                       {d.fuel > 0 && <span><Fuel size={12} /> {d.fuel}円</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {vehicleRows.length > 0 && (
+            <div className="log-driver-block">
+              <h4>{t("logByVehicle")}</h4>
+              <div className="cons-project-grid">
+                {vehicleRows.map((v) => (
+                  <div key={v.vehicle} className="cons-project-card" style={{ position: "relative" }}>
+                    <div className="cons-project-card-head">
+                      <strong>{v.vehicle}</strong>
+                    </div>
+                    <div className="cons-project-card-meta">
+                      <span><Route size={12} /> {v.count}件 / {v.distance.toLocaleString("ja-JP")}km</span>
+                    </div>
+                    <div className="cons-project-card-tags">
+                      <span><Banknote size={12} /> {yen(v.fare)}</span>
                     </div>
                   </div>
                 ))}

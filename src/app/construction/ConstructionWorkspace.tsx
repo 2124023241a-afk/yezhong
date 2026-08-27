@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, Building2, Calendar, Camera, ChevronLeft,
+  ArrowLeft, Banknote, Building2, Calendar, Camera,
   ClipboardList, Download, Factory, FileText, Image as ImageIcon, Pencil, Plus,
   Printer, Save, Send, Trash2, Users, Wrench, X,
 } from "lucide-react";
@@ -88,6 +88,8 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [pNotes, setPNotes] = useState("");
   const [pAmount, setPAmount] = useState("");
   const [pCost, setPCost] = useState("");
+  const [pStatus, setPStatus] = useState<"preparing" | "active" | "done">("preparing");
+  const [statusFilter, setStatusFilter] = useState<"all" | "preparing" | "active" | "done">("all");
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
 
   const [phTitle, setPhTitle] = useState("");
@@ -155,17 +157,29 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
 
   const board = boardById("construction");
 
+  const CONS_STATUS: { id: "preparing" | "active" | "done"; label: string }[] = [
+    { id: "preparing", label: t("consStatusPreparing") },
+    { id: "active", label: t("consStatusActive") },
+    { id: "done", label: t("consStatusDone") },
+  ];
+  const statusLabel = (s?: string) => CONS_STATUS.find((x) => x.id === s)?.label ?? t("consStatusPreparing");
+  const progressOf = (p: ConstructionProject) => {
+    const done = [p.amount ? 1 : 0, p.cost ? 1 : 0, photoCount(p.id) > 0 ? 1 : 0, logCount(p.id) > 0 ? 1 : 0] as number[];
+    return Math.round((done.reduce((s, x) => s + x, 0) / done.length) * 100);
+  };
+  const filteredProjects = projects.filter((p) => !p.deletedAt && (statusFilter === "all" || p.status === statusFilter || (!p.status && statusFilter === "preparing")));
+
   // ---- project CRUD ----
   const openNewProject = () => {
     setEditProjectId(null);
-    setPName(""); setPSite(""); setPClient(""); setPStart(""); setPEnd(""); setPNotes(""); setPAmount(""); setPCost("");
+    setPName(""); setPSite(""); setPClient(""); setPStart(""); setPEnd(""); setPNotes(""); setPAmount(""); setPCost(""); setPStatus("preparing");
     setProjectModal(true);
   };
   const openEditProject = () => {
     if (!selected) return;
     setEditProjectId(selected.id);
     setPName(selected.name); setPSite(selected.site); setPClient(selected.client);
-    setPStart(selected.start); setPEnd(selected.end); setPNotes(selected.notes); setPAmount(selected.amount ? String(selected.amount) : ""); setPCost(selected.cost ? String(selected.cost) : "");
+    setPStart(selected.start); setPEnd(selected.end); setPNotes(selected.notes); setPAmount(selected.amount ? String(selected.amount) : ""); setPCost(selected.cost ? String(selected.cost) : ""); setPStatus(selected.status || "preparing");
     setProjectModal(true);
   };
   const saveProject = () => {
@@ -182,7 +196,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
     if (editProjectId) {
       setProjects((prev) => prev.map((p) =>
         p.id === editProjectId
-          ? { ...p, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), amount: amount || undefined, cost: cost || undefined }
+          ? { ...p, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), amount: amount || undefined, cost: cost || undefined, status: pStatus }
           : p
       ));
       toast("success", t("consSaved"));
@@ -191,7 +205,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       const now = Date.now();
       setProjects((prev) => [
         ...prev,
-        { id, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), amount: amount || undefined, cost: cost || undefined, createdAt: now },
+        { id, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), amount: amount || undefined, cost: cost || undefined, status: pStatus, createdAt: now },
       ]);
       setSelectedId(id);
       toast("success", t("consProjectCreated"));
@@ -396,8 +410,21 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       <BetaTrialBanner boardId="construction" count={projects.length + photos.length + logs.length} />
 
       <div className="cons-list-head">
-          <h2>{t("consProjects")}</h2>
+          <h2>{t("consProjects")} <small className="care-month">{filteredProjects.length}</small></h2>
           <button className="btn-primary" onClick={openNewProject}><Plus size={15} /> {t("consNewProject")}</button>
+        </div>
+
+        <div className="cons-filter-row">
+          {([{ id: "all", label: t("consFilterAll") } as const, ...CONS_STATUS]).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className={"cons-filter-chip" + (statusFilter === f.id ? " active" : "")}
+              onClick={() => setStatusFilter(f.id as typeof statusFilter)}
+            >
+              {f.label}
+            </button>
+          ))}
         </div>
 
         {projects.length === 0 ? (
@@ -408,11 +435,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           </div>
         ) : (
           <div className="cons-project-grid">
-            {[...projects].filter((p) => !p.deletedAt).sort((a, b) => b.createdAt - a.createdAt).map((p) => (
+            {filteredProjects.sort((a, b) => b.createdAt - a.createdAt).map((p) => (
               <button key={p.id} type="button" className="cons-project-card" onClick={() => setSelectedId(p.id)}>
                 <div className="cons-project-card-head">
                   <strong>{p.name}</strong>
-                  <span><ChevronLeft size={15} style={{ transform: "rotate(180deg)" }} /></span>
+                  <span className={"cons-status-badge " + (p.status || "preparing")}>{statusLabel(p.status)}</span>
                 </div>
                 <div className="cons-project-card-meta">
                   <span title={t("consSite")}><Wrench size={12} /> {p.site || "—"}</span>
@@ -424,6 +451,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                 <div className="cons-project-card-tags">
                   <span><ImageIcon size={12} /> {photoCount(p.id)}</span>
                   <span><ClipboardList size={12} /> {logCount(p.id)}</span>
+                  {p.amount ? <span><Banknote size={12} /> {p.amount.toLocaleString("ja-JP")}円</span> : null}
+                </div>
+                <div className="cons-progress">
+                  <span className="cons-progress-track"><i style={{ width: progressOf(p) + "%" }} /></span>
+                  <small>{progressOf(p)}%</small>
                 </div>
               </button>
             ))}
@@ -507,7 +539,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
         <div className="cons-project-info">
           <div className="cons-project-info-head">
             <div>
-              <h2>{selected.name}</h2>
+              <h2>{selected.name} <span className={"cons-status-badge " + (selected.status || "preparing")}>{statusLabel(selected.status)}</span></h2>
               <p><Wrench size={12} /> {selected.site || "—"} <span className="dot" /> <Building2 size={12} /> {selected.client || "—"}</p>
             </div>
             <div className="cons-project-actions">
@@ -692,6 +724,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               </label>
               <label>{t("consCost")}
                 <input type="number" min={0} value={pCost} onChange={(e) => setPCost(e.target.value)} placeholder="0" />
+              </label>
+              <label>{t("consStatus")}
+                <select value={pStatus} onChange={(e) => setPStatus(e.target.value as "preparing" | "active" | "done")}>
+                  {CONS_STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                </select>
               </label>
               <label>{t("consNotes")}
                 <textarea value={pNotes} onChange={(e) => setPNotes(e.target.value)} rows={2} />

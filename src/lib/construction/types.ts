@@ -13,6 +13,7 @@ export const PHOTO_CATEGORIES: { id: PhotoCategory; label: string }[] = [
 export interface ConstructionProject {
   id: string;
   deletedAt?: number;
+  status?: "preparing" | "active" | "done";
   name: string;
   site: string;
   client: string;

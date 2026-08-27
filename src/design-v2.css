@@ -7504,6 +7504,73 @@ textarea:focus-visible,
 .cons-profit small {
   color: var(--text-muted);
 }
+.cons-filter-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+}
+.cons-filter-chip {
+  padding: 6px 14px !important;
+  border-radius: 999px !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--text-muted) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+}
+.cons-filter-chip.active {
+  background: var(--accent-soft) !important;
+  border-color: var(--accent) !important;
+  color: var(--accent-strong) !important;
+}
+.cons-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.cons-status-badge.preparing {
+  background: var(--border-soft);
+  color: var(--text-muted);
+}
+.cons-status-badge.active {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.cons-status-badge.done {
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+}
+.cons-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.cons-progress-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-soft);
+  overflow: hidden;
+}
+.cons-progress-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+.cons-progress small {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
 .cons-project-notes {
   color: var(--text-muted);
   font-size: 12px;
@@ -8023,6 +8090,108 @@ textarea:focus-visible,
 }
 .log-driver-block {
   margin-bottom: 18px;
+}
+/* 物流: 今日の運行 */
+.log-today,
+.retail-month-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  margin-bottom: 14px;
+}
+.log-today-head,
+.retail-month-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+.log-today-head strong,
+.retail-month-head strong {
+  font-weight: 700;
+  color: var(--text);
+}
+.log-today-stats,
+.retail-month-stats {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.log-today-stats span,
+.retail-month-stats span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.log-today-stats svg,
+.retail-month-stats svg {
+  color: var(--accent-strong);
+}
+.care-latest {
+  color: var(--text-muted) !important;
+}
+/* 小売: 月別推移 */
+.retail-trend {
+  margin: 0 0 18px;
+}
+.retail-trend h4 {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.retail-trend-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  height: 140px;
+  padding: 8px 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.retail-trend-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+  min-width: 0;
+}
+.retail-trend-val {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.retail-trend-bar {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 34px;
+}
+.retail-trend-bar i {
+  width: 100%;
+  border-radius: 6px 6px 2px 2px;
+  background: var(--accent);
+  min-height: 4px;
+  transition: height 0.3s ease;
+}
+.retail-trend-col small {
+  font-size: 10px;
+  color: var(--text-muted);
 }
 .care-check-table {
   border: 1px solid var(--border);

@@ -1,4 +1,4 @@
-// プラットフォームの「業種別ボード」定義。
+﻿// プラットフォームの「業種別ボード」定義。
 // 各ボードは共通のコアエンジン（端内OCR・台帳・帳票作成・月次締め）を
 // 使い、書類タイプ・導出・帳票・業界知識だけを差し替える。
 // 新しい業種を追加する = ここに設定を1つ足す（コアは変えない）。
@@ -24,6 +24,7 @@ export interface BoardConfig {
   priceUnit: string;
   priceNote: string;
   icon: string;
+  theme: string;
 }
 
 // 複数ボードをまとめて契約すると割引になる（プラットフォームの売上増加策）。
@@ -46,6 +47,7 @@ export const BOARDS: BoardConfig[] = [
     priceUnit: "/月（1契約・お問い合わせ）",
     priceNote: "事務所向けプラン",
     icon: "calculator",
+    theme: "#8ab98f",
   },
   {
     id: "construction",
@@ -60,6 +62,7 @@ export const BOARDS: BoardConfig[] = [
     priceUnit: "/月（お問い合わせ）",
     priceNote: "準備中",
     icon: "factory",
+    theme: "#b45309",
   },
   {
     id: "care",
@@ -74,6 +77,7 @@ export const BOARDS: BoardConfig[] = [
     priceUnit: "/月（お問い合わせ）",
     priceNote: "準備中",
     icon: "stethoscope",
+    theme: "#3b82f6",
   },
   {
     id: "logistics",
@@ -88,6 +92,7 @@ export const BOARDS: BoardConfig[] = [
     priceUnit: "/月（お問い合わせ）",
     priceNote: "準備中",
     icon: "truck",
+    theme: "#4f46e5",
   },
   {
     id: "retail",
@@ -102,6 +107,7 @@ export const BOARDS: BoardConfig[] = [
     priceUnit: "/月（お問い合わせ）",
     priceNote: "準備中",
     icon: "shopping",
+    theme: "#0d9488",
   },
 ];
 
