@@ -3,6 +3,7 @@
 
 import { EMPTY_INVOICE_FIELDS } from "./extractors";
 import { DEFAULT_CLIENT_ID } from "./localDb";
+import { suggestJournal } from "./journals";
 import type { InvoiceBatch, InvoiceItem } from "./types";
 import {
   loadInvoiceBatchesAsync,
@@ -31,6 +32,7 @@ export async function pushToLedger(e: BoardLedgerEntry): Promise<void> {
   const confidence = Object.fromEntries(
     Object.keys(EMPTY_INVOICE_FIELDS).map((key) => [key, 0])
   ) as Record<keyof typeof EMPTY_INVOICE_FIELDS, number>;
+  const journal = suggestJournal({ direction: e.direction, amount: e.amount, notes: e.memo });
   const fields = {
     ...EMPTY_INVOICE_FIELDS,
     issuer: e.clientName,
@@ -39,6 +41,7 @@ export async function pushToLedger(e: BoardLedgerEntry): Promise<void> {
     total: String(e.amount),
     amount: String(e.amount),
     notes: `${e.memo}（${e.source}）`,
+    category: journal.debit,
     direction: e.direction,
   };
   const batch: InvoiceBatch = {
