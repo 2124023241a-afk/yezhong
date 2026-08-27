@@ -9277,3 +9277,441 @@ textarea:focus-visible,
     gap: 7px;
   }
 }
+
+/* ============================================================
+   2026-08-27 design polish - professional UI pass
+   排版・統一感・操作性・設計感を一気に強化（後方互換）
+   ============================================================ */
+
+/* ---- デザイントークン補完 ---- */
+:root {
+  --fs-xs: 11px;
+  --fs-sm: 12.5px;
+  --fs-base: 14.5px;
+  --fs-md: 16px;
+  --fs-lg: 19px;
+  --fs-xl: 24px;
+  --fs-2xl: 30px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --ring: 0 0 0 3px var(--accent-glow);
+  --ring-cta: 0 0 0 3px var(--cta-glow);
+  --font-jp: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP", "Segoe UI", sans-serif;
+}
+
+/* ---- グローバル排版 ---- */
+.main {
+  scrollbar-gutter: stable;
+}
+h1, h2, h3, h4 {
+  letter-spacing: 0.01em;
+}
+h2 {
+  font-size: 1.28rem;
+  letter-spacing: -0.01em;
+}
+h3 {
+  font-size: 1.06rem;
+}
+strong {
+  font-weight: 700;
+}
+button {
+  font-family: var(--font-jp);
+}
+
+/* ---- ボタン統一 ---- */
+.btn-primary,
+.btn-secondary,
+.plan-cta,
+.cons-btn,
+.beta-banner-cta,
+.log-fare-btn,
+.cons-capture-btn {
+  transition: transform 0.14s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease, opacity 0.16s ease;
+}
+.btn-primary:hover:not(:disabled),
+.btn-secondary:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.btn-primary:active:not(:disabled),
+.btn-secondary:active:not(:disabled) {
+  transform: translateY(0);
+}
+.btn-primary:disabled,
+.btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ---- カード共通のホバー・陰影 ---- */
+.plan-card,
+.module-card,
+.board-price-card,
+.cons-project-card,
+.cons-overview-card,
+.cons-photo-card,
+.cons-log-card,
+.retail-summary-card,
+.home-status-card,
+.cons-project-info {
+  transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.16s ease;
+}
+.board-card,
+.cons-project-card {
+  transform: translateY(0);
+}
+.board-card:hover,
+.cons-project-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 2px 6px rgba(77, 60, 18, 0.06), 0 16px 40px rgba(77, 60, 18, 0.1);
+}
+
+/* ---- フォーム統一 ---- */
+.cons-form input,
+.cons-form select,
+.cons-form textarea,
+.care-client-select select,
+.care-client-select input[type="month"],
+.care-check-note input {
+  font-family: inherit;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.cons-form input:hover,
+.cons-form select:hover,
+.cons-form textarea:hover {
+  border-color: var(--border-strong);
+}
+.cons-form input:focus,
+.cons-form select:focus,
+.cons-form textarea:focus,
+.care-check-note input:focus {
+  box-shadow: var(--ring);
+}
+.cons-form label {
+  font-weight: 600;
+}
+
+/* ---- ホーム ---- */
+.home {
+  max-width: 1160px;
+  margin: 0 auto;
+}
+.home-head {
+  gap: 44px;
+}
+.home-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+.home-head-copy h1 {
+  font-size: clamp(1.6rem, 2.4vw, 2.1rem);
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  margin: 6px 0 10px;
+  font-weight: 800;
+}
+.home-head-copy h1 span {
+  color: var(--cta);
+}
+.home-lead {
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+  line-height: 1.7;
+  max-width: 46ch;
+}
+.home-quick-action {
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-sm);
+}
+.home-quick-action.primary:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+.home-quick-action.secondary:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+.home-utility-row {
+  margin-top: 10px;
+}
+.home-trust-strip {
+  border-radius: var(--radius-md);
+}
+
+/* ---- セクション見出し ---- */
+.pricing-section-title,
+.pricing-options-title,
+.cons-list-head h2,
+.board-selector-head h2,
+.pricing-boards-head h3 {
+  letter-spacing: -0.01em;
+}
+.pricing-section-title {
+  font-size: 1.22rem;
+}
+
+/* ---- ワークスペース統一感 ---- */
+.cons-header {
+  padding-top: 20px;
+}
+.cons-brand h1 {
+  letter-spacing: -0.01em;
+}
+.cons-tabs button {
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+.cons-tabs button:hover {
+  color: var(--accent-strong);
+}
+.cons-section-head h3 {
+  letter-spacing: -0.01em;
+}
+.cons-project-info-head h2 {
+  letter-spacing: -0.015em;
+}
+.cons-log-date strong {
+  letter-spacing: 0.02em;
+}
+
+/* ---- 数値・金額強調 ---- */
+.log-fare,
+.retail-summary-val,
+.board-price-value span,
+.plan-price > span,
+.cons-overview-card strong {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* ---- 空状態・読み込み ---- */
+.cons-empty {
+  border-color: var(--border);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%);
+}
+.cons-empty svg {
+  opacity: 0.5;
+}
+
+/* ---- モーダル ---- */
+.cons-modal {
+  animation: polishModalIn 0.18s ease-out;
+}
+@keyframes polishModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.cons-modal-backdrop {
+  animation: polishBackdropIn 0.16s ease-out;
+}
+@keyframes polishBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- ブロードカード（ホーム／価格） ---- */
+.board-card,
+.board-price-card {
+  box-shadow: var(--shadow-sm);
+}
+.board-card:hover {
+  box-shadow: 0 2px 6px rgba(77, 60, 18, 0.06), 0 14px 36px rgba(77, 60, 18, 0.09);
+}
+.board-price-card.active {
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-sm);
+}
+
+/* ---- 割引バー ---- */
+.board-discounts {
+  background: linear-gradient(180deg, var(--surface) 0%, var(--accent-soft) 130%);
+}
+
+/* ---- レスポンシブ強化 ---- */
+@media (max-width: 900px) {
+  .home-head {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .home-head-side {
+    max-width: 100%;
+  }
+  .main {
+    padding: 18px 18px 48px;
+  }
+  .topnav {
+    padding: 0 16px;
+    gap: 10px;
+  }
+  .topnav-brand-text small {
+    display: none;
+  }
+  .cons-form-row {
+    grid-template-columns: 1fr;
+  }
+  .care-check-row {
+    grid-template-columns: 72px 1fr;
+  }
+  .care-check-status {
+    grid-column: 2;
+    flex-wrap: wrap;
+  }
+  .care-check-note {
+    grid-column: 1 / -1;
+  }
+  .cons-log-card {
+    flex-wrap: wrap;
+  }
+  .cons-log-date {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding-right: 0;
+    padding-bottom: 8px;
+    width: 100%;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .cons-log-date strong {
+    min-width: 92px;
+  }
+  .cons-project-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .cons-project-info-head {
+    flex-direction: column;
+  }
+  .cons-header-stats {
+    width: 100%;
+  }
+}
+
+/* ---- ツールカタログ・直近ツール ---- */
+.catalog-row,
+.recent-chip {
+  transition: background 0.14s ease, transform 0.14s ease, border-color 0.14s ease;
+}
+.catalog-row:hover {
+  background: var(--surface-2) !important;
+  border-color: var(--accent) !important;
+}
+.catalog-row:active,
+.recent-chip:active {
+  transform: scale(0.995);
+}
+.recent-chip:hover {
+  border-color: var(--accent);
+}
+.catalog-icon {
+  color: var(--accent-strong);
+}
+
+/* ---- おすすめプラン強調 ---- */
+.plan-card.recommended {
+  border-color: var(--cta);
+  box-shadow: 0 0 0 1px var(--cta), var(--shadow-md);
+}
+.plan-flag {
+  letter-spacing: 0.04em;
+}
+
+/* ---- ホームステータスカード ---- */
+.home-status-card {
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+.home-status-card strong {
+  font-size: var(--fs-xl);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.home-quota-track {
+  height: 8px;
+  border-radius: 999px;
+}
+.home-quota-track i {
+  border-radius: 999px;
+}
+.home-status-cta {
+  width: 100%;
+  justify-content: center;
+}
+
+/* ---- 価格ページのヘッダー下部区切り ---- */
+.pricing-hero {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+/* ---- 一貫したスクロールバー ---- */
+.main::-webkit-scrollbar {
+  width: 10px;
+}
+.main::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 2px solid var(--bg);
+}
+.main::-webkit-scrollbar-thumb:hover {
+  background: #a8a294;
+}
+.main::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---- フォーカスリングをコンポーネントにも ---- */
+.board-card:focus-visible,
+.cons-project-card:focus-visible,
+.catalog-row:focus-visible,
+.recent-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+@media (max-width: 560px) {
+  .topnav-links {
+    margin-left: 4px;
+  }
+  button.topnav-link {
+    padding: 7px 8px !important;
+    font-size: 12.5px !important;
+  }
+  .home-eyebrow {
+    font-size: 10.5px;
+  }
+  .home-head-copy h1 {
+    font-size: 1.5rem;
+  }
+  .board-grid,
+  .cons-project-grid,
+  .board-price-grid {
+    grid-template-columns: 1fr;
+  }
+  .plan-grid {
+    grid-template-columns: 1fr;
+  }
+  .pricing-hero-inner {
+    grid-template-columns: 1fr;
+  }
+}
