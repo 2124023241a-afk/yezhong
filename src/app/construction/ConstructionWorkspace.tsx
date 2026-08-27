@@ -15,6 +15,7 @@ import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 
 type Tab = "overview" | "photos" | "logs";
@@ -72,6 +73,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [photoModal, setPhotoModal] = useState(false);
   const [logModal, setLogModal] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [recycleOpen, setRecycleOpen] = useState(false);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -137,16 +139,16 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
     [projects, selectedId]
   );
   const projectPhotos = useMemo(
-    () => photos.filter((p) => p.projectId === selectedId).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    () => photos.filter((p) => p.projectId === selectedId && !p.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
     [photos, selectedId]
   );
   const projectLogs = useMemo(
-    () => logs.filter((l) => l.projectId === selectedId).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    () => logs.filter((l) => l.projectId === selectedId && !l.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
     [logs, selectedId]
   );
 
-  const photoCount = (pid: string) => photos.filter((p) => p.projectId === pid).length;
-  const logCount = (pid: string) => logs.filter((l) => l.projectId === pid).length;
+  const photoCount = (pid: string) => photos.filter((p) => p.projectId === pid && !p.deletedAt).length;
+  const logCount = (pid: string) => logs.filter((l) => l.projectId === pid && !l.deletedAt).length;
 
   const board = boardById("construction");
 
@@ -193,9 +195,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   };
   const deleteProject = () => {
     if (!selected) return;
-    setProjects((prev) => prev.filter((p) => p.id !== selected.id));
-    setPhotos((prev) => prev.filter((p) => p.projectId !== selected.id));
-    setLogs((prev) => prev.filter((l) => l.projectId !== selected.id));
+    setProjects((prev) => prev.map((p) => (p.id === selected.id ? { ...p, deletedAt: Date.now() } : p)));
     setSelectedId(null);
     toast("success", t("consDeleted"));
   };
@@ -237,7 +237,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   };
 
   const deletePhoto = (id: string) => {
-    setPhotos((prev) => prev.filter((p) => p.id !== id));
+    setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, deletedAt: Date.now() } : p)));
     toast("success", t("consDeleted"));
   };
 
@@ -273,8 +273,31 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
     toast("success", t("consSaved"));
   };
   const deleteLog = (id: string) => {
-    setLogs((prev) => prev.filter((l) => l.id !== id));
+    setLogs((prev) => prev.map((l) => (l.id === id ? { ...l, deletedAt: Date.now() } : l)));
     toast("success", t("consDeleted"));
+  };
+
+  // ---- ゴミ箱 ----
+  const recycleItems = useMemo(() => {
+    const list = [
+      ...projects.filter((p) => p.deletedAt).map((p) => ({ id: p.id, label: p.name, sub: t("consCountProjects"), deletedAt: p.deletedAt as number })),
+      ...photos.filter((p) => p.deletedAt).map((p) => ({ id: p.id, label: p.title || "写真", sub: t("consCountPhotos"), deletedAt: p.deletedAt as number })),
+      ...logs.filter((l) => l.deletedAt).map((l) => ({ id: l.id, label: `${l.date} ${l.work}`, sub: t("consCountLogs"), deletedAt: l.deletedAt as number })),
+    ];
+    return list.sort((a, b) => b.deletedAt - a.deletedAt);
+  }, [projects, photos, logs, t]);
+
+  const restoreItem = (id: string) => {
+    setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, deletedAt: undefined } : p)));
+    setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, deletedAt: undefined } : p)));
+    setLogs((prev) => prev.map((l) => (l.id === id ? { ...l, deletedAt: undefined } : l)));
+    toast("success", t("recycleRestored"));
+  };
+  const purgeItem = (id: string) => {
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    setPhotos((prev) => prev.filter((p) => p.id !== id));
+    setLogs((prev) => prev.filter((l) => l.id !== id));
+    toast("success", t("recyclePurged"));
   };
 
   // ---- export ----
@@ -328,9 +351,12 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             </div>
           </div>
 <div className="cons-header-stats">
-          <span><Building2 size={14} /> {projects.length} {t("consCountProjects")}</span>
-          <span><ImageIcon size={14} /> {photos.length} {t("consCountPhotos")}</span>
-          <span><ClipboardList size={14} /> {logs.length} {t("consCountLogs")}</span>
+          <span><Building2 size={14} /> {projects.filter((p) => !p.deletedAt).length} {t("consCountProjects")}</span>
+          <span><ImageIcon size={14} /> {photos.filter((p) => !p.deletedAt).length} {t("consCountPhotos")}</span>
+          <span><ClipboardList size={14} /> {logs.filter((l) => !l.deletedAt).length} {t("consCountLogs")}</span>
+          <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
+            <Trash2 size={13} /> {recycleItems.length}
+          </button>
         </div>
       </div>
 
@@ -349,7 +375,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           </div>
         ) : (
           <div className="cons-project-grid">
-            {[...projects].sort((a, b) => b.createdAt - a.createdAt).map((p) => (
+            {[...projects].filter((p) => !p.deletedAt).sort((a, b) => b.createdAt - a.createdAt).map((p) => (
               <button key={p.id} type="button" className="cons-project-card" onClick={() => setSelectedId(p.id)}>
                 <div className="cons-project-card-head">
                   <strong>{p.name}</strong>
@@ -409,6 +435,10 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             </div>
           </div>
         )}
+
+        {recycleOpen && (
+          <RecycleBin items={recycleItems} onRestore={restoreItem} onPurge={purgeItem} onClose={() => setRecycleOpen(false)} />
+        )}
       </div>
     );
   }
@@ -424,10 +454,13 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             <p>{t("consHeaderDesc")}</p>
           </div>
         </div>
-        <div className="cons-header-stats">
-          <span><Building2 size={14} /> {projects.length} {t("consCountProjects")}</span>
-          <span><ImageIcon size={14} /> {photos.length} {t("consCountPhotos")}</span>
-          <span><ClipboardList size={14} /> {logs.length} {t("consCountLogs")}</span>
+<div className="cons-header-stats">
+          <span><Building2 size={14} /> {projects.filter((p) => !p.deletedAt).length} {t("consCountProjects")}</span>
+          <span><ImageIcon size={14} /> {photos.filter((p) => !p.deletedAt).length} {t("consCountPhotos")}</span>
+          <span><ClipboardList size={14} /> {logs.filter((l) => !l.deletedAt).length} {t("consCountLogs")}</span>
+          <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
+            <Trash2 size={13} /> {recycleItems.length}
+          </button>
         </div>
       </div>
 
@@ -728,6 +761,10 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             </div>
           </div>
         </div>
+      )}
+
+      {recycleOpen && (
+        <RecycleBin items={recycleItems} onRestore={restoreItem} onPurge={purgeItem} onClose={() => setRecycleOpen(false)} />
       )}
     </div>
   );

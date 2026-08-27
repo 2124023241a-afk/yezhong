@@ -13,6 +13,7 @@ import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 
 type Tab = "vehicles" | "trips" | "summary";
@@ -107,7 +108,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
 
   // summary by client for a month
   const summaryRows = useMemo<TripSummaryRow[]>(() => {
-    const monthTrips = trips.filter((tr) => tr.date.startsWith(summaryMonth));
+    const monthTrips = trips.filter((tr) => tr.date.startsWith(summaryMonth) && !tr.deletedAt);
     const map = new Map<string, { count: number; distance: number; fare: number }>();
     for (const tr of monthTrips) {
       const key = tr.client || t("logUnassigned");
@@ -135,8 +136,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
     toast("success", t("logSaved"));
   };
   const deleteVehicle = (id: string) => {
-    setVehicles((prev) => prev.filter((v) => v.id !== id));
-    setTrips((prev) => prev.filter((tr) => tr.vehicleId !== id));
+    setVehicles((prev) => prev.map((v) => (v.id === id ? { ...v, deletedAt: Date.now() } : v)));
     toast("success", t("logDeleted"));
   };
 
@@ -171,8 +171,28 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
     toast("success", t("logSaved"));
   };
   const deleteTrip = (id: string) => {
-    setTrips((prev) => prev.filter((tr) => tr.id !== id));
+    setTrips((prev) => prev.map((tr) => (tr.id === id ? { ...tr, deletedAt: Date.now() } : tr)));
     toast("success", t("logDeleted"));
+  };
+
+  // ---- ゴミ箱 ----
+  const [recycleOpen, setRecycleOpen] = useState(false);
+  const recycleItems = useMemo(() => {
+    const list = [
+      ...vehicles.filter((v) => v.deletedAt).map((v) => ({ id: v.id, label: v.plate, sub: t("logCountVehicles"), deletedAt: v.deletedAt as number })),
+      ...trips.filter((tr) => tr.deletedAt).map((tr) => ({ id: tr.id, label: `${tr.date} ${tr.client}`, sub: t("logTrips"), deletedAt: tr.deletedAt as number })),
+    ];
+    return list.sort((a, b) => b.deletedAt - a.deletedAt);
+  }, [vehicles, trips, t]);
+  const restoreItem = (id: string) => {
+    setVehicles((prev) => prev.map((v) => (v.id === id ? { ...v, deletedAt: undefined } : v)));
+    setTrips((prev) => prev.map((tr) => (tr.id === id ? { ...tr, deletedAt: undefined } : tr)));
+    toast("success", t("recycleRestored"));
+  };
+  const purgeItem = (id: string) => {
+    setVehicles((prev) => prev.filter((v) => v.id !== id));
+    setTrips((prev) => prev.filter((tr) => tr.id !== id));
+    toast("success", t("recyclePurged"));
   };
 
   const exportTripsCsv = () => {
@@ -228,9 +248,12 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
           </div>
         </div>
         <div className="cons-header-stats">
-          <span><Truck size={14} /> {vehicles.length} {t("logCountVehicles")}</span>
+          <span><Truck size={14} /> {vehicles.filter((v) => !v.deletedAt).length} {t("logCountVehicles")}</span>
           <span><Route size={14} /> {monthDistance.toLocaleString("ja-JP")}km</span>
           <span><Banknote size={14} /> {yen(monthTotal)}</span>
+          <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
+            <Trash2 size={13} /> {recycleItems.length}
+          </button>
         </div>
       </div>
 
@@ -266,7 +289,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
             </div>
           ) : (
             <div className="cons-log-list">
-              {[...trips].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).map((tr) => (
+              {[...trips].filter((tr) => !tr.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).map((tr) => (
                 <div key={tr.id} className="cons-log-card">
                   <div className="cons-log-date">
                     <strong>{tr.date}</strong>
@@ -311,7 +334,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
             </div>
           ) : (
             <div className="cons-project-grid">
-              {[...vehicles].sort((a, b) => b.createdAt - a.createdAt).map((v) => (
+              {[...vehicles].filter((v) => !v.deletedAt).sort((a, b) => b.createdAt - a.createdAt).map((v) => (
                 <div key={v.id} className="cons-project-card" style={{ position: "relative" }}>
                   <div className="cons-project-card-head">
                     <strong>{v.plate}</strong>
@@ -471,6 +494,10 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
             </div>
           </div>
         </div>
+      )}
+
+      {recycleOpen && (
+        <RecycleBin items={recycleItems} onRestore={restoreItem} onPurge={purgeItem} onClose={() => setRecycleOpen(false)} />
       )}
     </div>
   );

@@ -14,6 +14,7 @@ export const CARE_ROLES = ["介護職員", "看護職員", "機能訓練指導�
 
 export interface CareClient {
   id: string;
+  deletedAt?: number;
   name: string;
   serviceType: CareServiceType;
   startDate: string;
@@ -24,6 +25,7 @@ export interface CareClient {
 
 export interface CareRecord {
   id: string;
+  deletedAt?: number;
   clientId: string;
   date: string;
   role: string;

@@ -12,6 +12,7 @@ export const PHOTO_CATEGORIES: { id: PhotoCategory; label: string }[] = [
 
 export interface ConstructionProject {
   id: string;
+  deletedAt?: number;
   name: string;
   site: string;
   client: string;
@@ -23,6 +24,7 @@ export interface ConstructionProject {
 
 export interface ConstructionPhoto {
   id: string;
+  deletedAt?: number;
   projectId: string;
   dataUrl: string;
   title: string;
@@ -34,6 +36,7 @@ export interface ConstructionPhoto {
 
 export interface ConstructionLog {
   id: string;
+  deletedAt?: number;
   projectId: string;
   date: string;
   weather: string;

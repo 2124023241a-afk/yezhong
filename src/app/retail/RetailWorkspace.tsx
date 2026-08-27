@@ -12,6 +12,7 @@ import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 
 type Tab = "list" | "summary";
@@ -109,7 +110,7 @@ export default function RetailWorkspace() {
   const board = boardById("retail");
 
   const monthExpenses = useMemo(
-    () => expenses.filter((e) => e.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    () => expenses.filter((e) => e.date.startsWith(month) && !e.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
     [expenses, month]
   );
 
@@ -160,8 +161,25 @@ export default function RetailWorkspace() {
   };
 
   const deleteExpense = (id: string) => {
-    setExpenses((prev) => prev.filter((e) => e.id !== id));
+    setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, deletedAt: Date.now() } : e)));
     toast("success", t("retailDeleted"));
+  };
+
+  // ---- ゴミ箱 ----
+  const [recycleOpen, setRecycleOpen] = useState(false);
+  const recycleItems = useMemo(() =>
+    expenses.filter((e) => e.deletedAt)
+      .map((e) => ({ id: e.id, label: `${e.vendor || "—"} ${yen(e.amount)}`, sub: e.date, deletedAt: e.deletedAt as number }))
+      .sort((a, b) => b.deletedAt - a.deletedAt),
+    [expenses]
+  );
+  const restoreItem = (id: string) => {
+    setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, deletedAt: undefined } : e)));
+    toast("success", t("recycleRestored"));
+  };
+  const purgeItem = (id: string) => {
+    setExpenses((prev) => prev.filter((e) => e.id !== id));
+    toast("success", t("recyclePurged"));
   };
 
   const exportListCsv = () => {
@@ -200,9 +218,12 @@ export default function RetailWorkspace() {
           </div>
         </div>
         <div className="cons-header-stats">
-          <span><Receipt size={14} /> {expenses.length} {t("retailCountExpenses")}</span>
+          <span><Receipt size={14} /> {expenses.filter((e) => !e.deletedAt).length} {t("retailCountExpenses")}</span>
           <span><Calendar size={14} /> {monthCount} {t("retailCountThisMonth")}</span>
           <span><Banknote size={14} /> {yen(monthTotal)}</span>
+          <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
+            <Trash2 size={13} /> {recycleItems.length}
+          </button>
         </div>
       </div>
 
@@ -372,6 +393,10 @@ export default function RetailWorkspace() {
             </div>
           </div>
         </div>
+      )}
+
+      {recycleOpen && (
+        <RecycleBin items={recycleItems} onRestore={restoreItem} onPurge={purgeItem} onClose={() => setRecycleOpen(false)} />
       )}
     </div>
   );

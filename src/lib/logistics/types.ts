@@ -3,6 +3,7 @@
 
 export interface LogisticsVehicle {
   id: string;
+  deletedAt?: number;
   plate: string;
   type: string;
   maxLoad: string;
@@ -11,6 +12,7 @@ export interface LogisticsVehicle {
 
 export interface LogisticsTrip {
   id: string;
+  deletedAt?: number;
   date: string;
   vehicleId: string;
   driver: string;

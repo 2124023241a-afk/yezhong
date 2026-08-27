@@ -12,6 +12,7 @@ import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 
 const SERVICE_LABELS: Record<CareServiceType, string> = {
@@ -112,10 +113,10 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
 
   const selectedClient = useMemo(() => clients.find((c) => c.id === selectedClientId) ?? null, [clients, selectedClientId]);
   const clientRecords = useMemo(
-    () => records.filter((r) => r.clientId === selectedClientId).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    () => records.filter((r) => r.clientId === selectedClientId && !r.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
     [records, selectedClientId]
   );
-  const recordCount = (cid: string) => records.filter((r) => r.clientId === cid).length;
+  const recordCount = (cid: string) => records.filter((r) => r.clientId === cid && !r.deletedAt).length;
 
   const board = boardById("care");
 
@@ -194,8 +195,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
     setClientModal(false);
   };
   const deleteClient = (id: string) => {
-    setClients((prev) => prev.filter((c) => c.id !== id));
-    setRecords((prev) => prev.filter((r) => r.clientId !== id));
+    setClients((prev) => prev.map((c) => (c.id === id ? { ...c, deletedAt: Date.now() } : c)));
     if (selectedClientId === id) setSelectedClientId("");
     toast("success", t("careDeleted"));
   };
@@ -219,8 +219,28 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
     toast("success", t("careSaved"));
   };
   const deleteRecord = (id: string) => {
-    setRecords((prev) => prev.filter((r) => r.id !== id));
+    setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, deletedAt: Date.now() } : r)));
     toast("success", t("careDeleted"));
+  };
+
+  // ---- ゴミ箱 ----
+  const [recycleOpen, setRecycleOpen] = useState(false);
+  const recycleItems = useMemo(() => {
+    const list = [
+      ...clients.filter((c) => c.deletedAt).map((c) => ({ id: c.id, label: c.name, sub: t("careCountClients"), deletedAt: c.deletedAt as number })),
+      ...records.filter((r) => r.deletedAt).map((r) => ({ id: r.id, label: `${r.date} ${r.content}`, sub: t("careCountRecords"), deletedAt: r.deletedAt as number })),
+    ];
+    return list.sort((a, b) => b.deletedAt - a.deletedAt);
+  }, [clients, records, t]);
+  const restoreItem = (id: string) => {
+    setClients((prev) => prev.map((c) => (c.id === id ? { ...c, deletedAt: undefined } : c)));
+    setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, deletedAt: undefined } : r)));
+    toast("success", t("recycleRestored"));
+  };
+  const purgeItem = (id: string) => {
+    setClients((prev) => prev.filter((c) => c.id !== id));
+    setRecords((prev) => prev.filter((r) => r.id !== id));
+    toast("success", t("recyclePurged"));
   };
 
   const exportRecordsCsv = () => {
@@ -277,9 +297,12 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
           </div>
         </div>
         <div className="cons-header-stats">
-          <span><Users size={14} /> {clients.length} {t("careCountClients")}</span>
-          <span><ClipboardList size={14} /> {records.length} {t("careCountRecords")}</span>
+          <span><Users size={14} /> {clients.filter((c) => !c.deletedAt).length} {t("careCountClients")}</span>
+          <span><ClipboardList size={14} /> {records.filter((r) => !r.deletedAt).length} {t("careCountRecords")}</span>
           <span><HeartPulse size={14} /> {checkTotals.ok + checkTotals.ng}/{monthChecks.length} {t("careCountChecks")}</span>
+          <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
+            <Trash2 size={13} /> {recycleItems.length}
+          </button>
         </div>
       </div>
 
@@ -314,7 +337,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
             </div>
           ) : (
             <div className="cons-project-grid">
-              {[...clients].sort((a, b) => b.createdAt - a.createdAt).map((c) => (
+              {[...clients].filter((c) => !c.deletedAt).sort((a, b) => b.createdAt - a.createdAt).map((c) => (
                 <div key={c.id} className="cons-project-card" role="button" tabIndex={0} onClick={() => { setSelectedClientId(c.id); setTab("records"); }} onKeyDown={(e) => { if (e.key === "Enter") { setSelectedClientId(c.id); setTab("records"); } }}>
                   <div className="cons-project-card-head">
                     <strong>{c.name}</strong>
@@ -536,6 +559,10 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
             </div>
           </div>
         </div>
+      )}
+
+      {recycleOpen && (
+        <RecycleBin items={recycleItems} onRestore={restoreItem} onPurge={purgeItem} onClose={() => setRecycleOpen(false)} />
       )}
     </div>
   );

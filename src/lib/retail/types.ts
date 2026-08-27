@@ -35,6 +35,7 @@ export const PAY_METHODS: { id: PayMethod; label: string }[] = [
 
 export interface RetailExpense {
   id: string;
+  deletedAt?: number;
   date: string;
   category: ExpenseCategory;
   payMethod: PayMethod;
