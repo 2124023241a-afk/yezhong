@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCheck, CircleDollarSign, Clock, Download, FileUp, HelpCircle, Sparkles, Table2, Upload } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, CircleDollarSign, Clock, DatabaseBackup, Download, FileUp, HelpCircle, Sparkles, Table2, Upload, X } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
@@ -149,6 +149,8 @@ import TemplatePanel from "../../components/invoice/TemplatePanel";
 import ExportPanel from "../../components/invoice/ExportPanel";
 import LedgerPanel from "../../components/invoice/LedgerPanel";
 import PaymentReconcile from "../../components/invoice/PaymentReconcile";
+import BackupAllModal from "../../components/BackupAllModal";
+import { backupDue } from "../../lib/backupAll";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
 import CompliancePanel from "../../components/invoice/CompliancePanel";
@@ -208,6 +210,8 @@ export default function InvoiceWorkspace() {
   const [metadataSentCount, setMetadataSentCount] = useState(() => getMetadataSentCount());
   const [exporting, setExporting] = useState(false);
   const [reconcileOpen, setReconcileOpen] = useState(false);
+  const [backupAllOpen, setBackupAllOpen] = useState(false);
+  const [backupRemindDismissed, setBackupRemindDismissed] = useState(false);
   const [registrationMatches, setRegistrationMatches] = useState<RegistrationLookupResult | null>(null);
   const [registrationLookupBusy, setRegistrationLookupBusy] = useState(false);
   const [matchReasons, setMatchReasons] = useState<Record<string, TemplateMatchReason[]>>({});
@@ -1893,7 +1897,17 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={() => setReconcileOpen(true)}>
           <CircleDollarSign size={14} /> {t("reconcileTitle")}
         </button>
+        <button type="button" className="btn-secondary" onClick={() => setBackupAllOpen(true)}>
+          <DatabaseBackup size={14} /> {t("backupAll")}
+        </button>
       </div>
+      {backupDue() && !backupRemindDismissed && (
+        <div className="invoice-backup-remind">
+          <span>{t("backupRemind")}</span>
+          <button type="button" className="cons-btn ghost" onClick={() => setBackupAllOpen(true)}>{t("backupRemindCta")}</button>
+          <button type="button" className="cons-photo-delete" onClick={() => setBackupRemindDismissed(true)}><X size={13} /></button>
+        </div>
+      )}
       <LedgerPanel
         t={t}
         items={clientAllItems}
@@ -1937,6 +1951,9 @@ export default function InvoiceWorkspace() {
       />
       {reconcileOpen && (
         <PaymentReconcile t={t} items={clientAllItems} onApply={applyReconcile} onClose={() => setReconcileOpen(false)} />
+      )}
+      {backupAllOpen && (
+        <BackupAllModal onClose={() => setBackupAllOpen(false)} onRestored={() => window.location.reload()} />
       )}
       <footer className="invoice-disclaimer">
         <p>{t("disclaimer")}</p>
