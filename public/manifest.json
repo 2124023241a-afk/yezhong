@@ -1,13 +1,13 @@
 ﻿{
-  "name": "書類AI",
-  "short_name": "書類AI",
-  "description": "請求書・領収書やファイルを端末内で処理するファイル変換ツール。",
+  "name": "業種AI",
+  "short_name": "業種AI",
+  "description": "会計・建設・介護・物流・小売の業務書類を端末内で完結させる業種別AIプラットフォーム。",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0f1318",
   "theme_color": "#1f4e8c",
   "orientation": "any",
-  "categories": ["utilities", "productivity"],
+  "categories": ["business", "productivity", "finance"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

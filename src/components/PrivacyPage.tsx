@@ -1,7 +1,7 @@
-import { FileDown, Lock, MonitorCheck, RefreshCw, ShieldCheck } from "lucide-react";
+﻿import { FileDown, Lock, MonitorCheck, RefreshCw, ShieldCheck } from "lucide-react";
 import { useAppLocale } from "./useAppLocale";
 
-// ブランドの中核ページ。書類AIのプライバシー・品質の約束を明文化する。
+// ブランドの中核ページ。業種AIのプライバシー・品質の約束を明文化する。
 export default function PrivacyPage() {
   const { t } = useAppLocale();
   const updated = "2026年8月24日";
@@ -12,7 +12,7 @@ export default function PrivacyPage() {
         <span className="privacy-kicker"><ShieldCheck size={15} /> プライバシー宣言</span>
         <h2>私たちは、あなたの書類を<br />一度もサーバーに送信しません。</h2>
         <p>
-          書類AIの変換・OCR・保存はすべてブラウザ内で完結します。請求書、領収書、経理データは
+          業種AIの変換・OCR・保存はすべてブラウザ内で完結します。請求書、領収書、経理データは
           あなたの端末から出ません。
         </p>
       </section>
@@ -61,7 +61,7 @@ export default function PrivacyPage() {
 
       <section className="privacy-transparency">
         <h3>通信の透明性</h3>
-        <p>書類AIが行うネットワーク通信は、次のものだけです。</p>
+        <p>業種AIが行うネットワーク通信は、次のものだけです。</p>
         <ul>
           <li><ShieldCheck size={13} /> OCRエンジンと言語データの読み込み（このサイト自身の配信サーバーから）</li>
           <li><ShieldCheck size={13} /> ライセンスキーの有効性確認（/api/license）</li>

@@ -253,7 +253,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         {SUPPORT_EMAIL ? (
           <a
             className="plan-cta ghost"
-            href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("書類AI 税理士版について")}`}
+            href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("業種AI 税理士版について")}`}
           >
             {t("taxProCta")}
           </a>

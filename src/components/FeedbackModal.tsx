@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { MessageSquareText, Send, X } from "lucide-react";
 import { SUPPORT_EMAIL } from "../config/billing";
 import { trackEvent } from "../lib/analytics";
@@ -19,7 +19,7 @@ export default function FeedbackModal({ open, onClose }: Props) {
       toast("error", "サポートメールが未設定です。公開前に VITE_SUPPORT_EMAIL を設定してください。");
       return;
     }
-    const subject = encodeURIComponent("書類AI フィードバック");
+    const subject = encodeURIComponent("業種AI フィードバック");
     const text = encodeURIComponent(body.trim() || "（本文なし）");
     window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${text}`;
     trackEvent("feedback_submitted");

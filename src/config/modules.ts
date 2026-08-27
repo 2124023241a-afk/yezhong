@@ -1,4 +1,4 @@
-export type ModuleStatus = "active" | "planned";
+﻿export type ModuleStatus = "active" | "planned";
 
 export interface OfficeModule {
   id: string;
@@ -15,7 +15,7 @@ export const OFFICE_MODULES: OfficeModule[] = [
     id: "documents",
     name: "書類変換",
     description: "Word・PDF・画像の変換、結合、分割、圧縮、透かし。",
-    includedIn: "書類AI Pro",
+    includedIn: "業種AI Pro",
     features: ["Word ⇄ PDF / HTML / TXT", "PDF結合・分割・画像化", "画像圧縮・形式変換"],
     status: "active",
     plan: "pro",

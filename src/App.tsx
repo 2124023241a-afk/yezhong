@@ -134,7 +134,7 @@ function activeToHash(active: string | null): string {
   return "#/tool/" + active;
 }
 
-const DEFAULT_DESCRIPTION = "書類AI - 請求書・領収書やファイルを端末内で処理する変換ツール。アップロード不要・プライベート・高速。";
+const DEFAULT_DESCRIPTION = "業種AI - 請求書・領収書やファイルを端末内で処理する変換ツール。アップロード不要・プライベート・高速。";
 const RECENT_TOOLS_KEY = "ft-recent-tools";
 
 function readRecentTools(): string[] {
@@ -150,7 +150,7 @@ function readRecentTools(): string[] {
 function Loading() {
   return (
     <div className="app-loading">
-      <span className="logo-mark">書</span>
+      <span className="logo-mark">業</span>
       <div className="spinner" />
       <p>読み込み中...</p>
     </div>
@@ -471,7 +471,7 @@ function AppInner() {
         />
         <header className='topnav'>
           <div className='topnav-brand' role="button" tabIndex={0} onClick={goHome} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") goHome(); }}>
-            <span className='logo-mark'>書</span>
+            <span className='logo-mark'>業</span>
             <span className='topnav-brand-text'>
               <strong>{t("appName")}</strong>
               <small>{t("appSubtitle")}</small>

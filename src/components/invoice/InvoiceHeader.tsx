@@ -1,4 +1,4 @@
-import { Building2, Calculator, Crown, ShieldCheck, Zap } from "lucide-react";
+﻿import { Building2, Calculator, Crown, ShieldCheck, Zap } from "lucide-react";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
 import { DEFAULT_BOARD, boardById } from "../../config/boards";
 
@@ -16,7 +16,7 @@ export default function InvoiceHeader({ t, clientName, planLabel, quotaLabel }: 
   return (
     <header className="invoice-header">
       <div className="invoice-brand">
-        <span className="invoice-brand-mark">書</span>
+        <span className="invoice-brand-mark">会</span>
         <div>
           <h1>{t("appName")}</h1>
           <p>{t("tagline")}</p>

@@ -1,7 +1,7 @@
-export type InvoiceLocale = "ja";
+﻿export type InvoiceLocale = "ja";
 
 const ja = {
-  appName: "書類AI",
+  appName: "会計・記帳代行版",
   tagline: "請求書・領収書を、端末内でExcel/CSVへ",
   privacyNote: "ファイルは端末内で処理され、サーバーに送信されません",
   uploadTitle: "書類をアップロード",
@@ -238,7 +238,7 @@ const ja = {
   helpA2: "いいえ。一度確定した版式は自動学習され、同じ版式の書類は次回から高精度で自動適用されます。",
   helpQ3: "端末を変える場合はどうすればいいですか？",
   helpA3: "コンプライアンスパネルの「データのバックアップ・管理」から暗号化バックアップを書き出し、新しい端末に復元できます。",
-  milestoneToast: "累計{count}件の書類を処理しました。書類AIをご利用いただきありがとうございます。",
+  milestoneToast: "累計{count}件の書類を処理しました。業種AIをご利用いただきありがとうございます。",
   complianceStorageFormat: "保存形式：電子データ（PDF / 画像 + CSV）",
   complianceSearch: "検索要件：取引日・発行元・金額・登録番号で検索可能",
   complianceCategory: "対象書類：請求書・領収書の整理補助",

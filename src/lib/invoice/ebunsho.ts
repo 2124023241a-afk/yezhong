@@ -1,4 +1,4 @@
-import { saveAs } from "file-saver";
+﻿import { saveAs } from "file-saver";
 import {
   invoiceCsv,
   invoiceIssuerSummaryCsv,
@@ -81,7 +81,7 @@ function drawPage(ctx: CanvasRenderingContext2D, width: number, height: number, 
   ctx.fillStyle = "#111827";
   ctx.font = "bold 44px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
   ctx.textBaseline = "top";
-  ctx.fillText("書類AI 電子帳簿保存用概要", 40, 34);
+  ctx.fillText("業種AI 電子帳簿保存用概要", 40, 34);
   ctx.font = "24px 'Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif";
   ctx.fillStyle = "#4b5563";
   ctx.fillText(header, 40, 98);
@@ -202,7 +202,7 @@ export async function exportImportGuidePdf(): Promise<void> {
     ctx.fillStyle = green;
     ctx.font = font;
     ctx.textBaseline = "top";
-    ctx.fillText("書類AI 導入ガイド", 60, 70);
+    ctx.fillText("業種AI 導入ガイド", 60, 70);
     ctx.fillStyle = stamp;
     ctx.font = font2;
     ctx.fillText("経理の書類仕事を、端末の外に一歩も出さずに。", 60, 150);

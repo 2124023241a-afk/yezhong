@@ -1,4 +1,4 @@
-import { validateRegistrationNumber } from "./validators.ts";
+﻿import { validateRegistrationNumber } from "./validators.ts";
 
 export type CreatorDocType = "invoice" | "receipt" | "quotation" | "delivery";
 
@@ -762,7 +762,7 @@ export function emailTemplate(draft: InvoiceDraft): { subject: string; body: str
     `金額: ${formatYen(draftTotals(draft).total)}`,
     draft.notes ? `備考: ${draft.notes}` : "",
     "",
-    "書類AIで作成",
+    "業種AIで作成",
   ]
     .filter((line) => line !== undefined)
     .join("\n");
