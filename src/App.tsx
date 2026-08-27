@@ -557,7 +557,7 @@ function AppInner() {
             ) : active === 'construction' ? (
               <div>
                 <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
-                <ConstructionWorkspace />
+                <ConstructionWorkspace onOpenCreator={() => navigate('create')} />
               </div>
             ) : active === 'legal' ? (
               <div>

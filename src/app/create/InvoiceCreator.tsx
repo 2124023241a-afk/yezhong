@@ -297,6 +297,37 @@ export default function InvoiceCreator() {
   }, [industryId]);
 
   useEffect(() => {
+    // 建設業ボードから来た工事情報を初期草稿へ反映（取引先・備考）。
+    let payload: { client?: string; name?: string; site?: string } | null = null;
+    try {
+      const raw = sessionStorage.getItem("ft-cons-request");
+      if (raw) payload = JSON.parse(raw) as { client?: string; name?: string; site?: string };
+    } catch {}
+    if (!payload) return;
+    try {
+      sessionStorage.removeItem("ft-cons-request");
+    } catch {}
+    setDrafts((prev) =>
+      prev.map((entry, idx) => {
+        if (idx !== 0) return entry;
+        const existing = entry.draft;
+        const notes = ["【工事】" + (payload?.name || ""), payload?.site ? "現場：" + payload.site : ""]
+          .filter(Boolean)
+          .join("\n");
+        return {
+          ...entry,
+          name: (payload?.name ? payload.name : entry.name) + " 請求書",
+          draft: {
+            ...existing,
+            clientName: payload?.client || existing.clientName,
+            notes: notes || existing.notes,
+          },
+        };
+      })
+    );
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     loadInvoiceClientsAsync()
       .then((clients) => {

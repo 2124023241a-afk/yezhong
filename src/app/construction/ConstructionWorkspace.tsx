@@ -49,7 +49,11 @@ function csvCell(v: string | number): string {
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
-export default function ConstructionWorkspace() {
+interface Props {
+  onOpenCreator?: () => void;
+}
+
+export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const { t } = useAppLocale();
   const { toast } = useToast();
 
@@ -292,6 +296,17 @@ export default function ConstructionWorkspace() {
     window.print();
   };
 
+  const openCreator = () => {
+    if (!selected) return;
+    try {
+      sessionStorage.setItem(
+        "ft-cons-request",
+        JSON.stringify({ client: selected.client, name: selected.name, site: selected.site })
+      );
+    } catch {}
+    onOpenCreator?.();
+  };
+
   if (!loaded) {
     return (
       <div className="cons-workspace cons-loading">
@@ -427,6 +442,7 @@ export default function ConstructionWorkspace() {
               <p><Wrench size={12} /> {selected.site || "—"} <span className="dot" /> <Building2 size={12} /> {selected.client || "—"}</p>
             </div>
             <div className="cons-project-actions">
+              <button type="button" className="cons-btn primary" onClick={openCreator}><FileText size={13} /> {t("consCreateInvoice")}</button>
               <button type="button" className="cons-btn ghost" onClick={openEditProject}><Pencil size={13} /> {t("consEdit")}</button>
               <button type="button" className="cons-btn ghost danger" onClick={deleteProject}><Trash2 size={13} /> {t("consDelete")}</button>
             </div>

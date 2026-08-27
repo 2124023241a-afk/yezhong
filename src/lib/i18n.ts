@@ -153,6 +153,7 @@ const ja = {
   consExported: "CSVを出力しました",
   consExportCsv: "CSV出力",
   consPrint: "印刷（写真台帳）",
+  consCreateInvoice: "請求書を作成",
   privacy: "プライバシー",
   refunds: "返金・特定商取引法",
   themeToggle: "テーマ切替",

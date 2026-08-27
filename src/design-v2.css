@@ -7402,6 +7402,15 @@ textarea:focus-visible,
 .cons-btn:hover {
   border-color: var(--accent);
 }
+.cons-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.cons-btn.primary:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
 .cons-btn.ghost.danger {
   color: var(--danger, #dc2626);
 }
