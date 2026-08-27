@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, Download, FileText, Plus,
-  Save, Trash2, Truck, UserRound, Users, Wrench, X, Banknote, Route, Fuel,
+  Save, Send, Trash2, Truck, UserRound, Users, Wrench, X, Banknote, Route, Fuel,
 } from "lucide-react";
 import type { LogisticsTrip, LogisticsVehicle, TripSummaryRow } from "../../lib/logistics/types";
 import { VEHICLE_TYPES, newLogisticsId } from "../../lib/logistics/types";
@@ -15,6 +15,7 @@ import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
+import { pushToLedger } from "../../lib/invoice/crossBoard";
 
 type Tab = "vehicles" | "trips" | "summary";
 
@@ -193,6 +194,17 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
     setVehicles((prev) => prev.filter((v) => v.id !== id));
     setTrips((prev) => prev.filter((tr) => tr.id !== id));
     toast("success", t("recyclePurged"));
+  };
+
+  const sendToLedger = (row: TripSummaryRow) => {
+    void pushToLedger({
+      clientName: row.client,
+      date: summaryMonth + "-01",
+      amount: row.fare,
+      direction: "income",
+      memo: `運賃 ${summaryMonth} ${row.count}件`,
+      source: "物流",
+    }).then(() => toast("success", t("logSentLedger"))).catch(() => toast("error", t("logLedgerError")));
   };
 
   const exportTripsCsv = () => {
@@ -401,6 +413,13 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
                     onClick={() => openFareInvoice(r)}
                   >
                     <FileText size={12} /> {t("logCreateInvoice")}
+                  </button>
+                  <button
+                    type="button"
+                    className="log-fare-btn secondary"
+                    onClick={() => sendToLedger(r)}
+                  >
+                    <Send size={12} /> {t("logSendLedger")}
                   </button>
                 </div>
               ))}

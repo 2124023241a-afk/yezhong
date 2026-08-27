@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, Building2, Calendar, Camera, ChevronLeft,
   ClipboardList, Download, Factory, FileText, Image as ImageIcon, Pencil, Plus,
-  Printer, Save, Trash2, Users, Wrench, X,
+  Printer, Save, Send, Trash2, Users, Wrench, X,
 } from "lucide-react";
 import type { ConstructionLog, ConstructionPhoto, ConstructionProject, PhotoCategory } from "../../lib/construction/types";
 import { PHOTO_CATEGORIES, WEATHERS, newProjectId } from "../../lib/construction/types";
@@ -17,6 +17,7 @@ import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
+import { pushToLedger } from "../../lib/invoice/crossBoard";
 
 type Tab = "overview" | "photos" | "logs";
 
@@ -85,6 +86,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [pStart, setPStart] = useState("");
   const [pEnd, setPEnd] = useState("");
   const [pNotes, setPNotes] = useState("");
+  const [pAmount, setPAmount] = useState("");
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
 
   const [phTitle, setPhTitle] = useState("");
@@ -155,14 +157,14 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   // ---- project CRUD ----
   const openNewProject = () => {
     setEditProjectId(null);
-    setPName(""); setPSite(""); setPClient(""); setPStart(""); setPEnd(""); setPNotes("");
+    setPName(""); setPSite(""); setPClient(""); setPStart(""); setPEnd(""); setPNotes(""); setPAmount("");
     setProjectModal(true);
   };
   const openEditProject = () => {
     if (!selected) return;
     setEditProjectId(selected.id);
     setPName(selected.name); setPSite(selected.site); setPClient(selected.client);
-    setPStart(selected.start); setPEnd(selected.end); setPNotes(selected.notes);
+    setPStart(selected.start); setPEnd(selected.end); setPNotes(selected.notes); setPAmount(selected.amount ? String(selected.amount) : "");
     setProjectModal(true);
   };
   const saveProject = () => {
@@ -174,10 +176,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
     }
+    const amount = Math.max(0, parseInt(pAmount, 10) || 0);
     if (editProjectId) {
       setProjects((prev) => prev.map((p) =>
         p.id === editProjectId
-          ? { ...p, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim() }
+          ? { ...p, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), amount: amount || undefined }
           : p
       ));
       toast("success", t("consSaved"));
@@ -186,7 +189,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       const now = Date.now();
       setProjects((prev) => [
         ...prev,
-        { id, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), createdAt: now },
+        { id, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), amount: amount || undefined, createdAt: now },
       ]);
       setSelectedId(id);
       toast("success", t("consProjectCreated"));
@@ -327,6 +330,18 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       );
     } catch {}
     onOpenCreator?.();
+  };
+
+  const sendToLedger = () => {
+    if (!selected || !selected.amount) return;
+    void pushToLedger({
+      clientName: selected.client || selected.name,
+      date: selected.end || new Date().toISOString().slice(0, 10),
+      amount: selected.amount,
+      direction: "income",
+      memo: `工事 ${selected.name}`,
+      source: "建設",
+    }).then(() => toast("success", t("consSentLedger"))).catch(() => toast("error", t("consLedgerError")));
   };
 
   if (!loaded) {
@@ -479,6 +494,9 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             </div>
             <div className="cons-project-actions">
               <button type="button" className="cons-btn primary" onClick={openCreator}><FileText size={13} /> {t("consCreateInvoice")}</button>
+              {selected.amount ? (
+                <button type="button" className="cons-btn primary" onClick={sendToLedger}><Send size={13} /> {t("consSendLedger")}</button>
+              ) : null}
               <button type="button" className="cons-btn ghost" onClick={openEditProject}><Pencil size={13} /> {t("consEdit")}</button>
               <button type="button" className="cons-btn ghost danger" onClick={deleteProject}><Trash2 size={13} /> {t("consDelete")}</button>
             </div>
@@ -644,6 +662,9 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                   <input type="date" value={pEnd} onChange={(e) => setPEnd(e.target.value)} />
                 </label>
               </div>
+              <label>{t("consAmount")}
+                <input type="number" min={0} value={pAmount} onChange={(e) => setPAmount(e.target.value)} placeholder="0" />
+              </label>
               <label>{t("consNotes")}
                 <textarea value={pNotes} onChange={(e) => setPNotes(e.target.value)} rows={2} />
               </label>

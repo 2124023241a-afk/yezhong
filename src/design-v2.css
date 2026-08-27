@@ -8075,6 +8075,14 @@ textarea:focus-visible,
 .log-fare-btn:hover {
   box-shadow: 0 0 0 3px var(--accent-glow);
 }
+.log-fare-btn.secondary {
+  background: var(--surface) !important;
+  border-color: var(--border-strong) !important;
+  color: var(--accent-strong) !important;
+}
+.log-fare-btn.secondary:hover {
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
 
 /* 小売・飲食経費ボード固有 */
 .retail-summary-grid {

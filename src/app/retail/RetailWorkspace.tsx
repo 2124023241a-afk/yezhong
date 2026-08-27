@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Banknote, Calculator, CreditCard, Download, Landmark, Plus,
-  Receipt, Save, ShoppingBag, Trash2, Wallet, X, Calendar,
+  Receipt, Save, Send, ShoppingBag, Trash2, Wallet, X, Calendar,
 } from "lucide-react";
 import type { ExpenseCategory, PayMethod, RetailExpense } from "../../lib/retail/types";
 import { EXPENSE_CATEGORIES, PAY_METHODS, newRetailId } from "../../lib/retail/types";
@@ -14,6 +14,7 @@ import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
+import { pushToLedger } from "../../lib/invoice/crossBoard";
 
 type Tab = "list" | "summary";
 
@@ -198,6 +199,18 @@ export default function RetailWorkspace() {
     toast("success", t("retailExported"));
   };
 
+  const sendMonthToLedger = () => {
+    if (!monthCount) return;
+    void pushToLedger({
+      clientName: "経費・仕入",
+      date: month + "-01",
+      amount: monthTotal,
+      direction: "expense",
+      memo: `経費 ${month} ${monthCount}件`,
+      source: "小売",
+    }).then(() => toast("success", t("retailSentLedger"))).catch(() => toast("error", t("retailLedgerError")));
+  };
+
   if (!loaded) {
     return (
       <div className="cons-workspace cons-loading">
@@ -300,6 +313,7 @@ export default function RetailWorkspace() {
             <h3>{t("retailSummary")} <small className="care-month">{month}</small></h3>
             <div className="cons-section-actions">
               <button type="button" className="cons-btn ghost" onClick={exportSummaryCsv}><Download size={13} /> {t("retailExportCsv")}</button>
+              <button type="button" className="cons-btn ghost" onClick={sendMonthToLedger} disabled={!monthCount}><Send size={13} /> {t("retailSendLedger")}</button>
             </div>
           </div>
 
