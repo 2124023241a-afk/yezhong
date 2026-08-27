@@ -2,7 +2,7 @@
 import type { JSX } from 'react';
 import {
   AlertCircle, ArrowLeft, Crown, Diff, Download, Droplets, FileCode2, FileImage, FileOutput, FileText,
-  Files, ImageDown, ImagePlus, Images, Lock, MessageSquareText, Minimize2, ScanText, Scissors, Sheet, Sparkles, Table2, Zap,
+  Files, ImageDown, ImagePlus, Images, Lock, MessageSquareText, Minimize2, ScanText, Scissors, Search, Sheet, Sparkles, Table2, Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { BillingContext } from './components/BillingContext';
@@ -23,6 +23,7 @@ import LegalPage from './components/LegalPage';
 import PrivacyPage from './components/PrivacyPage';
 import { DEMO_PRO_ENABLED, TOKEN_PACK_CONVERSIONS } from './config/billing';
 import { routeForBoard } from './config/boards';
+import GlobalSearch from './components/GlobalSearch';
 import {
   activateLicense as activateLicenseApi,
   deactivateLicense as deactivateLicenseApi,
@@ -149,6 +150,7 @@ function AppInner() {
   const [active, setActive] = useState<string | null>(() => parseHash());
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null>(null);
   const [isPro, setIsPro] = useState(() => DEMO_PRO_ENABLED && localStorage.getItem('ft-pro-active') === '1');
   const [licenseKey, setLicenseKey] = useState<string | null>(() => getStoredLicenseKey());
@@ -466,6 +468,9 @@ function AppInner() {
                 <Download size={14} /> インストール
               </button>
             )}
+            <button className='topnav-search' onClick={() => setGlobalSearchOpen(true)} title={t("globalSearchPlaceholder")} aria-label={t("globalSearchPlaceholder")}>
+              <Search size={16} />
+            </button>
             <button className='topnav-feedback' onClick={() => setFeedbackOpen(true)} title="フィードバック" aria-label="フィードバック">
               <MessageSquareText size={15} />
             </button>
@@ -617,6 +622,7 @@ function AppInner() {
             <span>{t("filesStayLocal")}</span>
           </div>
         </footer>
+        <GlobalSearch open={globalSearchOpen} onClose={() => setGlobalSearchOpen(false)} />
       </div>
     </BillingContext.Provider>
   );
