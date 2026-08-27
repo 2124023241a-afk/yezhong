@@ -1,0 +1,369 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Banknote, Calculator, CreditCard, Download, Landmark, Plus,
+  Receipt, Save, ShoppingBag, Trash2, Wallet, X, Calendar,
+} from "lucide-react";
+import type { ExpenseCategory, PayMethod, RetailExpense } from "../../lib/retail/types";
+import { EXPENSE_CATEGORIES, PAY_METHODS, newRetailId } from "../../lib/retail/types";
+import { loadExpensesAsync, saveExpensesAsync } from "../../lib/retail/storage";
+import { useAppLocale } from "../../components/useAppLocale";
+import { useToast } from "../../components/useToast";
+import { boardById } from "../../config/boards";
+
+type Tab = "list" | "summary";
+
+function todayStr(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function currentMonth(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function downloadCsv(filename: string, content: string) {
+  const blob = new Blob(["\uFEFF" + content], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function csvCell(v: string | number): string {
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+const yen = (n: number) => n.toLocaleString("ja-JP") + "円";
+
+const CATEGORY_LABELS: Record<ExpenseCategory, string> = Object.fromEntries(
+  EXPENSE_CATEGORIES.map((c) => [c.id, c.label])
+) as Record<ExpenseCategory, string>;
+
+const CATEGORY_COLORS: Record<ExpenseCategory, string> = {
+  shiiire: "#2f6fed",
+  personnel: "#9333ea",
+  utility: "#0891b2",
+  comm: "#d97706",
+  consumables: "#16a34a",
+  travel: "#dc2626",
+  outsource: "#7c3aed",
+  rent: "#0d9488",
+  other: "#6b7280",
+};
+
+const PAY_LABELS: Record<PayMethod, string> = Object.fromEntries(
+  PAY_METHODS.map((p) => [p.id, p.label])
+) as Record<PayMethod, string>;
+
+const PAY_ICONS: Record<PayMethod, typeof Wallet> = {
+  cash: Wallet,
+  card: CreditCard,
+  transfer: Landmark,
+  other: Calculator,
+};
+
+export default function RetailWorkspace() {
+  const { t } = useAppLocale();
+  const { toast } = useToast();
+
+  const [expenses, setExpenses] = useState<RetailExpense[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [tab, setTab] = useState<Tab>("list");
+  const [month, setMonth] = useState(currentMonth());
+
+  const [modal, setModal] = useState(false);
+  const [exDate, setExDate] = useState(todayStr());
+  const [exCategory, setExCategory] = useState<ExpenseCategory>("shiiire");
+  const [exPay, setExPay] = useState<PayMethod>("cash");
+  const [exAmount, setExAmount] = useState("");
+  const [exVendor, setExVendor] = useState("");
+  const [exNote, setExNote] = useState("");
+
+  const persistTimer = useRef<number | null>(null);
+  const persist = useCallback((fn: () => Promise<void>) => {
+    if (persistTimer.current) window.clearTimeout(persistTimer.current);
+    persistTimer.current = window.setTimeout(() => void fn(), 120);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    loadExpensesAsync()
+      .then((list) => {
+        if (!alive) return;
+        setExpenses(list);
+        setLoaded(true);
+      })
+      .catch(() => alive && setLoaded(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (loaded) persist(() => saveExpensesAsync(expenses));
+  }, [expenses, loaded, persist]);
+
+  const board = boardById("retail");
+
+  const monthExpenses = useMemo(
+    () => expenses.filter((e) => e.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    [expenses, month]
+  );
+
+  const summaryRows = useMemo(() => {
+    const map = new Map<ExpenseCategory, { count: number; total: number }>();
+    for (const e of monthExpenses) {
+      const cur = map.get(e.category) ?? { count: 0, total: 0 };
+      cur.count += 1;
+      cur.total += e.amount;
+      map.set(e.category, cur);
+    }
+    return EXPENSE_CATEGORIES
+      .map((c) => ({ category: c.id, label: c.label, count: map.get(c.id)?.count ?? 0, total: map.get(c.id)?.total ?? 0 }))
+      .filter((r) => r.count > 0)
+      .sort((a, b) => b.total - a.total);
+  }, [monthExpenses]);
+
+  const monthTotal = useMemo(() => monthExpenses.reduce((s, e) => s + e.amount, 0), [monthExpenses]);
+  const monthCount = monthExpenses.length;
+
+  const payBreakdown = useMemo(() => {
+    const map = new Map<PayMethod, number>();
+    for (const e of monthExpenses) map.set(e.payMethod, (map.get(e.payMethod) ?? 0) + e.amount);
+    return PAY_METHODS.filter((p) => map.has(p.id)).map((p) => ({ pay: p.id, label: p.label, total: map.get(p.id) ?? 0 }));
+  }, [monthExpenses]);
+
+  const openNew = () => {
+    setExDate(todayStr()); setExCategory("shiiire"); setExPay("cash"); setExAmount(""); setExVendor(""); setExNote("");
+    setModal(true);
+  };
+
+  const saveExpense = () => {
+    const amount = Math.max(1, parseInt(exAmount, 10) || 0);
+    if (!amount) {
+      toast("info", t("retailAmountRequired"));
+      return;
+    }
+    setExpenses((prev) => [
+      ...prev,
+      { id: newRetailId(), date: exDate, category: exCategory, payMethod: exPay, amount, vendor: exVendor.trim(), note: exNote.trim(), createdAt: Date.now() },
+    ]);
+    setModal(false);
+    toast("success", t("retailSaved"));
+  };
+
+  const deleteExpense = (id: string) => {
+    setExpenses((prev) => prev.filter((e) => e.id !== id));
+    toast("success", t("retailDeleted"));
+  };
+
+  const exportListCsv = () => {
+    const rows = monthExpenses.map((e) => [e.date, CATEGORY_LABELS[e.category], PAY_LABELS[e.payMethod], e.amount, e.vendor, e.note]);
+    const csv = [["日付", "区分", "支払方法", "金額(円)", "取引先", "備考"], ...rows]
+      .map((r) => r.map(csvCell).join(",")).join("\r\n");
+    downloadCsv(`経費台账_${month}.csv`, csv);
+    toast("success", t("retailExported"));
+  };
+
+  const exportSummaryCsv = () => {
+    const rows = summaryRows.map((r) => [r.label, r.count, r.total]);
+    const csv = [["区分", "件数", "合計(円)"], ...rows]
+      .map((r) => r.map(csvCell).join(",")).join("\r\n");
+    downloadCsv(`経費集計_${month}.csv`, csv);
+    toast("success", t("retailExported"));
+  };
+
+  if (!loaded) {
+    return (
+      <div className="cons-workspace cons-loading">
+        <span className="spinner" />
+        <p>読み込み中...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="cons-workspace">
+      <div className="cons-header">
+        <div className="cons-brand">
+          <span className="cons-brand-icon"><ShoppingBag size={20} /></span>
+          <div>
+            <h1>{board.name} <em>β</em></h1>
+            <p>{t("retailHeaderDesc")}</p>
+          </div>
+        </div>
+        <div className="cons-header-stats">
+          <span><Receipt size={14} /> {expenses.length} {t("retailCountExpenses")}</span>
+          <span><Calendar size={14} /> {monthCount} {t("retailCountThisMonth")}</span>
+          <span><Banknote size={14} /> {yen(monthTotal)}</span>
+        </div>
+      </div>
+
+      <div className="cons-tabs">
+        {([
+          ["list", t("retailList"), Receipt],
+          ["summary", t("retailSummary"), Banknote],
+        ] as const).map(([id, label, Icon]) => (
+          <button key={id} type="button" className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
+            <Icon size={14} /> {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="care-client-select">
+        <label>{t("retailMonth")}</label>
+        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+      </div>
+
+      {/* 一覧 */}
+      {tab === "list" && (
+        <div className="cons-logs">
+          <div className="cons-section-head">
+            <h3>{t("retailList")}</h3>
+            <div className="cons-section-actions">
+              <button type="button" className="cons-btn ghost" onClick={exportListCsv}><Download size={13} /> {t("retailExportCsv")}</button>
+              <button type="button" className="btn-primary" onClick={openNew}><Plus size={14} /> {t("retailAddExpense")}</button>
+            </div>
+          </div>
+          {monthExpenses.length === 0 ? (
+            <div className="cons-empty small">
+              <Receipt size={24} />
+              <p>{t("retailEmpty")}</p>
+              <button className="btn-primary" onClick={openNew}><Plus size={14} /> {t("retailAddExpense")}</button>
+            </div>
+          ) : (
+            <div className="cons-log-list">
+              {monthExpenses.map((e) => {
+                const PayIcon = PAY_ICONS[e.payMethod];
+                return (
+                  <div key={e.id} className="cons-log-card">
+                    <div className="cons-log-date">
+                      <strong>{e.date}</strong>
+                      <span style={{ background: CATEGORY_COLORS[e.category] + "22", color: CATEGORY_COLORS[e.category] }}>{CATEGORY_LABELS[e.category]}</span>
+                    </div>
+                    <div className="cons-log-body">
+                      <p className="cons-log-work">
+                        {e.vendor || "—"} <span className="log-fare">{yen(e.amount)}</span>
+                      </p>
+                      <div className="cons-log-meta">
+                        <span><PayIcon size={12} /> {PAY_LABELS[e.payMethod]}</span>
+                        {e.note && <span className="cons-log-notes">{e.note}</span>}
+                      </div>
+                    </div>
+                    <button type="button" className="cons-photo-delete" onClick={() => deleteExpense(e.id)} title={t("retailDelete")}>
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 集計 */}
+      {tab === "summary" && (
+        <div className="care-checks">
+          <div className="cons-section-head">
+            <h3>{t("retailSummary")} <small className="care-month">{month}</small></h3>
+            <div className="cons-section-actions">
+              <button type="button" className="cons-btn ghost" onClick={exportSummaryCsv}><Download size={13} /> {t("retailExportCsv")}</button>
+            </div>
+          </div>
+
+          <div className="care-check-summary">
+            <span className="ok"><Receipt size={13} /> {monthCount} {t("retailCountThisMonth")}</span>
+            <span className="ok"><Banknote size={13} /> {yen(monthTotal)}</span>
+          </div>
+
+          {summaryRows.length === 0 ? (
+            <div className="cons-empty small">
+              <Receipt size={24} />
+              <p>{t("retailEmptyMonth")}</p>
+            </div>
+          ) : (
+            <div className="retail-summary-grid">
+              {summaryRows.map((r) => {
+                const pct = Math.round((r.total / Math.max(1, monthTotal)) * 100);
+                return (
+                  <div key={r.category} className="retail-summary-card">
+                    <div className="retail-summary-head">
+                      <span className="retail-summary-dot" style={{ background: CATEGORY_COLORS[r.category] }} />
+                      <strong>{r.label}</strong>
+                      <em>{pct}%</em>
+                    </div>
+                    <div className="retail-summary-val"><Banknote size={13} /> {yen(r.total)}</div>
+                    <small>{r.count} {t("retailCountExpenses")}</small>
+                    <div className="retail-bar"><i style={{ width: pct + "%", background: CATEGORY_COLORS[r.category] }} /></div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {payBreakdown.length > 0 && (
+            <div className="retail-pay-breakdown">
+              <h4>{t("retailPayBreakdown")}</h4>
+              <div className="care-check-summary">
+                {payBreakdown.map((p) => {
+                  const PIcon = PAY_ICONS[p.pay];
+                  return (
+                    <span key={p.pay} className="pending">
+                      <PIcon size={12} /> {p.label}: {yen(p.total)}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* modal */}
+      {modal && (
+        <div className="cons-modal-backdrop" onClick={() => setModal(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3>{t("retailAddExpense")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setModal(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <div className="cons-form-row">
+                <label>{t("retailDate")}
+                  <input type="date" value={exDate} onChange={(e) => setExDate(e.target.value)} />
+                </label>
+                <label>{t("retailAmount")} <b>*</b>
+                  <input type="number" min={1} value={exAmount} onChange={(e) => setExAmount(e.target.value)} placeholder="0" />
+                </label>
+              </div>
+              <div className="cons-form-row">
+                <label>{t("retailCategory")}
+                  <select value={exCategory} onChange={(e) => setExCategory(e.target.value as ExpenseCategory)}>
+                    {EXPENSE_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  </select>
+                </label>
+                <label>{t("retailPay")}
+                  <select value={exPay} onChange={(e) => setExPay(e.target.value as PayMethod)}>
+                    {PAY_METHODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label>{t("retailVendor")}
+                <input value={exVendor} onChange={(e) => setExVendor(e.target.value)} placeholder={t("retailVendorPlaceholder")} />
+              </label>
+              <label>{t("retailNote")}
+                <textarea value={exNote} onChange={(e) => setExNote(e.target.value)} rows={2} />
+              </label>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setModal(false)}>{t("retailCancel")}</button>
+              <button className="btn-primary" onClick={saveExpense}><Save size={14} /> {t("retailSave")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

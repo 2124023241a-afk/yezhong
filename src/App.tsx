@@ -18,6 +18,7 @@ import PricingModal from './components/PricingModal';
 import ConstructionWorkspace from './app/construction/ConstructionWorkspace';
 import CareWorkspace from './app/care/CareWorkspace';
 import LogisticsWorkspace from './app/logistics/LogisticsWorkspace';
+import RetailWorkspace from './app/retail/RetailWorkspace';
 import LegalPage from './components/LegalPage';
 import PrivacyPage from './components/PrivacyPage';
 import { DEMO_PRO_ENABLED, TOKEN_PACK_CONVERSIONS } from './config/billing';
@@ -99,6 +100,7 @@ const STATIC_ROUTES: Record<string, string | null> = {
   "/construction": "construction",
   "/care": "care",
   "/logistics": "logistics",
+  "/retail": "retail",
 };
 
 function parseHash(): string | null {
@@ -114,7 +116,7 @@ function parseHash(): string | null {
 
 function activeToHash(active: string | null): string {
   if (!active) return "#/";
-  if (active === "pricing" || active === "legal" || active === "privacy" || active === "invoice" || active === "create" || active === "construction" || active === "care" || active === "logistics") return "#/" + active;
+  if (active === "pricing" || active === "legal" || active === "privacy" || active === "invoice" || active === "create" || active === "construction" || active === "care" || active === "logistics" || active === "retail") return "#/" + active;
   return "#/tool/" + active;
 }
 
@@ -572,6 +574,11 @@ function AppInner() {
               <div>
                 <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
                 <LogisticsWorkspace onOpenCreator={() => navigate('create')} />
+              </div>
+            ) : active === 'retail' ? (
+              <div>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <RetailWorkspace />
               </div>
             ) : active === 'legal' ? (
               <div>

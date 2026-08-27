@@ -94,7 +94,7 @@ export const BOARDS: BoardConfig[] = [
     name: "小売・飲食経費版",
     tagline: "仕入請求書・レシートをすぐデータ化",
     desc: "個人事業主・小規模店舗向け。仕入請求書やレシートを端末内でデータ化し、経費台账を作成。",
-    status: "planned",
+    status: "beta",
     docTypes: ["仕入請求書", "レシート", "領収書"],
     exports: ["CSV", "Excel"],
     reports: ["経費台账", "月次集計"],
@@ -123,7 +123,7 @@ export function routeForBoard(board: BoardConfig): string | null {
     construction: "construction",
     care: "care",
     logistics: "logistics",
-    retail: "invoice",
+    retail: "retail",
   };
   return map[board.id];
 }
