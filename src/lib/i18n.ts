@@ -89,6 +89,8 @@ const ja = {
   shareCopied: "リンクをコピーしました",
   boardsTitle: "業種で選ぶ",
   navBoards: "業種",
+  toolsSection: "ファイル変換ツール",
+  toolsSectionDesc: "PDF・Word・画像・Excelの変換ツール（端末内処理）",
   boardsDesc: "ご自身の業種のボードを選んでご利用ください。どのボードもファイルは端末内で完結します。",
   boardAvailable: "利用可能",
   boardPlanned: "準備中",

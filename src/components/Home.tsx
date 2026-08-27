@@ -1,4 +1,4 @@
-import { ArrowRight, Camera, FileText, Plus, Share2, ShieldCheck } from "lucide-react";
+import { ArrowRight, Camera, Layers, Plus, Share2, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAppLocale } from "./useAppLocale";
 import { useToast } from "./useToast";
@@ -60,7 +60,6 @@ export default function Home({
   tools,
   onSelect,
   onUpgrade,
-  onInvoice,
   onCreate,
   onCreateIndustry,
   onPrivacy,
@@ -138,9 +137,9 @@ export default function Home({
           <h1>{t("heroHeadline1")}<span>{t("heroHeadline2")}</span></h1>
           <p className="home-lead">{t("heroTagline")}</p>
           <div className="home-quick-actions">
-            <button className="home-quick-action primary" onClick={onInvoice}>
-              <FileText size={16} />
-              <span>{t("invoiceEntryTitle")}</span>
+            <button className="home-quick-action primary" onClick={() => document.querySelector(".board-selector")?.scrollIntoView({ behavior: "smooth" })}>
+              <Layers size={16} />
+              <span>{t("navBoards")}</span>
               <ArrowRight size={14} />
             </button>
             <button className="home-quick-action secondary" onClick={onCreate}>
@@ -217,6 +216,10 @@ export default function Home({
 
       <SharedFiles />
 
+      <div className="catalog-section-head">
+        <h2>{t("toolsSection")}</h2>
+        <p>{t("toolsSectionDesc")}</p>
+      </div>
       <section className="home-catalog">
         {groups.map((group) => (
           <div key={group.key} className="catalog-group">

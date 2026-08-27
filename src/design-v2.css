@@ -805,6 +805,20 @@ button.home-status-cta:hover {
   column-gap: 40px;
   margin-top: 2px;
 }
+.catalog-section-head {
+  max-width: 1120px;
+  margin: 0 auto 14px;
+}
+.catalog-section-head h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.catalog-section-head p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
 
 .catalog-group {
   break-inside: avoid;
