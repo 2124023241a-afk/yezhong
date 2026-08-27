@@ -343,10 +343,9 @@ main().catch((error) => {
 // CDP target. Retry the whole run a couple of times instead of failing.
 let attempts = 0;
 const MAX_ATTEMPTS = 3;
-const originalMain = main;
 const retryMain = async () => {
   try {
-    await originalMain();
+    await main();
   } catch (error) {
     if (attempts++ < MAX_ATTEMPTS) {
       console.error(`run failed (${error.message}); retrying (${attempts}/${MAX_ATTEMPTS})...`);
@@ -361,7 +360,6 @@ const retryMain = async () => {
     throw error;
   }
 };
-main = retryMain;
 retryMain().catch((error) => {
   console.error(error);
   process.exit(1);

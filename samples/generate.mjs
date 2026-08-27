@@ -1,5 +1,5 @@
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -269,7 +269,8 @@ async function main() {
       if (m.id && pending.has(m.id)) {
         const p = pending.get(m.id);
         pending.delete(m.id);
-        m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result);
+        if (m.error) p.reject(new Error(m.error.message));
+        else p.resolve(m.result);
       }
     };
     await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });

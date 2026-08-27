@@ -503,6 +503,13 @@ function AppInner() {
                   } catch {}
                   navigate('invoice');
                 }}
+                onOpenBoard={(board) => {
+                  if (board.status === "active") {
+                    navigate('invoice');
+                  } else {
+                    navigate('pricing');
+                  }
+                }}
                 onCreateIndustry={(industryId) => {
                   try {
                     localStorage.setItem("ft-industry", industryId);

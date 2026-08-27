@@ -2,6 +2,8 @@ import { ArrowRight, Camera, FileText, Plus, Share2, ShieldCheck } from "lucide-
 import type { LucideIcon } from "lucide-react";
 import { useAppLocale } from "./useAppLocale";
 import { useToast } from "./useToast";
+import BoardSelector from "./BoardSelector";
+import type { BoardConfig } from "../config/boards";
 import SharedFiles from "./SharedFiles";
 import IndustryPacks from "./IndustryPacks";
 
@@ -43,6 +45,7 @@ interface Props {
   onCreateIndustry: (industryId: string) => void;
   onPrivacy: () => void;
   onQuickCapture: () => void;
+  onOpenBoard: (board: BoardConfig) => void;
   proRemaining: number;
   proLimit: number;
   isPro: boolean;
@@ -62,6 +65,7 @@ export default function Home({
   onCreateIndustry,
   onPrivacy,
   onQuickCapture,
+  onOpenBoard,
   proRemaining,
   proLimit,
   isPro,
@@ -208,6 +212,8 @@ export default function Home({
       )}
 
       <IndustryPacks onCreateDoc={onCreateIndustry} />
+
+      <BoardSelector onOpenBoard={onOpenBoard} />
 
       <SharedFiles />
 

@@ -1,0 +1,88 @@
+// プラットフォームの「業種別ボード」定義。
+// 各ボードは共通のコアエンジン（端内OCR・台帳・帳票作成・月次締め）を
+// 使い、書類タイプ・導出・帳票・業界知識だけを差し替える。
+// 新しい業種を追加する = ここに設定を1つ足す（コアは変えない）。
+
+export type BoardId = "accounting" | "construction" | "care" | "logistics" | "retail";
+
+export interface BoardConfig {
+  id: BoardId;
+  name: string;
+  tagline: string;
+  desc: string;
+  status: "active" | "planned";
+  docTypes: string[];
+  exports: string[];
+  reports: string[];
+  priceNote: string;
+  icon: string;
+}
+
+export const BOARDS: BoardConfig[] = [
+  {
+    id: "accounting",
+    name: "会計・記帳代行版",
+    tagline: "請求書・領収書を端末内でデータ化し、会計ソフトへ",
+    desc: "記帳代行・税理士事務所向け。複数顧客の完全分離管理、仕訳用CSV（freee・弥生・マネーフワード）、月次締め・月報、電子帳簿保存法対応パック。",
+    status: "active",
+    docTypes: ["請求書", "領収書", "見積書", "納品書", "銀行明細"],
+    exports: ["freee CSV", "弥生 CSV", "マネーフワード CSV", "Excel", "kintone CSV"],
+    reports: ["取引台帳", "月次締め", "月報（CSV/PDF）", "回収予定表", "電子帳簿保存法パック"],
+    priceNote: "事務所向けプラン（お問い合わせ）",
+    icon: "calculator",
+  },
+  {
+    id: "construction",
+    name: "建設業版",
+    tagline: "工事の見積・請求・労務書類を端末内で",
+    desc: "中小建設業者向け。見積書・請求書の作成、工事台帳、労務関連書類の整理を端末内で完結。請求書AI・帳票作成をそのまま活用。",
+    status: "planned",
+    docTypes: ["見積書", "請求書", "納品書", "労務関係書類"],
+    exports: ["CSV", "Excel"],
+    reports: ["工事台帳", "月次集計"],
+    priceNote: "準備中",
+    icon: "factory",
+  },
+  {
+    id: "care",
+    name: "介護事業所版",
+    tagline: "領収書・加算資料の整理と請求漏れ防止",
+    desc: "介護事業所向け。領収書のデータ化、加算要件チェック、請求資料の整理。端末内で完結するため利用者情報は端末から出ません。",
+    status: "planned",
+    docTypes: ["領収書", "加算資料", "明細書"],
+    exports: ["CSV", "Excel"],
+    reports: ["経費台账", "加算チェックリスト"],
+    priceNote: "準備中",
+    icon: "stethoscope",
+  },
+  {
+    id: "logistics",
+    name: "物流・運送版",
+    tagline: "納品書・運賃請求を端末内で",
+    desc: "中小運送業者向け。納品書・運行記録のデータ化、運賃請求書の作成。",
+    status: "planned",
+    docTypes: ["納品書", "運行記録", "請求書"],
+    exports: ["CSV", "Excel"],
+    reports: ["運行台账", "月次集計"],
+    priceNote: "準備中",
+    icon: "truck",
+  },
+  {
+    id: "retail",
+    name: "小売・飲食経費版",
+    tagline: "仕入請求書・レシートをすぐデータ化",
+    desc: "個人事業主・小規模店舗向け。仕入請求書やレシートを端末内でデータ化し、経費台账を作成。",
+    status: "planned",
+    docTypes: ["仕入請求書", "レシート", "領収書"],
+    exports: ["CSV", "Excel"],
+    reports: ["経費台账", "月次集計"],
+    priceNote: "準備中",
+    icon: "shopping",
+  },
+];
+
+export const DEFAULT_BOARD: BoardId = "accounting";
+
+export function boardById(id: BoardId): BoardConfig {
+  return BOARDS.find((b) => b.id === id) || BOARDS[0];
+}
