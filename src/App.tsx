@@ -15,9 +15,11 @@ import Home from './components/Home';
 import FeedbackModal from './components/FeedbackModal';
 import PricingPage from './components/PricingPage';
 import PricingModal from './components/PricingModal';
+import ConstructionWorkspace from './app/construction/ConstructionWorkspace';
 import LegalPage from './components/LegalPage';
 import PrivacyPage from './components/PrivacyPage';
 import { DEMO_PRO_ENABLED, TOKEN_PACK_CONVERSIONS } from './config/billing';
+import { routeForBoard } from './config/boards';
 import {
   activateLicense as activateLicenseApi,
   deactivateLicense as deactivateLicenseApi,
@@ -92,6 +94,7 @@ const STATIC_ROUTES: Record<string, string | null> = {
   "/privacy": "privacy",
   "/invoice": "invoice",
   "/create": "create",
+  "/construction": "construction",
 };
 
 function parseHash(): string | null {
@@ -107,7 +110,7 @@ function parseHash(): string | null {
 
 function activeToHash(active: string | null): string {
   if (!active) return "#/";
-  if (active === "pricing" || active === "legal" || active === "privacy" || active === "invoice" || active === "create") return "#/" + active;
+  if (active === "pricing" || active === "legal" || active === "privacy" || active === "invoice" || active === "create" || active === "construction") return "#/" + active;
   return "#/tool/" + active;
 }
 
@@ -504,8 +507,9 @@ function AppInner() {
                   navigate('invoice');
                 }}
                 onOpenBoard={(board) => {
-                  if (board.status === "active") {
-                    navigate('invoice');
+                  const route = routeForBoard(board);
+                  if (route) {
+                    navigate(route);
                   } else {
                     try {
                       sessionStorage.setItem("ft-board-plans", "1");
@@ -538,6 +542,10 @@ function AppInner() {
                   remaining={remaining}
                   limit={limit}
                   onActivatePro={activatePro}
+                  onOpenBoard={(board) => {
+                    const route = routeForBoard(board);
+                    if (route) navigate(route);
+                  }}
                   checkoutSuccess={checkoutSuccess}
                 />
               </div>
@@ -545,6 +553,11 @@ function AppInner() {
               <div>
                 <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
                 <InvoiceWorkspace />
+              </div>
+            ) : active === 'construction' ? (
+              <div>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <ConstructionWorkspace />
               </div>
             ) : active === 'legal' ? (
               <div>

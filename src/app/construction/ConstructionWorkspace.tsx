@@ -1,0 +1,715 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft, Building2, Calendar, Camera, ChevronLeft,
+  ClipboardList, Download, Factory, FileText, Image as ImageIcon, Pencil, Plus,
+  Printer, Save, Trash2, Users, Wrench, X,
+} from "lucide-react";
+import type { ConstructionLog, ConstructionPhoto, ConstructionProject, PhotoCategory } from "../../lib/construction/types";
+import { PHOTO_CATEGORIES, WEATHERS, newProjectId } from "../../lib/construction/types";
+import {
+  loadLogsAsync, loadPhotosAsync, loadProjectsAsync,
+  resizeImage, saveLogsAsync, savePhotosAsync, saveProjectsAsync,
+} from "../../lib/construction/storage";
+import { useAppLocale } from "../../components/useAppLocale";
+import { useToast } from "../../components/useToast";
+import { boardById } from "../../config/boards";
+
+type Tab = "overview" | "photos" | "logs";
+
+const CATEGORY_LABELS: Record<PhotoCategory, string> = {
+  progress: "進捗写真",
+  safety: "安全巡視",
+  quality: "品質管理",
+  other: "その他",
+};
+
+const CATEGORY_COLORS: Record<PhotoCategory, string> = {
+  progress: "#2f6fed",
+  safety: "#d97706",
+  quality: "#16a34a",
+  other: "#6b7280",
+};
+
+function todayStr(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function downloadCsv(filename: string, content: string) {
+  const blob = new Blob(["\uFEFF" + content], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function csvCell(v: string | number): string {
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+export default function ConstructionWorkspace() {
+  const { t } = useAppLocale();
+  const { toast } = useToast();
+
+  const [projects, setProjects] = useState<ConstructionProject[]>([]);
+  const [photos, setPhotos] = useState<ConstructionPhoto[]>([]);
+  const [logs, setLogs] = useState<ConstructionLog[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("overview");
+
+  const [projectModal, setProjectModal] = useState(false);
+  const [photoModal, setPhotoModal] = useState(false);
+  const [logModal, setLogModal] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+
+  // ---- form states ----
+  const [pName, setPName] = useState("");
+  const [pSite, setPSite] = useState("");
+  const [pClient, setPClient] = useState("");
+  const [pStart, setPStart] = useState("");
+  const [pEnd, setPEnd] = useState("");
+  const [pNotes, setPNotes] = useState("");
+  const [editProjectId, setEditProjectId] = useState<string | null>(null);
+
+  const [phTitle, setPhTitle] = useState("");
+  const [phCat, setPhCat] = useState<PhotoCategory>("progress");
+  const [phNote, setPhNote] = useState("");
+  const [phDate, setPhDate] = useState(todayStr());
+
+  const [lgDate, setLgDate] = useState(todayStr());
+  const [lgWeather, setLgWeather] = useState(WEATHERS[0]);
+  const [lgWork, setLgWork] = useState("");
+  const [lgWorkers, setLgWorkers] = useState("1");
+  const [lgMachines, setLgMachines] = useState("");
+  const [lgNotes, setLgNotes] = useState("");
+
+  // ---- load ----
+  useEffect(() => {
+    let alive = true;
+    Promise.all([loadProjectsAsync(), loadPhotosAsync(), loadLogsAsync()])
+      .then(([p, ph, lg]) => {
+        if (!alive) return;
+        setProjects(p);
+        setPhotos(ph);
+        setLogs(lg);
+        setLoaded(true);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setLoaded(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // ---- persist (debounced) ----
+  const persistTimer = useRef<number | null>(null);
+  const persist = useCallback((fn: () => Promise<void>) => {
+    if (persistTimer.current) window.clearTimeout(persistTimer.current);
+    persistTimer.current = window.setTimeout(() => {
+      void fn();
+    }, 120);
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    persist(() => saveProjectsAsync(projects));
+  }, [projects, loaded, persist]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    persist(() => savePhotosAsync(photos));
+  }, [photos, loaded, persist]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    persist(() => saveLogsAsync(logs));
+  }, [logs, loaded, persist]);
+
+  const selected = useMemo(
+    () => projects.find((p) => p.id === selectedId) ?? null,
+    [projects, selectedId]
+  );
+  const projectPhotos = useMemo(
+    () => photos.filter((p) => p.projectId === selectedId).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    [photos, selectedId]
+  );
+  const projectLogs = useMemo(
+    () => logs.filter((l) => l.projectId === selectedId).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    [logs, selectedId]
+  );
+
+  const photoCount = (pid: string) => photos.filter((p) => p.projectId === pid).length;
+  const logCount = (pid: string) => logs.filter((l) => l.projectId === pid).length;
+
+  const board = boardById("construction");
+
+  // ---- project CRUD ----
+  const openNewProject = () => {
+    setEditProjectId(null);
+    setPName(""); setPSite(""); setPClient(""); setPStart(""); setPEnd(""); setPNotes("");
+    setProjectModal(true);
+  };
+  const openEditProject = () => {
+    if (!selected) return;
+    setEditProjectId(selected.id);
+    setPName(selected.name); setPSite(selected.site); setPClient(selected.client);
+    setPStart(selected.start); setPEnd(selected.end); setPNotes(selected.notes);
+    setProjectModal(true);
+  };
+  const saveProject = () => {
+    if (!pName.trim()) {
+      toast("info", t("consNameRequired"));
+      return;
+    }
+    if (editProjectId) {
+      setProjects((prev) => prev.map((p) =>
+        p.id === editProjectId
+          ? { ...p, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim() }
+          : p
+      ));
+      toast("success", t("consSaved"));
+    } else {
+      const id = newProjectId();
+      const now = Date.now();
+      setProjects((prev) => [
+        ...prev,
+        { id, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), createdAt: now },
+      ]);
+      setSelectedId(id);
+      toast("success", t("consProjectCreated"));
+    }
+    setProjectModal(false);
+  };
+  const deleteProject = () => {
+    if (!selected) return;
+    setProjects((prev) => prev.filter((p) => p.id !== selected.id));
+    setPhotos((prev) => prev.filter((p) => p.projectId !== selected.id));
+    setLogs((prev) => prev.filter((l) => l.projectId !== selected.id));
+    setSelectedId(null);
+    toast("success", t("consDeleted"));
+  };
+
+  // ---- photo ----
+  const addPhotos = async (files: FileList | null) => {
+    if (!files || !selectedId || !files.length) return;
+    setBusy(true);
+    try {
+      const now = Date.now();
+      const added: ConstructionPhoto[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (!file.type.startsWith("image/")) continue;
+        const dataUrl = await resizeImage(file);
+        added.push({
+          id: "cp-" + now + "-" + i + "-" + Math.random().toString(36).slice(2, 6),
+          projectId: selectedId,
+          dataUrl,
+          title: phTitle.trim() || file.name.replace(/\.[^.]+$/, ""),
+          category: phCat,
+          note: phNote.trim(),
+          date: phDate,
+          createdAt: now + i,
+        });
+      }
+      if (added.length) {
+        setPhotos((prev) => [...prev, ...added]);
+        toast("success", t("consPhotosAdded"));
+        setPhTitle(""); setPhNote("");
+      }
+    } catch (err) {
+      console.error(err);
+      toast("error", t("consPhotoError"));
+    } finally {
+      setBusy(false);
+      setPhotoModal(false);
+    }
+  };
+
+  const deletePhoto = (id: string) => {
+    setPhotos((prev) => prev.filter((p) => p.id !== id));
+    toast("success", t("consDeleted"));
+  };
+
+  // ---- log ----
+  const openNewLog = () => {
+    setLgDate(todayStr()); setLgWeather(WEATHERS[0]); setLgWork(""); setLgWorkers("1");
+    setLgMachines(""); setLgNotes("");
+    setLogModal(true);
+  };
+  const saveLog = () => {
+    if (!selectedId) return;
+    if (!lgWork.trim()) {
+      toast("info", t("consWorkRequired"));
+      return;
+    }
+    const now = Date.now();
+    const workers = Math.max(1, Math.min(999, parseInt(lgWorkers, 10) || 1));
+    setLogs((prev) => [
+      ...prev,
+      {
+        id: "cl-" + now + "-" + Math.random().toString(36).slice(2, 6),
+        projectId: selectedId,
+        date: lgDate,
+        weather: lgWeather,
+        work: lgWork.trim(),
+        workers,
+        machines: lgMachines.trim(),
+        notes: lgNotes.trim(),
+        createdAt: now,
+      },
+    ]);
+    setLogModal(false);
+    toast("success", t("consSaved"));
+  };
+  const deleteLog = (id: string) => {
+    setLogs((prev) => prev.filter((l) => l.id !== id));
+    toast("success", t("consDeleted"));
+  };
+
+  // ---- export ----
+  const exportLogsCsv = () => {
+    if (!selected) return;
+    const rows = projectLogs.map((l) => [
+      l.date, l.weather, l.work, l.workers, l.machines, l.notes,
+    ]);
+    const csv = [
+      ["工事名", "日付", "天気", "作業内容", "作業員数", "機械・重機", "備考"],
+      ...rows,
+    ].map((r) => r.map(csvCell).join(",")).join("\r\n");
+    downloadCsv(`施工日誌_${selected.name}.csv`, csv);
+    toast("success", t("consExported"));
+  };
+
+  const printLedger = () => {
+    window.print();
+  };
+
+  if (!loaded) {
+    return (
+      <div className="cons-workspace cons-loading">
+        <span className="spinner" />
+        <p>読み込み中...</p>
+      </div>
+    );
+  }
+
+  // ============ 项目列表视图 ============
+  if (!selected) {
+    return (
+      <div className="cons-workspace">
+        <div className="cons-header">
+          <div className="cons-brand">
+            <span className="cons-brand-icon"><Factory size={20} /></span>
+            <div>
+              <h1>{board.name} <em>β</em></h1>
+              <p>{t("consHeaderDesc")}</p>
+            </div>
+          </div>
+          <div className="cons-header-stats">
+            <span><Building2 size={14} /> {projects.length} {t("consCountProjects")}</span>
+            <span><ImageIcon size={14} /> {photos.length} {t("consCountPhotos")}</span>
+            <span><ClipboardList size={14} /> {logs.length} {t("consCountLogs")}</span>
+          </div>
+        </div>
+
+        <div className="cons-list-head">
+          <h2>{t("consProjects")}</h2>
+          <button className="btn-primary" onClick={openNewProject}><Plus size={15} /> {t("consNewProject")}</button>
+        </div>
+
+        {projects.length === 0 ? (
+          <div className="cons-empty">
+            <Factory size={28} />
+            <p>{t("consEmptyProjects")}</p>
+            <button className="btn-primary" onClick={openNewProject}><Plus size={15} /> {t("consNewProject")}</button>
+          </div>
+        ) : (
+          <div className="cons-project-grid">
+            {[...projects].sort((a, b) => b.createdAt - a.createdAt).map((p) => (
+              <button key={p.id} type="button" className="cons-project-card" onClick={() => setSelectedId(p.id)}>
+                <div className="cons-project-card-head">
+                  <strong>{p.name}</strong>
+                  <span><ChevronLeft size={15} style={{ transform: "rotate(180deg)" }} /></span>
+                </div>
+                <div className="cons-project-card-meta">
+                  <span title={t("consSite")}><Wrench size={12} /> {p.site || "—"}</span>
+                  <span title={t("consClient")}><Building2 size={12} /> {p.client || "—"}</span>
+                </div>
+                <div className="cons-project-card-dates">
+                  <Calendar size={12} /> {p.start || "—"} ~ {p.end || "—"}
+                </div>
+                <div className="cons-project-card-tags">
+                  <span><ImageIcon size={12} /> {photoCount(p.id)}</span>
+                  <span><ClipboardList size={12} /> {logCount(p.id)}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {projectModal && (
+          <div className="cons-modal-backdrop" onClick={() => setProjectModal(false)}>
+            <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="cons-modal-head">
+                <h3>{editProjectId ? t("consEditProject") : t("consNewProject")}</h3>
+                <button type="button" className="cons-modal-close" onClick={() => setProjectModal(false)}><X size={16} /></button>
+              </div>
+              <div className="cons-form">
+                <label>{t("consName")} <b>*</b>
+                  <input value={pName} onChange={(e) => setPName(e.target.value)} placeholder={t("consNamePlaceholder")} />
+                </label>
+                <div className="cons-form-row">
+                  <label>{t("consSite")}
+                    <input value={pSite} onChange={(e) => setPSite(e.target.value)} placeholder={t("consSitePlaceholder")} />
+                  </label>
+                  <label>{t("consClient")}
+                    <input value={pClient} onChange={(e) => setPClient(e.target.value)} placeholder={t("consClientPlaceholder")} />
+                  </label>
+                </div>
+                <div className="cons-form-row">
+                  <label>{t("consStart")}
+                    <input type="date" value={pStart} onChange={(e) => setPStart(e.target.value)} />
+                  </label>
+                  <label>{t("consEnd")}
+                    <input type="date" value={pEnd} onChange={(e) => setPEnd(e.target.value)} />
+                  </label>
+                </div>
+                <label>{t("consNotes")}
+                  <textarea value={pNotes} onChange={(e) => setPNotes(e.target.value)} rows={2} />
+                </label>
+              </div>
+              <div className="cons-modal-actions">
+                <button className="cons-btn ghost" onClick={() => setProjectModal(false)}>{t("consCancel")}</button>
+                <button className="btn-primary" onClick={saveProject}><Save size={14} /> {t("consSave")}</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ============ 项目详情视图 ============
+  return (
+    <div className="cons-workspace">
+      <div className="cons-header">
+        <div className="cons-brand">
+          <span className="cons-brand-icon"><Factory size={20} /></span>
+          <div>
+            <h1>{board.name} <em>β</em></h1>
+            <p>{t("consHeaderDesc")}</p>
+          </div>
+        </div>
+        <div className="cons-header-stats">
+          <span><Building2 size={14} /> {projects.length} {t("consCountProjects")}</span>
+          <span><ImageIcon size={14} /> {photos.length} {t("consCountPhotos")}</span>
+          <span><ClipboardList size={14} /> {logs.length} {t("consCountLogs")}</span>
+        </div>
+      </div>
+
+      <div className="cons-detail">
+        <button type="button" className="cons-back" onClick={() => setSelectedId(null)}>
+          <ArrowLeft size={13} /> {t("consBack")}
+        </button>
+
+        <div className="cons-project-info">
+          <div className="cons-project-info-head">
+            <div>
+              <h2>{selected.name}</h2>
+              <p><Wrench size={12} /> {selected.site || "—"} <span className="dot" /> <Building2 size={12} /> {selected.client || "—"}</p>
+            </div>
+            <div className="cons-project-actions">
+              <button type="button" className="cons-btn ghost" onClick={openEditProject}><Pencil size={13} /> {t("consEdit")}</button>
+              <button type="button" className="cons-btn ghost danger" onClick={deleteProject}><Trash2 size={13} /> {t("consDelete")}</button>
+            </div>
+          </div>
+          <div className="cons-project-info-row">
+            <span><Calendar size={12} /> {selected.start || "—"} ~ {selected.end || "—"}</span>
+            {selected.notes && <span className="cons-project-notes">{selected.notes}</span>}
+          </div>
+        </div>
+
+        <div className="cons-tabs">
+          {([
+            ["overview", t("consOverview"), FileText],
+            ["photos", t("consPhotos") + " (" + projectPhotos.length + ")", ImageIcon],
+            ["logs", t("consLogs") + " (" + projectLogs.length + ")", ClipboardList],
+          ] as [Tab, string, typeof FileText][]).map(([id, label, Icon]) => (
+            <button key={id} type="button" className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
+              <Icon size={14} /> {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "overview" && (
+          <div className="cons-overview">
+            <div className="cons-overview-grid">
+              <div className="cons-overview-card">
+                <span className="cons-overview-icon"><ImageIcon size={16} /></span>
+                <strong>{projectPhotos.length}</strong>
+                <small>{t("consCountPhotos")}</small>
+              </div>
+              <div className="cons-overview-card">
+                <span className="cons-overview-icon"><ClipboardList size={16} /></span>
+                <strong>{projectLogs.length}</strong>
+                <small>{t("consCountLogs")}</small>
+              </div>
+            </div>
+            {projectLogs.length > 0 && (
+              <div className="cons-recent-logs">
+                <h3>{t("consRecentLogs")}</h3>
+                {projectLogs.slice(0, 3).map((l) => (
+                  <div key={l.id} className="cons-recent-log">
+                    <span className="cons-recent-log-date">{l.date}</span>
+                    <span>{l.weather}</span>
+                    <span className="cons-recent-log-work">{l.work}</span>
+                    <span><Users size={12} /> {l.workers}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "photos" && (
+          <div className="cons-photos">
+            <div className="cons-section-head">
+              <h3>{t("consPhotos")}</h3>
+              <div className="cons-section-actions">
+                <button type="button" className="cons-btn ghost" onClick={printLedger}><Printer size={13} /> {t("consPrint")}</button>
+                <button type="button" className="btn-primary" onClick={() => setPhotoModal(true)}><Camera size={14} /> {t("consAddPhoto")}</button>
+              </div>
+            </div>
+
+            {projectPhotos.length === 0 ? (
+              <div className="cons-empty small">
+                <ImageIcon size={24} />
+                <p>{t("consEmptyPhotos")}</p>
+                <button className="btn-primary" onClick={() => setPhotoModal(true)}><Camera size={14} /> {t("consAddPhoto")}</button>
+              </div>
+            ) : (
+              <div className="cons-photo-grid">
+                {projectPhotos.map((ph) => (
+                  <div key={ph.id} className="cons-photo-card">
+                    <img src={ph.dataUrl} alt={ph.title} loading="lazy" />
+                    <div className="cons-photo-meta">
+                      <div className="cons-photo-head">
+                        <strong>{ph.title}</strong>
+                        <button type="button" className="cons-photo-delete" onClick={() => deletePhoto(ph.id)} title={t("consDelete")}>
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                      <div className="cons-photo-tags">
+                        <span style={{ background: CATEGORY_COLORS[ph.category] + "22", color: CATEGORY_COLORS[ph.category] }}>
+                          {CATEGORY_LABELS[ph.category]}
+                        </span>
+                        <span>{ph.date}</span>
+                      </div>
+                      {ph.note && <small className="cons-photo-note">{ph.note}</small>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "logs" && (
+          <div className="cons-logs">
+            <div className="cons-section-head">
+              <h3>{t("consLogs")}</h3>
+              <div className="cons-section-actions">
+                <button type="button" className="cons-btn ghost" onClick={exportLogsCsv}><Download size={13} /> {t("consExportCsv")}</button>
+                <button type="button" className="btn-primary" onClick={openNewLog}><Plus size={14} /> {t("consAddLog")}</button>
+              </div>
+            </div>
+
+            {projectLogs.length === 0 ? (
+              <div className="cons-empty small">
+                <ClipboardList size={24} />
+                <p>{t("consEmptyLogs")}</p>
+                <button className="btn-primary" onClick={openNewLog}><Plus size={14} /> {t("consAddLog")}</button>
+              </div>
+            ) : (
+              <div className="cons-log-list">
+                {projectLogs.map((l) => (
+                  <div key={l.id} className="cons-log-card">
+                    <div className="cons-log-date">
+                      <strong>{l.date}</strong>
+                      <span>{l.weather}</span>
+                    </div>
+                    <div className="cons-log-body">
+                      <p className="cons-log-work">{l.work}</p>
+                      <div className="cons-log-meta">
+                        <span><Users size={12} /> {t("consWorkersShort")}: {l.workers}</span>
+                        {l.machines && <span><Wrench size={12} /> {l.machines}</span>}
+                        {l.notes && <span className="cons-log-notes">{l.notes}</span>}
+                      </div>
+                    </div>
+                    <button type="button" className="cons-photo-delete" onClick={() => deleteLog(l.id)} title={t("consDelete")}>
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {projectModal && (
+        <div className="cons-modal-backdrop" onClick={() => setProjectModal(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3>{editProjectId ? t("consEditProject") : t("consNewProject")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setProjectModal(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <label>{t("consName")} <b>*</b>
+                <input value={pName} onChange={(e) => setPName(e.target.value)} placeholder={t("consNamePlaceholder")} />
+              </label>
+              <div className="cons-form-row">
+                <label>{t("consSite")}
+                  <input value={pSite} onChange={(e) => setPSite(e.target.value)} placeholder={t("consSitePlaceholder")} />
+                </label>
+                <label>{t("consClient")}
+                  <input value={pClient} onChange={(e) => setPClient(e.target.value)} placeholder={t("consClientPlaceholder")} />
+                </label>
+              </div>
+              <div className="cons-form-row">
+                <label>{t("consStart")}
+                  <input type="date" value={pStart} onChange={(e) => setPStart(e.target.value)} />
+                </label>
+                <label>{t("consEnd")}
+                  <input type="date" value={pEnd} onChange={(e) => setPEnd(e.target.value)} />
+                </label>
+              </div>
+              <label>{t("consNotes")}
+                <textarea value={pNotes} onChange={(e) => setPNotes(e.target.value)} rows={2} />
+              </label>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setProjectModal(false)}>{t("consCancel")}</button>
+              <button className="btn-primary" onClick={saveProject}><Save size={14} /> {t("consSave")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {photoModal && (
+        <div className="cons-modal-backdrop" onClick={() => setPhotoModal(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3>{t("consAddPhoto")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setPhotoModal(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <label>{t("consPhotoTitle")}
+                <input value={phTitle} onChange={(e) => setPhTitle(e.target.value)} placeholder={t("consPhotoTitlePlaceholder")} />
+              </label>
+              <div className="cons-form-row">
+                <label>{t("consPhotoCategory")}
+                  <select value={phCat} onChange={(e) => setPhCat(e.target.value as PhotoCategory)}>
+                    {PHOTO_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  </select>
+                </label>
+                <label>{t("consDate")}
+                  <input type="date" value={phDate} onChange={(e) => setPhDate(e.target.value)} />
+                </label>
+              </div>
+              <label>{t("consNotes")}
+                <textarea value={phNote} onChange={(e) => setPhNote(e.target.value)} rows={2} />
+              </label>
+              <div className="cons-capture-actions">
+                <button
+                  type="button"
+                  className="cons-capture-btn"
+                  disabled={busy}
+                  onClick={() => cameraRef.current?.click()}
+                >
+                  <Camera size={15} /> {t("consCapture")}
+                </button>
+                <button
+                  type="button"
+                  className="cons-capture-btn"
+                  disabled={busy}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <ImageIcon size={15} /> {t("consPickImage")}
+                </button>
+                <input
+                  ref={cameraRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  hidden
+                  onChange={(e) => void addPhotos(e.target.files)}
+                />
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  hidden
+                  onChange={(e) => void addPhotos(e.target.files)}
+                />
+              </div>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setPhotoModal(false)}>{t("consCancel")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {logModal && (
+        <div className="cons-modal-backdrop" onClick={() => setLogModal(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3>{t("consAddLog")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setLogModal(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <div className="cons-form-row">
+                <label>{t("consDate")}
+                  <input type="date" value={lgDate} onChange={(e) => setLgDate(e.target.value)} />
+                </label>
+                <label>{t("consWeather")}
+                  <select value={lgWeather} onChange={(e) => setLgWeather(e.target.value)}>
+                    {WEATHERS.map((w) => <option key={w} value={w}>{w}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label>{t("consWork")} <b>*</b>
+                <textarea value={lgWork} onChange={(e) => setLgWork(e.target.value)} rows={3} placeholder={t("consWorkPlaceholder")} />
+              </label>
+              <div className="cons-form-row">
+                <label>{t("consWorkers")}
+                  <input type="number" min={1} max={999} value={lgWorkers} onChange={(e) => setLgWorkers(e.target.value)} />
+                </label>
+                <label>{t("consMachines")}
+                  <input value={lgMachines} onChange={(e) => setLgMachines(e.target.value)} placeholder={t("consMachinesPlaceholder")} />
+                </label>
+              </div>
+              <label>{t("consNotes")}
+                <textarea value={lgNotes} onChange={(e) => setLgNotes(e.target.value)} rows={2} />
+              </label>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setLogModal(false)}>{t("consCancel")}</button>
+              <button className="btn-primary" onClick={saveLog}><Save size={14} /> {t("consSave")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

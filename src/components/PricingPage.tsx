@@ -4,7 +4,7 @@ import { DEMO_PRO_ENABLED, PLANS, PAYMENT_LINKS, SUPPORT_EMAIL, isConfiguredChec
 import { exportImportGuidePdf } from "../lib/invoice/ebunsho";
 import type { Plan } from "../config/billing";
 import { OFFICE_MODULES } from "../config/modules";
-import { BOARDS, BOARD_DISCOUNTS } from "../config/boards";
+import { BOARDS, BOARD_DISCOUNTS, isBoardOpen, type BoardConfig } from "../config/boards";
 import { useToast } from "./useToast";
 import LicenseManager from "./LicenseManager";
 import { useAppLocale } from "./useAppLocale";
@@ -19,6 +19,7 @@ interface Props {
   remaining: number;
   limit: number;
   onActivatePro: () => void;
+  onOpenBoard?: (board: BoardConfig) => void;
   checkoutSuccess?: boolean;
 }
 
@@ -53,7 +54,7 @@ const BOARD_ICONS = {
 
 
 
-export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance, trialEndsAt, remaining, limit, onActivatePro, checkoutSuccess }: Props) {
+export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance, trialEndsAt, remaining, limit, onActivatePro, onOpenBoard, checkoutSuccess }: Props) {
   const { toast } = useToast();
   const { t } = useAppLocale();
   const COMPARISON = COMPARISON_JA;
@@ -274,14 +275,14 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         <div className="board-price-grid">
           {BOARDS.map((board) => {
             const Icon = BOARD_ICONS[board.icon as keyof typeof BOARD_ICONS] || Calculator;
-            const active = board.status === "active";
+            const open = isBoardOpen(board);
             return (
-              <div key={board.id} className={"board-price-card" + (active ? " active" : " planned")}>
+              <div key={board.id} className={"board-price-card" + (open ? " active" : " planned")}>
                 <div className="board-price-head">
                   <span className="board-price-icon"><Icon size={17} /></span>
                   <strong>{board.name}</strong>
-                  <em className={active ? "avail" : ""}>
-                    {active ? t("boardAvailable") : t("boardPlanned")}
+                  <em className={open ? "avail" : ""}>
+                    {board.status === "beta" ? t("boardBeta") : open ? t("boardAvailable") : t("boardPlanned")}
                   </em>
                 </div>
                 <div className="board-price-value">
@@ -294,19 +295,22 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
                   ))}
                 </ul>
                 <button
-                  className={"plan-cta" + (active ? "" : " ghost")}
+                  className={"plan-cta" + (open ? "" : " ghost")}
                   onClick={() => {
-                    if (active) {
-                      const el = document.getElementById("tax-pro");
-                      if (el) el.scrollIntoView({ behavior: "smooth" });
-                      else checkout(PLANS[0]);
+                    if (open) {
+                      if (onOpenBoard) {
+                        onOpenBoard(board);
+                      } else {
+                        const el = document.getElementById("tax-pro");
+                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                      }
                     } else {
                       toast("info", t("boardsPlannedToast"));
                     }
                   }}
                 >
-                  {active ? t("boardInquiryCta") : t("boardPlannedCta")}
-                  {active && <ArrowRight size={13} />}
+                  {open ? (board.id === "accounting" ? t("boardInquiryCta") : t("boardOpenCta")) : t("boardPlannedCta")}
+                  {open && <ArrowRight size={13} />}
                 </button>
               </div>
             );

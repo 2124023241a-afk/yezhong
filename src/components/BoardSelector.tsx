@@ -1,5 +1,5 @@
 import { ArrowRight, Calculator, Factory, ShoppingBag, Stethoscope, Truck, type LucideIcon } from "lucide-react";
-import { BOARDS, type BoardConfig } from "../config/boards";
+import { BOARDS, isBoardOpen, type BoardConfig } from "../config/boards";
 import { useAppLocale } from "./useAppLocale";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -27,19 +27,19 @@ export default function BoardSelector({ onOpenBoard }: Props) {
       <div className="board-grid">
         {BOARDS.map((board) => {
           const Icon = ICONS[board.icon] || Calculator;
-          const active = board.status === "active";
+          const open = isBoardOpen(board);
           return (
             <button
               key={board.id}
               type="button"
-              className={"board-card" + (active ? " active" : " planned")}
+              className={"board-card" + (open ? " active" : " planned")}
               onClick={() => onOpenBoard(board)}
             >
               <span className="board-icon"><Icon size={18} /></span>
               <span className="board-body">
                 <strong>{board.name}</strong>
                 <small>{board.tagline}</small>
-                <em>{active ? t("boardAvailable") : t("boardPlanned")}</em>
+                <em>{board.status === "beta" ? t("boardBeta") : open ? t("boardAvailable") : t("boardPlanned")}</em>
               </span>
               <ArrowRight size={14} className="board-arrow" />
             </button>

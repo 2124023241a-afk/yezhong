@@ -16,7 +16,7 @@ export interface BoardConfig {
   name: string;
   tagline: string;
   desc: string;
-  status: "active" | "planned";
+  status: "active" | "beta" | "planned";
   docTypes: string[];
   exports: string[];
   reports: string[];
@@ -52,7 +52,7 @@ export const BOARDS: BoardConfig[] = [
     name: "建設業版",
     tagline: "工事の見積・請求・労務書類を端末内で",
     desc: "中小建設業者向け。見積書・請求書の作成、工事台帳、労務関連書類の整理を端末内で完結。請求書AI・帳票作成をそのまま活用。",
-    status: "planned",
+    status: "beta",
     docTypes: ["見積書", "請求書", "納品書", "労務関係書類"],
     exports: ["CSV", "Excel"],
     reports: ["工事台帳", "月次集計"],
@@ -109,4 +109,21 @@ export const DEFAULT_BOARD: BoardId = "accounting";
 
 export function boardById(id: BoardId): BoardConfig {
   return BOARDS.find((b) => b.id === id) || BOARDS[0];
+}
+
+export function isBoardOpen(board: BoardConfig): boolean {
+  return board.status === "active" || board.status === "beta";
+}
+
+// ボードを開いたときに遷移するワークスペースのルート。
+export function routeForBoard(board: BoardConfig): string | null {
+  if (!isBoardOpen(board)) return null;
+  const map: Record<BoardId, string> = {
+    accounting: "invoice",
+    construction: "construction",
+    care: "invoice",
+    logistics: "invoice",
+    retail: "invoice",
+  };
+  return map[board.id];
 }
