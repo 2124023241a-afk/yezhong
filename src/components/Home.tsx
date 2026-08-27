@@ -184,6 +184,8 @@ export default function Home({
         </div>
       </section>
 
+      <BoardSelector onOpenBoard={onOpenBoard} />
+
       <button className="home-privacy-banner" type="button" onClick={onPrivacy}>
         <span className="home-privacy-icon"><ShieldCheck size={16} /></span>
         <span className="home-privacy-copy">
@@ -212,8 +214,6 @@ export default function Home({
       )}
 
       <IndustryPacks onCreateDoc={onCreateIndustry} />
-
-      <BoardSelector onOpenBoard={onOpenBoard} />
 
       <SharedFiles />
 
