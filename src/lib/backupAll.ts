@@ -1,7 +1,7 @@
 // 全ボード（会計・建設・介護・物流・小売）をまとめて暗号化バックアップ/復元する。
 // 暗号化は既存の AES-GCM + PBKDF2 を再利用。キーは端末内のみ。
 
-import { encryptBackupJson, decryptBackupJson, isEncryptedBackup } from "./invoice/backupCrypto";
+import { encryptBackupJson, decryptBackupJson, isEncryptedBackup, type EncryptedBackupPayload } from "./invoice/backupCrypto";
 import {
   loadInvoiceItemsAsync, loadInvoiceBatchesAsync, loadInvoiceClientsAsync, loadInvoiceTemplatesAsync,
   loadCorrectionsAsync, loadIssuerMasterAsync, loadCustomCategoryMapAsync,
@@ -73,10 +73,7 @@ function sanitizeArraySafe<T>(raw: unknown): T[] {
   return Array.isArray(raw) ? (raw as T[]) : [];
 }
 
-export async function restoreAllFromEncrypted(file: File, password: string): Promise<boolean> {
-  const text = await file.text();
-  const payload = JSON.parse(text) as unknown;
-  if (!isEncryptedBackup(payload)) throw new Error("不正なバックアップファイルです");
+export async function restoreAllFromPayload(payload: EncryptedBackupPayload, password: string): Promise<boolean> {
   const json = await decryptBackupJson(payload, password);
   if (!json) throw new Error("パスワードが違うか、ファイルが壊れています");
   const parsed = JSON.parse(json) as AllBackup;
@@ -112,6 +109,13 @@ export async function restoreAllFromEncrypted(file: File, password: string): Pro
   const ret = parsed.retail as Record<string, unknown>;
   await saveExpensesAsync(sanitizeArraySafe(ret.expenses));
   return true;
+}
+
+export async function restoreAllFromEncrypted(file: File, password: string): Promise<boolean> {
+  const text = await file.text();
+  const payload = JSON.parse(text) as unknown;
+  if (!isEncryptedBackup(payload)) throw new Error("不正なバックアップファイルです");
+  return restoreAllFromPayload(payload, password);
 }
 
 export function lastBackupAt(): number {

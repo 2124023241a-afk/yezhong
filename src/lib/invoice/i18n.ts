@@ -332,6 +332,7 @@ const ja = {
   backupAll: "全ボードバックアップ",
   backupRemind: "前回のバックアップから14日以上経過しています。データ保護のためバックアップしてください。",
   backupRemindCta: "バックアップする",
+  syncShort: "同期",
   paid: "入金済み",
   unpaid: "未入金",
   issuerMaster: "発行元マスタ",
