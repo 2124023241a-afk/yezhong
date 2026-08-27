@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCheck, Clock, Download, FileUp, HelpCircle, Sparkles, Table2, Upload } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, CircleDollarSign, Clock, Download, FileUp, HelpCircle, Sparkles, Table2, Upload } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
@@ -148,6 +148,7 @@ import ReviewPanel from "../../components/invoice/ReviewPanel";
 import TemplatePanel from "../../components/invoice/TemplatePanel";
 import ExportPanel from "../../components/invoice/ExportPanel";
 import LedgerPanel from "../../components/invoice/LedgerPanel";
+import PaymentReconcile from "../../components/invoice/PaymentReconcile";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
 import CompliancePanel from "../../components/invoice/CompliancePanel";
@@ -206,6 +207,7 @@ export default function InvoiceWorkspace() {
   const [metadataConsent, setMetadataConsent] = useState(() => getMetadataConsent());
   const [metadataSentCount, setMetadataSentCount] = useState(() => getMetadataSentCount());
   const [exporting, setExporting] = useState(false);
+  const [reconcileOpen, setReconcileOpen] = useState(false);
   const [registrationMatches, setRegistrationMatches] = useState<RegistrationLookupResult | null>(null);
   const [registrationLookupBusy, setRegistrationLookupBusy] = useState(false);
   const [matchReasons, setMatchReasons] = useState<Record<string, TemplateMatchReason[]>>({});
@@ -931,10 +933,23 @@ export default function InvoiceWorkspace() {
       return;
     }
     setItems((prev) => prev.map((item) =>
-      item.id === itemId ? { ...item, paymentStatus: paid ? "paid" : "unpaid" } : item
+      item.id === itemId ? { ...item, paymentStatus: paid ? "paid" : "unpaid", paidDate: paid ? item.paidDate || new Date().toISOString().slice(0, 10) : undefined } : item
     ));
     trackEvent("invoice_payment_toggle", { paid });
   }, [itemLocked, items, t, toast]);
+
+  const applyReconcile = useCallback((matches: { itemId: string; date: string; amount: number; source: string }[]) => {
+    const now = new Date().toISOString().slice(0, 10);
+    setItems((prev) =>
+      prev.map((item) => {
+        const m = matches.find((x) => x.itemId === item.id);
+        return m ? { ...item, paymentStatus: "paid", paidDate: m.date || now, paidSource: m.source || "銀行入金" } : item;
+      })
+    );
+    setReconcileOpen(false);
+    toast("success", t("reconcileApplied"));
+    trackEvent("invoice_reconcile", { count: matches.length });
+  }, [setReconcileOpen, t, toast]);
 
   const confirmHighConfidence = useCallback(() => {
     const targetIds = new Set(clientItems.map((item) => item.id));
@@ -1874,6 +1889,11 @@ export default function InvoiceWorkspace() {
         exporting={exporting}
       />
       <ImportPanel t={t} onImportItems={importCsvItems} />
+      <div className="invoice-payment-bar">
+        <button type="button" className="btn-secondary" onClick={() => setReconcileOpen(true)}>
+          <CircleDollarSign size={14} /> {t("reconcileTitle")}
+        </button>
+      </div>
       <LedgerPanel
         t={t}
         items={clientAllItems}
@@ -1915,6 +1935,9 @@ export default function InvoiceWorkspace() {
         onLookupRegistration={(file) => void lookupRegistration(file)}
         onExportEbunsho={() => void exportEbunsho()}
       />
+      {reconcileOpen && (
+        <PaymentReconcile t={t} items={clientAllItems} onApply={applyReconcile} onClose={() => setReconcileOpen(false)} />
+      )}
       <footer className="invoice-disclaimer">
         <p>{t("disclaimer")}</p>
         <p>{t("privacyNote")}</p>

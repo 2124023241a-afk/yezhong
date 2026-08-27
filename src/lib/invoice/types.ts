@@ -100,6 +100,8 @@ export interface InvoiceItem {
   fingerprint?: LayoutFingerprint;
   sourcePositions?: Partial<Record<InvoiceFieldKey, FieldPosition>>;
   paymentStatus?: "unpaid" | "paid";
+  paidDate?: string;
+  paidSource?: string;
   issuerMasterApplied?: InvoiceFieldKey[];
   qualityHint?: string;
   detailRows?: InvoiceDetailRow[];

@@ -50,6 +50,28 @@ export interface ConstructionLog {
   createdAt: number;
 }
 
+export interface ConstructionPhase {
+  id: string;
+  deletedAt?: number;
+  projectId: string;
+  name: string;
+  start: string;
+  end: string;
+  done: boolean;
+  createdAt: number;
+}
+
+export interface ConstructionInspection {
+  id: string;
+  deletedAt?: number;
+  projectId: string;
+  date: string;
+  item: string;
+  result: "ok" | "ng";
+  note: string;
+  createdAt: number;
+}
+
 export const WEATHERS = ["晴れ", "曇り", "雨", "雪", "その他"];
 
 export function newProjectId(): string {

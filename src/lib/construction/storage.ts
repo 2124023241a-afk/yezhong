@@ -2,7 +2,7 @@
 // 共通エンジン（請求書AI等）とは別 DB にすることで、ボード単位で
 // データを分離して管理できる（プラットフォームのボード分離設計）。
 
-import type { ConstructionLog, ConstructionPhoto, ConstructionProject } from "./types";
+import type { ConstructionInspection, ConstructionLog, ConstructionPhase, ConstructionPhoto, ConstructionProject } from "./types";
 import { hasStringId, sanitizeArray } from "../sanitize";
 import { imageTooLarge } from "../imageGuard";
 
@@ -51,6 +51,8 @@ async function dbPut<T>(key: string, value: T): Promise<void> {
 const PROJECTS_KEY = "projects";
 const PHOTOS_KEY = "photos";
 const LOGS_KEY = "logs";
+const PHASES_KEY = "phases";
+const INSPECTIONS_KEY = "inspections";
 
 export async function loadProjectsAsync(): Promise<ConstructionProject[]> {
   const existing = await dbGet<unknown>(PROJECTS_KEY).catch(() => null);
@@ -67,6 +69,16 @@ export async function loadLogsAsync(): Promise<ConstructionLog[]> {
   return sanitizeArray<ConstructionLog>(existing, (x) => hasStringId(x) && "projectId" in x);
 }
 
+export async function loadPhasesAsync(): Promise<ConstructionPhase[]> {
+  const existing = await dbGet<unknown>(PHASES_KEY).catch(() => null);
+  return sanitizeArray<ConstructionPhase>(existing, (x) => hasStringId(x) && "projectId" in x);
+}
+
+export async function loadInspectionsAsync(): Promise<ConstructionInspection[]> {
+  const existing = await dbGet<unknown>(INSPECTIONS_KEY).catch(() => null);
+  return sanitizeArray<ConstructionInspection>(existing, (x) => hasStringId(x) && "projectId" in x);
+}
+
 export async function saveProjectsAsync(projects: ConstructionProject[]): Promise<void> {
   await dbPut(PROJECTS_KEY, projects);
 }
@@ -77,6 +89,14 @@ export async function savePhotosAsync(photos: ConstructionPhoto[]): Promise<void
 
 export async function saveLogsAsync(logs: ConstructionLog[]): Promise<void> {
   await dbPut(LOGS_KEY, logs);
+}
+
+export async function savePhasesAsync(phases: ConstructionPhase[]): Promise<void> {
+  await dbPut(PHASES_KEY, phases);
+}
+
+export async function saveInspectionsAsync(inspections: ConstructionInspection[]): Promise<void> {
+  await dbPut(INSPECTIONS_KEY, inspections);
 }
 
 // 画像を端内で縮小して dataURL 化する（写真台帳用・容量節約）。

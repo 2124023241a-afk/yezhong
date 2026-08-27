@@ -7518,6 +7518,22 @@ textarea:focus-visible,
 .cons-profit small {
   color: var(--text-muted);
 }
+.cons-ins-result {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.cons-ins-result.ok {
+  color: #15803d;
+  background: rgba(22, 163, 74, 0.12);
+}
+.cons-ins-result.ng {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.1);
+}
 .cons-filter-row {
   display: flex;
   gap: 6px;
@@ -8206,6 +8222,38 @@ textarea:focus-visible,
 .retail-trend-col small {
   font-size: 10px;
   color: var(--text-muted);
+}
+
+/* ---- 入金消込 ---- */
+.invoice-payment-bar {
+  margin: 10px 0 0;
+}
+.reconcile-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.reconcile-summary {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.reconcile-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+.reconcile-summary span.ok {
+  color: #16a34a;
+  background: rgba(22, 163, 74, 0.1);
+}
+.reconcile-summary span.pending {
+  color: var(--text-muted);
+  background: var(--border-soft);
 }
 
 /* ---- トップナビ「業種」ドロップダウン（全ボード統一入口） ---- */

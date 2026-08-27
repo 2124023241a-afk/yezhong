@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, Banknote, Building2, Calendar, Camera,
+  ArrowLeft, Banknote, Building2, Calendar, Camera, Check, ClipboardCheck,
   ClipboardList, Download, Factory, FileText, Image as ImageIcon, Pencil, Plus,
-  Printer, Save, Send, Trash2, Users, Wrench, X,
+  Printer, Save, Send, ShieldCheck, Trash2, Users, Wrench, X,
 } from "lucide-react";
-import type { ConstructionLog, ConstructionPhoto, ConstructionProject, PhotoCategory } from "../../lib/construction/types";
+import type { ConstructionInspection, ConstructionLog, ConstructionPhase, ConstructionPhoto, ConstructionProject, PhotoCategory } from "../../lib/construction/types";
 import { PHOTO_CATEGORIES, WEATHERS, newProjectId } from "../../lib/construction/types";
 import {
-  loadLogsAsync, loadPhotosAsync, loadProjectsAsync,
-  resizeImage, saveLogsAsync, savePhotosAsync, saveProjectsAsync,
+  loadInspectionsAsync, loadLogsAsync, loadPhasesAsync, loadPhotosAsync, loadProjectsAsync,
+  resizeImage, saveInspectionsAsync, saveLogsAsync, savePhasesAsync, savePhotosAsync, saveProjectsAsync,
 } from "../../lib/construction/storage";
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
@@ -19,7 +19,7 @@ import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 
-type Tab = "overview" | "photos" | "logs";
+type Tab = "overview" | "photos" | "logs" | "phases" | "inspections";
 
 const CATEGORY_LABELS: Record<PhotoCategory, string> = {
   progress: "進捗写真",
@@ -66,6 +66,8 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [projects, setProjects] = useState<ConstructionProject[]>([]);
   const [photos, setPhotos] = useState<ConstructionPhoto[]>([]);
   const [logs, setLogs] = useState<ConstructionLog[]>([]);
+  const [phases, setPhases] = useState<ConstructionPhase[]>([]);
+  const [inspections, setInspections] = useState<ConstructionInspection[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
@@ -75,6 +77,17 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [logModal, setLogModal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [recycleOpen, setRecycleOpen] = useState(false);
+
+  // 工程表・検査
+  const [phaseModal, setPhaseModal] = useState(false);
+  const [phName, setPhName] = useState("");
+  const [phStart, setPhStart] = useState("");
+  const [phEnd, setPhEnd] = useState("");
+  const [insModal, setInsModal] = useState(false);
+  const [insDate, setInsDate] = useState(todayStr());
+  const [insItem, setInsItem] = useState("");
+  const [insResult, setInsResult] = useState<"ok" | "ng">("ok");
+  const [insNote, setInsNote] = useState("");
 
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -107,12 +120,14 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   // ---- load ----
   useEffect(() => {
     let alive = true;
-    Promise.all([loadProjectsAsync(), loadPhotosAsync(), loadLogsAsync()])
-      .then(([p, ph, lg]) => {
+    Promise.all([loadProjectsAsync(), loadPhotosAsync(), loadLogsAsync(), loadPhasesAsync(), loadInspectionsAsync()])
+      .then(([p, ph, lg, phs, ins]) => {
         if (!alive) return;
         setProjects(p);
         setPhotos(ph);
         setLogs(lg);
+        setPhases(phs);
+        setInspections(ins);
         setLoaded(true);
       })
       .catch(() => {
@@ -134,10 +149,18 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const saveLogs = useCallback((l: ConstructionLog[]) => {
     void saveLogsAsync(l).catch((err) => console.warn("construction logs save failed", err));
   }, []);
+  const savePhases = useCallback((p: ConstructionPhase[]) => {
+    void savePhasesAsync(p).catch((err) => console.warn("construction phases save failed", err));
+  }, []);
+  const saveInspections = useCallback((i: ConstructionInspection[]) => {
+    void saveInspectionsAsync(i).catch((err) => console.warn("construction inspections save failed", err));
+  }, []);
 
   useDebouncedPersist(loaded, projects, saveProjects);
   useDebouncedPersist(loaded, photos, savePhotos);
   useDebouncedPersist(loaded, logs, saveLogs);
+  useDebouncedPersist(loaded, phases, savePhases);
+  useDebouncedPersist(loaded, inspections, saveInspections);
 
   const selected = useMemo(
     () => projects.find((p) => p.id === selectedId) ?? null,
@@ -150,6 +173,14 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const projectLogs = useMemo(
     () => logs.filter((l) => l.projectId === selectedId && !l.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
     [logs, selectedId]
+  );
+  const projectPhases = useMemo(
+    () => phases.filter((p) => p.projectId === selectedId && !p.deletedAt).sort((a, b) => a.createdAt - b.createdAt),
+    [phases, selectedId]
+  );
+  const projectInspections = useMemo(
+    () => inspections.filter((i) => i.projectId === selectedId && !i.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    [inspections, selectedId]
   );
 
   const photoCount = (pid: string) => photos.filter((p) => p.projectId === pid && !p.deletedAt).length;
@@ -293,6 +324,41 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   };
   const deleteLog = (id: string) => {
     setLogs((prev) => prev.map((l) => (l.id === id ? { ...l, deletedAt: Date.now() } : l)));
+    toast("success", t("consDeleted"));
+  };
+
+  // ---- 工程表 ----
+  const savePhase = () => {
+    if (!selectedId || !phName.trim()) {
+      toast("info", t("consPhaseNameRequired"));
+      return;
+    }
+    setPhases((prev) => [...prev, { id: newProjectId(), projectId: selectedId, name: phName.trim(), start: phStart, end: phEnd, done: false, createdAt: Date.now() }]);
+    setPhaseModal(false);
+    setPhName(""); setPhStart(""); setPhEnd("");
+    toast("success", t("consSaved"));
+  };
+  const togglePhase = (id: string) => {
+    setPhases((prev) => prev.map((p) => (p.id === id ? { ...p, done: !p.done } : p)));
+  };
+  const deletePhase = (id: string) => {
+    setPhases((prev) => prev.map((p) => (p.id === id ? { ...p, deletedAt: Date.now() } : p)));
+    toast("success", t("consDeleted"));
+  };
+
+  // ---- 検査 ----
+  const saveInspection = () => {
+    if (!selectedId || !insItem.trim()) {
+      toast("info", t("consInspectionItemRequired"));
+      return;
+    }
+    setInspections((prev) => [...prev, { id: newProjectId(), projectId: selectedId, date: insDate, item: insItem.trim(), result: insResult, note: insNote.trim(), createdAt: Date.now() }]);
+    setInsModal(false);
+    setInsItem(""); setInsNote(""); setInsResult("ok");
+    toast("success", t("consSaved"));
+  };
+  const deleteInspection = (id: string) => {
+    setInspections((prev) => prev.map((i) => (i.id === id ? { ...i, deletedAt: Date.now() } : i)));
     toast("success", t("consDeleted"));
   };
 
@@ -569,6 +635,8 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             ["overview", t("consOverview"), FileText],
             ["photos", t("consPhotos") + " (" + projectPhotos.length + ")", ImageIcon],
             ["logs", t("consLogs") + " (" + projectLogs.length + ")", ClipboardList],
+            ["phases", t("consPhases"), ClipboardCheck],
+            ["inspections", t("consInspections"), ShieldCheck],
           ] as [Tab, string, typeof FileText][]).map(([id, label, Icon]) => (
             <button key={id} type="button" className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
               <Icon size={14} /> {label}
@@ -691,6 +759,83 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           </div>
         )}
       </div>
+
+      {tab === "phases" && (
+        <div className="cons-logs">
+          <div className="cons-section-head">
+            <h3>{t("consPhases")} ({projectPhases.length})</h3>
+            <div className="cons-section-actions">
+              <button type="button" className="btn-primary" onClick={() => setPhaseModal(true)}><Plus size={14} /> {t("consAddPhase")}</button>
+            </div>
+          </div>
+          {projectPhases.length === 0 ? (
+            <div className="cons-empty small">
+              <ClipboardList size={24} />
+              <p>{t("consEmptyPhases")}</p>
+              <button className="btn-primary" onClick={() => setPhaseModal(true)}><Plus size={14} /> {t("consAddPhase")}</button>
+            </div>
+          ) : (
+            <div className="cons-log-list">
+              {projectPhases.map((p) => (
+                <div key={p.id} className="cons-log-card">
+                  <div className="cons-log-body">
+                    <p className="cons-log-work">{p.name}</p>
+                    <div className="cons-log-meta">
+                      <span><Calendar size={12} /> {p.start || "—"} ~ {p.end || "—"}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={p.done ? "cons-btn primary" : "cons-btn ghost"}
+                    onClick={() => togglePhase(p.id)}
+                  >
+                    <Check size={12} /> {p.done ? t("consDone") : t("consPending")}
+                  </button>
+                  <button type="button" className="cons-photo-delete" onClick={() => deletePhase(p.id)} title={t("consDelete")}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === "inspections" && (
+        <div className="cons-logs">
+          <div className="cons-section-head">
+            <h3>{t("consInspections")} ({projectInspections.length})</h3>
+            <div className="cons-section-actions">
+              <button type="button" className="btn-primary" onClick={() => setInsModal(true)}><Plus size={14} /> {t("consAddInspection")}</button>
+            </div>
+          </div>
+          {projectInspections.length === 0 ? (
+            <div className="cons-empty small">
+              <ShieldCheck size={24} />
+              <p>{t("consEmptyInspections")}</p>
+              <button className="btn-primary" onClick={() => setInsModal(true)}><Plus size={14} /> {t("consAddInspection")}</button>
+            </div>
+          ) : (
+            <div className="cons-log-list">
+              {projectInspections.map((i) => (
+                <div key={i.id} className="cons-log-card">
+                  <div className="cons-log-date">
+                    <strong>{i.date || "—"}</strong>
+                    <span className={"cons-ins-result " + i.result}>{i.result === "ok" ? t("consResultOk") : t("consResultNg")}</span>
+                  </div>
+                  <div className="cons-log-body">
+                    <p className="cons-log-work">{i.item}</p>
+                    {i.note && <div className="cons-log-meta"><span>{i.note}</span></div>}
+                  </div>
+                  <button type="button" className="cons-photo-delete" onClick={() => deleteInspection(i.id)} title={t("consDelete")}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {projectModal && (
         <div className="cons-modal-backdrop" onClick={() => setProjectModal(false)}>
@@ -844,6 +989,68 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             <div className="cons-modal-actions">
               <button className="cons-btn ghost" onClick={() => setLogModal(false)}>{t("consCancel")}</button>
               <button className="btn-primary" onClick={saveLog}><Save size={14} /> {t("consSave")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {phaseModal && (
+        <div className="cons-modal-backdrop" onClick={() => setPhaseModal(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3>{t("consAddPhase")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setPhaseModal(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <label>{t("consPhaseName")} <b>*</b>
+                <input value={phName} onChange={(e) => setPhName(e.target.value)} placeholder={t("consPhaseNamePlaceholder")} />
+              </label>
+              <div className="cons-form-row">
+                <label>{t("consStart")}
+                  <input type="date" value={phStart} onChange={(e) => setPhStart(e.target.value)} />
+                </label>
+                <label>{t("consEnd")}
+                  <input type="date" value={phEnd} onChange={(e) => setPhEnd(e.target.value)} />
+                </label>
+              </div>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setPhaseModal(false)}>{t("consCancel")}</button>
+              <button className="btn-primary" onClick={savePhase}><Save size={14} /> {t("consSave")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {insModal && (
+        <div className="cons-modal-backdrop" onClick={() => setInsModal(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3>{t("consAddInspection")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setInsModal(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <div className="cons-form-row">
+                <label>{t("consDate")}
+                  <input type="date" value={insDate} onChange={(e) => setInsDate(e.target.value)} />
+                </label>
+                <label>{t("consInspectionResult")}
+                  <select value={insResult} onChange={(e) => setInsResult(e.target.value as "ok" | "ng")}>
+                    <option value="ok">{t("consResultOk")}</option>
+                    <option value="ng">{t("consResultNg")}</option>
+                  </select>
+                </label>
+              </div>
+              <label>{t("consInspectionItem")} <b>*</b>
+                <input value={insItem} onChange={(e) => setInsItem(e.target.value)} placeholder={t("consInspectionItemPlaceholder")} />
+              </label>
+              <label>{t("consNotes")}
+                <textarea value={insNote} onChange={(e) => setInsNote(e.target.value)} rows={2} />
+              </label>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setInsModal(false)}>{t("consCancel")}</button>
+              <button className="btn-primary" onClick={saveInspection}><Save size={14} /> {t("consSave")}</button>
             </div>
           </div>
         </div>
