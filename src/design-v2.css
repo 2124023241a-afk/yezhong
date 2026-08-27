@@ -10105,3 +10105,24 @@ button.cons-project-card {
   font-size: 12.5px !important;
   line-height: 1.7 !important;
 }
+
+/* ============================================================
+   2026-08-27 業種カードの比例統一（等高・タグライン2行固定）
+   ============================================================ */
+.board-card {
+  min-height: 104px !important;
+}
+.board-body {
+  flex: 1;
+  min-width: 0;
+}
+.board-body small {
+  min-height: 43px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.board-body em {
+  margin-top: 8px;
+}
