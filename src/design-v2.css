@@ -10075,7 +10075,7 @@ button.log-fare-btn {
 }
 button.board-card,
 button.cons-project-card {
-  padding: 16px 18px !important;
+  padding: 20px 24px !important;
 }
 button.recent-chip,
 button.catalog-row {
@@ -10090,7 +10090,18 @@ button.beta-banner-cta {
 }
 button.board-card {
   border-radius: 14px !important;
+  gap: 16px !important;
 }
 button.cons-project-card {
   border-radius: 14px !important;
+}
+.board-body {
+  gap: 5px !important;
+}
+.board-body strong {
+  font-size: 15px !important;
+}
+.board-body small {
+  font-size: 12.5px !important;
+  line-height: 1.7 !important;
 }
