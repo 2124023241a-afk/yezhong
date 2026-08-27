@@ -8193,6 +8193,80 @@ textarea:focus-visible,
   font-size: 10px;
   color: var(--text-muted);
 }
+
+/* ---- トップナビ「業種」ドロップダウン（全ボード統一入口） ---- */
+.topnav-board {
+  position: relative;
+}
+.board-trigger {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+.board-chevron {
+  transition: transform 0.16s ease;
+}
+.board-chevron.open {
+  transform: rotate(180deg);
+}
+.board-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 252px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: polishModalIn 0.14s ease-out;
+}
+.board-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px !important;
+  border-radius: 8px !important;
+  color: var(--text) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  text-align: left;
+}
+.board-menu-item:hover {
+  background: var(--surface-hover) !important;
+}
+.board-menu-item.current {
+  background: var(--accent-soft) !important;
+  color: var(--accent-strong) !important;
+}
+.board-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  flex-shrink: 0;
+}
+.board-menu-name {
+  flex: 1;
+}
+.board-menu-item em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--cta);
+}
+.board-menu-item em.muted {
+  color: var(--text-muted);
+}
 .care-check-table {
   border: 1px solid var(--border);
   border-radius: 12px;

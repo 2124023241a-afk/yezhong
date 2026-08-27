@@ -88,6 +88,7 @@ const ja = {
   shareToolDesc: "アップロード不要・端末内で完結する請求書・領収書AI",
   shareCopied: "リンクをコピーしました",
   boardsTitle: "業種で選ぶ",
+  navBoards: "業種",
   boardsDesc: "ご自身の業種のボードを選んでご利用ください。どのボードもファイルは端末内で完結します。",
   boardAvailable: "利用可能",
   boardPlanned: "準備中",
