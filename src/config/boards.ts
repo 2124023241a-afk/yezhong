@@ -66,7 +66,7 @@ export const BOARDS: BoardConfig[] = [
     name: "介護事業所版",
     tagline: "領収書・加算資料の整理と請求漏れ防止",
     desc: "介護事業所向け。領収書のデータ化、加算要件チェック、請求資料の整理。端末内で完結するため利用者情報は端末から出ません。",
-    status: "planned",
+    status: "beta",
     docTypes: ["領収書", "加算資料", "明細書"],
     exports: ["CSV", "Excel"],
     reports: ["経費台账", "加算チェックリスト"],
@@ -121,7 +121,7 @@ export function routeForBoard(board: BoardConfig): string | null {
   const map: Record<BoardId, string> = {
     accounting: "invoice",
     construction: "construction",
-    care: "invoice",
+    care: "care",
     logistics: "invoice",
     retail: "invoice",
   };

@@ -16,6 +16,7 @@ import FeedbackModal from './components/FeedbackModal';
 import PricingPage from './components/PricingPage';
 import PricingModal from './components/PricingModal';
 import ConstructionWorkspace from './app/construction/ConstructionWorkspace';
+import CareWorkspace from './app/care/CareWorkspace';
 import LegalPage from './components/LegalPage';
 import PrivacyPage from './components/PrivacyPage';
 import { DEMO_PRO_ENABLED, TOKEN_PACK_CONVERSIONS } from './config/billing';
@@ -95,6 +96,7 @@ const STATIC_ROUTES: Record<string, string | null> = {
   "/invoice": "invoice",
   "/create": "create",
   "/construction": "construction",
+  "/care": "care",
 };
 
 function parseHash(): string | null {
@@ -110,7 +112,7 @@ function parseHash(): string | null {
 
 function activeToHash(active: string | null): string {
   if (!active) return "#/";
-  if (active === "pricing" || active === "legal" || active === "privacy" || active === "invoice" || active === "create" || active === "construction") return "#/" + active;
+  if (active === "pricing" || active === "legal" || active === "privacy" || active === "invoice" || active === "create" || active === "construction" || active === "care") return "#/" + active;
   return "#/tool/" + active;
 }
 
@@ -558,6 +560,11 @@ function AppInner() {
               <div>
                 <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
                 <ConstructionWorkspace onOpenCreator={() => navigate('create')} />
+              </div>
+            ) : active === 'care' ? (
+              <div>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <CareWorkspace />
               </div>
             ) : active === 'legal' ? (
               <div>
