@@ -14,6 +14,7 @@ import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import RecycleBin from "../../components/RecycleBin";
+import BoardOcrButton from "../../components/BoardOcrButton";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 
@@ -506,6 +507,16 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
               <label>{t("logNotes")}
                 <textarea value={tpNotes} onChange={(e) => setTpNotes(e.target.value)} rows={2} />
               </label>
+              <div className="cons-capture-actions">
+                <BoardOcrButton
+                  label={t("logOcrCapture")}
+                  onResult={(r) => {
+                    if (r.clientName) setTpClient(r.clientName);
+                    if (r.amount) setTpFare(String(r.amount));
+                    if (r.date) setTpDate(r.date);
+                  }}
+                />
+              </div>
             </div>
             <div className="cons-modal-actions">
               <button className="cons-btn ghost" onClick={() => setTripModal(false)}>{t("logCancel")}</button>

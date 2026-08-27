@@ -13,6 +13,7 @@ import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import RecycleBin from "../../components/RecycleBin";
+import BoardOcrButton from "../../components/BoardOcrButton";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 
@@ -400,6 +401,16 @@ export default function RetailWorkspace() {
               <label>{t("retailNote")}
                 <textarea value={exNote} onChange={(e) => setExNote(e.target.value)} rows={2} />
               </label>
+              <div className="cons-capture-actions">
+                <BoardOcrButton
+                  label={t("retailOcrCapture")}
+                  onResult={(r) => {
+                    if (r.clientName) setExVendor(r.clientName);
+                    if (r.amount) setExAmount(String(r.amount));
+                    if (r.date) setExDate(r.date);
+                  }}
+                />
+              </div>
             </div>
             <div className="cons-modal-actions">
               <button className="cons-btn ghost" onClick={() => setModal(false)}>{t("retailCancel")}</button>

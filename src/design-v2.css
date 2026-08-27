@@ -10173,6 +10173,14 @@ button.topnav-search:hover {
   color: var(--text-muted);
   font-size: 11.5px;
 }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
 
 /* ============================================================
    2026-08-27 padding 回復: 中和(padding:0!important)による
