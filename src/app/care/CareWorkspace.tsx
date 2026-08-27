@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, Calendar, Check, ClipboardList, Download, FileText,
   HeartPulse, Pencil, Plus, Save, Stethoscope, Trash2, UserRound, Users, X, XCircle, Clock,
@@ -13,6 +13,7 @@ import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 
 const SERVICE_LABELS: Record<CareServiceType, string> = {
   home: "訪問介護",
@@ -33,7 +34,8 @@ function downloadCsv(filename: string, content: string) {
 
 function csvCell(v: string | number): string {
   const s = String(v);
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const safe = /^[=+@]/.test(s) || /^-(?![0-9])/.test(s) ? "'" + s : s;
+  return /[",\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
 }
 
 function todayStr(): string {
@@ -79,11 +81,19 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
   const [rMinutes, setRMinutes] = useState("30");
   const [rContent, setRContent] = useState("");
 
-  const persistTimer = useRef<number | null>(null);
-  const persist = useCallback((fn: () => Promise<void>) => {
-    if (persistTimer.current) window.clearTimeout(persistTimer.current);
-    persistTimer.current = window.setTimeout(() => void fn(), 120);
+  const saveClients = useCallback((c: CareClient[]) => {
+    void saveClientsAsync(c).catch((err) => console.warn("care save failed", err));
   }, []);
+  const saveRecords = useCallback((r: CareRecord[]) => {
+    void saveRecordsAsync(r).catch((err) => console.warn("care records save failed", err));
+  }, []);
+  const saveChecks = useCallback((c: CareCheck[]) => {
+    void saveChecksAsync(c).catch((err) => console.warn("care checks save failed", err));
+  }, []);
+
+  useDebouncedPersist(loaded, clients, saveClients);
+  useDebouncedPersist(loaded, records, saveRecords);
+  useDebouncedPersist(loaded, checks, saveChecks);
 
   useEffect(() => {
     let alive = true;
@@ -100,16 +110,6 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
       alive = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (loaded) persist(() => saveClientsAsync(clients));
-  }, [clients, loaded, persist]);
-  useEffect(() => {
-    if (loaded) persist(() => saveRecordsAsync(records));
-  }, [records, loaded, persist]);
-  useEffect(() => {
-    if (loaded) persist(() => saveChecksAsync(checks));
-  }, [checks, loaded, persist]);
 
   const selectedClient = useMemo(() => clients.find((c) => c.id === selectedClientId) ?? null, [clients, selectedClientId]);
   const clientRecords = useMemo(

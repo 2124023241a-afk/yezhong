@@ -14,6 +14,7 @@ import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 
 type Tab = "overview" | "photos" | "logs";
 
@@ -47,7 +48,8 @@ function downloadCsv(filename: string, content: string) {
 
 function csvCell(v: string | number): string {
   const s = String(v);
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const safe = /^[=+@]/.test(s) || /^-(?![0-9])/.test(s) ? "'" + s : s;
+  return /[",\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
 }
 
 interface Props {
@@ -114,29 +116,20 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
     };
   }, []);
 
-  // ---- persist (debounced) ----
-  const persistTimer = useRef<number | null>(null);
-  const persist = useCallback((fn: () => Promise<void>) => {
-    if (persistTimer.current) window.clearTimeout(persistTimer.current);
-    persistTimer.current = window.setTimeout(() => {
-      void fn();
-    }, 120);
+  // ---- persist (per-collection debounce + flush on unmount) ----
+  const saveProjects = useCallback((p: ConstructionProject[]) => {
+    void saveProjectsAsync(p).catch((err) => console.warn("construction save failed", err));
+  }, []);
+  const savePhotos = useCallback((p: ConstructionPhoto[]) => {
+    void savePhotosAsync(p).catch((err) => console.warn("construction photos save failed", err));
+  }, []);
+  const saveLogs = useCallback((l: ConstructionLog[]) => {
+    void saveLogsAsync(l).catch((err) => console.warn("construction logs save failed", err));
   }, []);
 
-  useEffect(() => {
-    if (!loaded) return;
-    persist(() => saveProjectsAsync(projects));
-  }, [projects, loaded, persist]);
-
-  useEffect(() => {
-    if (!loaded) return;
-    persist(() => savePhotosAsync(photos));
-  }, [photos, loaded, persist]);
-
-  useEffect(() => {
-    if (!loaded) return;
-    persist(() => saveLogsAsync(logs));
-  }, [logs, loaded, persist]);
+  useDebouncedPersist(loaded, projects, saveProjects);
+  useDebouncedPersist(loaded, photos, savePhotos);
+  useDebouncedPersist(loaded, logs, saveLogs);
 
   const selected = useMemo(
     () => projects.find((p) => p.id === selectedId) ?? null,

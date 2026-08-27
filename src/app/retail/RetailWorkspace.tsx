@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Banknote, Calculator, CreditCard, Download, Landmark, Plus,
   Receipt, Save, ShoppingBag, Trash2, Wallet, X, Calendar,
@@ -10,6 +10,7 @@ import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 
 type Tab = "list" | "summary";
 
@@ -33,7 +34,8 @@ function downloadCsv(filename: string, content: string) {
 
 function csvCell(v: string | number): string {
   const s = String(v);
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const safe = /^[=+@]/.test(s) || /^-(?![0-9])/.test(s) ? "'" + s : s;
+  return /[",\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
 }
 
 const yen = (n: number) => n.toLocaleString("ja-JP") + "円";
@@ -82,11 +84,11 @@ export default function RetailWorkspace() {
   const [exVendor, setExVendor] = useState("");
   const [exNote, setExNote] = useState("");
 
-  const persistTimer = useRef<number | null>(null);
-  const persist = useCallback((fn: () => Promise<void>) => {
-    if (persistTimer.current) window.clearTimeout(persistTimer.current);
-    persistTimer.current = window.setTimeout(() => void fn(), 120);
+  const saveExpenses = useCallback((e: RetailExpense[]) => {
+    void saveExpensesAsync(e).catch((err) => console.warn("retail save failed", err));
   }, []);
+
+  useDebouncedPersist(loaded, expenses, saveExpenses);
 
   useEffect(() => {
     let alive = true;
@@ -101,10 +103,6 @@ export default function RetailWorkspace() {
       alive = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (loaded) persist(() => saveExpensesAsync(expenses));
-  }, [expenses, loaded, persist]);
 
   const board = boardById("retail");
 

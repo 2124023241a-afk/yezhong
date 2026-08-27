@@ -300,6 +300,10 @@ export default function InvoiceWorkspace() {
       setCustomCategoryMap(loadedCustomCategories);
       setActiveClientId(loadedClients[0]?.id || DEFAULT_CLIENT_ID);
       setDataReady(true);
+    }).catch((err) => {
+      console.error("invoice data load failed", err);
+      if (cancelled) return;
+      setDataReady(true);
     });
     return () => {
       cancelled = true;

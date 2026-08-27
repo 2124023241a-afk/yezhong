@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   BookmarkPlus,
@@ -303,6 +303,71 @@ export default function InvoiceCreator() {
     );
   }, [industryId]);
 
+  const isDraftEmpty = (draft: InvoiceDraft): boolean =>
+    !draft.clientName && !draft.issuer && draft.rows.every((r) => !r.itemName && !r.unitPrice);
+
+  // ボードからの要求書プリフィル。既存の空でない草稿は上書きせず、新しい草稿を作る。
+  const applyBoardPrefill = useCallback(
+    (payload: BoardRequestPrefill): { needsSelect: string | null } => {
+      const first = drafts[0];
+      const existing = first?.draft;
+      if (!existing || !isDraftEmpty(existing)) {
+        const id = newDraftId();
+        const base = applyCompanyProfile(emptyDraft(), initialCompanyProfile);
+        const notes = [payload.notes, payload.name].filter(Boolean).join("\n");
+        const prefillRows = payload.rows;
+        const hasRows = !!prefillRows && prefillRows.length > 0;
+        const entry: StoredDraft = {
+          id,
+          name: (payload.name ? payload.name : "新規請求書") + " 請求書",
+          updatedAt: new Date().toISOString(),
+          draft: {
+            ...base,
+            clientName: payload.client || base.clientName,
+            notes: notes || base.notes,
+            rows: hasRows
+              ? prefillRows.map((r) => ({
+                  ...base.rows[0],
+                  itemName: r.itemName || "",
+                  quantity: Number(r.quantity) || 1,
+                  unitPrice: Number(r.unitPrice) || 0,
+                }))
+              : base.rows,
+          },
+        };
+        setDrafts((prev) => [entry, ...prev]);
+        return { needsSelect: id };
+      }
+      const notes = [payload.notes, payload.name].filter(Boolean).join("\n");
+      const prefillRows = payload.rows;
+      const hasRows = !!prefillRows && prefillRows.length > 0;
+      setDrafts((prev) =>
+        prev.map((entry, idx) => {
+          if (idx !== 0) return entry;
+          return {
+            ...entry,
+            name: (payload.name ? payload.name : entry.name) + " 請求書",
+            draft: {
+              ...existing,
+              clientName: payload.client || existing.clientName,
+              notes: notes || existing.notes,
+              rows: hasRows
+                ? prefillRows.map((r) => ({
+                    ...existing.rows[0],
+                    itemName: r.itemName || "",
+                    quantity: Number(r.quantity) || 1,
+                    unitPrice: Number(r.unitPrice) || 0,
+                  }))
+                : existing.rows,
+            },
+          };
+        })
+      );
+      return { needsSelect: null };
+    },
+    [drafts, initialCompanyProfile]
+  );
+
   useEffect(() => {
     // ボード（物流・介護等）から来た要求書プリフィル（取引先・備考・行）。
     let payload: BoardRequestPrefill | null = null;
@@ -314,33 +379,9 @@ export default function InvoiceCreator() {
     try {
       sessionStorage.removeItem("ft-board-request");
     } catch {}
-    setDrafts((prev) =>
-      prev.map((entry, idx) => {
-        if (idx !== 0) return entry;
-        const existing = entry.draft;
-        const notes = [payload.notes, payload.name].filter(Boolean).join("\n");
-        const prefillRows = payload.rows;
-        const hasRows = !!prefillRows && prefillRows.length > 0;
-        return {
-          ...entry,
-          name: (payload.name ? payload.name : entry.name) + " 請求書",
-          draft: {
-            ...existing,
-            clientName: payload.client || existing.clientName,
-            notes: notes || existing.notes,
-            rows: hasRows
-              ? prefillRows.map((r) => ({
-                  ...existing.rows[0],
-                  itemName: r.itemName || "",
-                  quantity: Number(r.quantity) || 1,
-                  unitPrice: Number(r.unitPrice) || 0,
-                }))
-              : existing.rows,
-          },
-        };
-      })
-    );
-  }, []);
+    const { needsSelect } = applyBoardPrefill(payload);
+    if (needsSelect) setActiveId(needsSelect);
+  }, [applyBoardPrefill]);
 
   useEffect(() => {
     // 建設業ボードから来た工事情報を初期草稿へ反映（取引先・備考）。
@@ -353,25 +394,16 @@ export default function InvoiceCreator() {
     try {
       sessionStorage.removeItem("ft-cons-request");
     } catch {}
-    setDrafts((prev) =>
-      prev.map((entry, idx) => {
-        if (idx !== 0) return entry;
-        const existing = entry.draft;
-        const notes = ["【工事】" + (payload?.name || ""), payload?.site ? "現場：" + payload.site : ""]
-          .filter(Boolean)
-          .join("\n");
-        return {
-          ...entry,
-          name: (payload?.name ? payload.name : entry.name) + " 請求書",
-          draft: {
-            ...existing,
-            clientName: payload?.client || existing.clientName,
-            notes: notes || existing.notes,
-          },
-        };
-      })
-    );
-  }, []);
+    const mapped: BoardRequestPrefill = {
+      client: payload.client,
+      name: payload.name,
+      notes: ["【工事】" + (payload.name || ""), payload.site ? "現場：" + payload.site : ""]
+        .filter(Boolean)
+        .join("\n"),
+    };
+    const { needsSelect } = applyBoardPrefill(mapped);
+    if (needsSelect) setActiveId(needsSelect);
+  }, [applyBoardPrefill]);
 
   useEffect(() => {
     let cancelled = false;
@@ -402,6 +434,28 @@ export default function InvoiceCreator() {
     }, 350);
     setSaved(false);
     return () => window.clearTimeout(timer);
+  }, [drafts]);
+
+  // 画面遷移やタブを閉じる直前でも最後の編�集を確実に保存する。
+  useEffect(() => {
+    const draftsRef = { current: drafts };
+    draftsRef.current = drafts;
+    const flush = () => {
+      try {
+        localStorage.setItem(DRAFT_LIST_KEY, JSON.stringify(draftsRef.current));
+        localStorage.removeItem(LEGACY_DRAFT_KEY);
+      } catch {}
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      flush();
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [drafts]);
 
   useEffect(() => {

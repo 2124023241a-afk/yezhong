@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, Download, FileText, Plus,
   Save, Trash2, Truck, UserRound, Users, Wrench, X, Banknote, Route, Fuel,
@@ -12,6 +12,7 @@ import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 
 type Tab = "vehicles" | "trips" | "summary";
 
@@ -35,7 +36,8 @@ function downloadCsv(filename: string, content: string) {
 
 function csvCell(v: string | number): string {
   const s = String(v);
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const safe = /^[=+@]/.test(s) || /^-(?![0-9])/.test(s) ? "'" + s : s;
+  return /[",\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
 }
 
 const yen = (n: number) => n.toLocaleString("ja-JP") + "円";
@@ -70,11 +72,15 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
   const [tpFare, setTpFare] = useState("");
   const [tpNotes, setTpNotes] = useState("");
 
-  const persistTimer = useRef<number | null>(null);
-  const persist = useCallback((fn: () => Promise<void>) => {
-    if (persistTimer.current) window.clearTimeout(persistTimer.current);
-    persistTimer.current = window.setTimeout(() => void fn(), 120);
+  const saveVehicles = useCallback((v: LogisticsVehicle[]) => {
+    void saveVehiclesAsync(v).catch((err) => console.warn("logistics vehicles save failed", err));
   }, []);
+  const saveTrips = useCallback((tr: LogisticsTrip[]) => {
+    void saveTripsAsync(tr).catch((err) => console.warn("logistics trips save failed", err));
+  }, []);
+
+  useDebouncedPersist(loaded, vehicles, saveVehicles);
+  useDebouncedPersist(loaded, trips, saveTrips);
 
   useEffect(() => {
     let alive = true;
@@ -90,13 +96,6 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
       alive = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (loaded) persist(() => saveVehiclesAsync(vehicles));
-  }, [vehicles, loaded, persist]);
-  useEffect(() => {
-    if (loaded) persist(() => saveTripsAsync(trips));
-  }, [trips, loaded, persist]);
 
   const board = boardById("logistics");
 
@@ -136,6 +135,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
   };
   const deleteVehicle = (id: string) => {
     setVehicles((prev) => prev.filter((v) => v.id !== id));
+    setTrips((prev) => prev.filter((tr) => tr.vehicleId !== id));
     toast("success", t("logDeleted"));
   };
 
