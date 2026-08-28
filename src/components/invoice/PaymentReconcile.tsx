@@ -1,8 +1,10 @@
 import { useRef, useState } from "react";
-import { Check, Download, Upload, X } from "lucide-react";
+import { Check, Download, Plug, Upload, X } from "lucide-react";
 import type { InvoiceItem } from "../../lib/invoice/types";
-import { autoReconcile, buildReconcileCsv, parseBankCsv, type ReconcileMatch } from "../../lib/invoice/payment";
+import { autoReconcile, buildReconcileCsv, parseBankCsv, type BankRow, type ReconcileMatch } from "../../lib/invoice/payment";
+import { fetchBankRowsFromApi, loadApiSyncConfig } from "../../lib/apiSync";
 import type { InvoiceT } from "./InvoiceHeader";
+import { useToast } from "../useToast";
 
 interface Props {
   t: InvoiceT;
@@ -13,6 +15,7 @@ interface Props {
 
 // 入金消込: 銀行明細CSVを読み込み、未収請求と自動照合して入金済みにする。
 export default function PaymentReconcile({ t, items, onApply, onClose }: Props) {
+  const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [matched, setMatched] = useState<ReconcileMatch[]>([]);
@@ -26,13 +29,41 @@ export default function PaymentReconcile({ t, items, onApply, onClose }: Props) 
     try {
       const text = await file.text();
       const rows = parseBankCsv(text);
-      const result = autoReconcile(items, rows);
-      setMatched(result.matched);
-      setUnmatched(result.unmatched);
+      applyRows(rows);
       setFileName(file.name);
       setApplied(false);
     } catch (err) {
       console.error(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const applyRows = (rows: BankRow[]) => {
+    const result = autoReconcile(items, rows);
+    setMatched(result.matched);
+    setUnmatched(result.unmatched);
+  };
+
+  const fetchFromApi = async () => {
+    const cfg = loadApiSyncConfig();
+    if (!cfg) {
+      toast("info", t("paymentBankNotConfigured"));
+      return;
+    }
+    setBusy(true);
+    try {
+      const rows = await fetchBankRowsFromApi(cfg);
+      if (!rows.length) {
+        toast("info", t("paymentBankNoData"));
+        return;
+      }
+      applyRows(rows.map((r) => ({ date: r.date, amount: r.amount, name: r.name || "" })));
+      setFileName("自托管API");
+      setApplied(false);
+    } catch (err) {
+      console.error(err);
+      toast("error", t("paymentBankFetchError"));
     } finally {
       setBusy(false);
     }
@@ -65,6 +96,9 @@ export default function PaymentReconcile({ t, items, onApply, onClose }: Props) 
           <div className="cons-capture-actions">
             <button type="button" className="cons-capture-btn" disabled={busy} onClick={() => inputRef.current?.click()}>
               <Upload size={15} /> {t("reconcileUpload")}
+            </button>
+            <button type="button" className="cons-capture-btn" disabled={busy} onClick={() => void fetchFromApi()}>
+              <Plug size={15} /> {t("paymentBankFetch")}
             </button>
             <input ref={inputRef} type="file" accept=".csv,.txt,text/csv" hidden onChange={(e) => void handleFile(e.target.files?.[0])} />
           </div>

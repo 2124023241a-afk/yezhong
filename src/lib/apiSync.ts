@@ -53,6 +53,20 @@ export async function healthApiSync(cfg: ApiSyncConfig): Promise<{ ok: boolean; 
   return (await res.json()) as { ok: boolean; boards: string[] };
 }
 
+export interface BankRowDto {
+  date: string;
+  amount: number;
+  name?: string;
+}
+
+// 自托管サーバーに登録された銀行明細（Moneytree LINK 等の代理取込）を取得する。
+export async function fetchBankRowsFromApi(cfg: ApiSyncConfig): Promise<BankRowDto[]> {
+  const res = await fetch(base(cfg.url) + "/api/bank/latest", { headers: { "X-API-Token": cfg.token } });
+  if (!res.ok) throw new Error(`銀行データ取得に失敗 (${res.status})`);
+  const json = (await res.json()) as { rows?: BankRowDto[] };
+  return Array.isArray(json.rows) ? json.rows : [];
+}
+
 export const API_EXPORT_BOARDS = [
   { id: "invoice", label: "会計", hint: "items" },
   { id: "construction", label: "建設", hint: "projects" },

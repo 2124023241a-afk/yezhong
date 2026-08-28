@@ -69,6 +69,32 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.method === "POST" && url.pathname === "/api/bank/import") {
+    if (!authed) return send(401, { error: "unauthorized" });
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      try {
+        const parsed = JSON.parse(body);
+        const rows = Array.isArray(parsed.rows) ? parsed.rows : parsed;
+        latest = latest || {};
+        latest.bank = rows;
+        send(200, { ok: true, count: Array.isArray(rows) ? rows.length : 0 });
+      } catch {
+        send(400, { error: "invalid json" });
+      }
+    });
+    return;
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/bank/latest") {
+    if (!authed) return send(401, { error: "unauthorized" });
+    const rows = latest ? latest.bank : null;
+    if (!Array.isArray(rows)) return send(404, { error: "no bank data" });
+    send(200, { rows });
+    return;
+  }
+
   if (req.method === "GET" && url.pathname === "/api/health") {
     return send(200, { ok: true, boards: latest ? Object.keys(latest) : [] });
   }
