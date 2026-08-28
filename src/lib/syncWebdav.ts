@@ -43,11 +43,18 @@ function normalizeBase(url: string): string {
   return url.endsWith("/") ? url : url + "/";
 }
 
+function utf8Base64(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
 async function dav(url: string, cfg: WebdavConfig, method: string, headers: Record<string, string> = {}, body?: BodyInit): Promise<Response> {
   const res = await fetch(url, {
     method,
     headers: {
-      Authorization: "Basic " + btoa(`${cfg.user}:${cfg.pass}`),
+      Authorization: "Basic " + utf8Base64(`${cfg.user}:${cfg.pass}`),
       ...headers,
     },
     body,

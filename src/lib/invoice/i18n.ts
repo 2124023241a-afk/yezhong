@@ -339,6 +339,8 @@ const ja = {
   paymentBankNotConfigured: "先に「API連携」でサーバー設定を行ってください。",
   paymentBankNoData: "サーバーに銀行データがありません。",
   paymentBankFetchError: "銀行データの取得に失敗しました。",
+  auditExport: "監査証跡CSV",
+  auditExported: "監査証跡を書き出しました",
   paid: "入金済み",
   unpaid: "未入金",
   issuerMaster: "発行元マスタ",

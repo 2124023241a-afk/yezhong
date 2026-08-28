@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCheck, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, Server, Sparkles, Table2, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, Server, ShieldCheck, Sparkles, Table2, Upload, X } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
@@ -155,6 +155,7 @@ import ApiSyncModal from "../../components/ApiSyncModal";
 import AiSettingsModal from "../../components/AiSettingsModal";
 import { cloudAiExtract, loadAiConfig, type AiConfig } from "../../lib/cloudAi";
 import { backupDue } from "../../lib/backupAll";
+import { stampItems, exportAuditCsv } from "../../lib/invoice/auditTrail";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
 import CompliancePanel from "../../components/invoice/CompliancePanel";
@@ -404,7 +405,13 @@ export default function InvoiceWorkspace() {
     toast("success", t("sampleRemoved"));
   }, [t, toast]);
 
-  useDebouncedPersist(dataReady, items, (next) => void saveInvoiceItemsAsync(next));
+  const persistItems = useCallback((next: InvoiceItem[]) => {
+    void stampItems(next)
+      .then((stamped) => saveInvoiceItemsAsync(stamped))
+      .catch((err) => console.error("audit persist failed", err));
+  }, []);
+
+  useDebouncedPersist(dataReady, items, persistItems);
   useDebouncedPersist(dataReady, batches, (next) => void saveInvoiceBatchesAsync(next));
   useDebouncedPersist(dataReady, clients, (next) => void saveInvoiceClientsAsync(next));
 
@@ -980,6 +987,19 @@ export default function InvoiceWorkspace() {
     toast("success", t("reconcileApplied"));
     trackEvent("invoice_reconcile", { count: matches.length });
   }, [setReconcileOpen, t, toast]);
+
+  const exportAudit = useCallback(() => {
+    const csv = exportAuditCsv(clientAllItems);
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `監査証跡-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast("success", t("auditExported"));
+    trackEvent("invoice_audit_export");
+  }, [clientAllItems, t, toast]);
 
   const confirmHighConfidence = useCallback(() => {
     const targetIds = new Set(clientItems.map((item) => item.id));
@@ -1934,6 +1954,9 @@ export default function InvoiceWorkspace() {
         </button>
         <button type="button" className={"btn-secondary" + (aiConfig?.enabled ? " ai-on" : "")} onClick={() => setAiSettingsOpen(true)}>
           <Cpu size={14} /> {t("aiShort")}{aiConfig?.enabled ? " ✓" : ""}
+        </button>
+        <button type="button" className="btn-secondary" onClick={exportAudit}>
+          <ShieldCheck size={14} /> {t("auditExport")}
         </button>
       </div>
       {backupDue() && !backupRemindDismissed && (

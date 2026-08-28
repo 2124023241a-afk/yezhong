@@ -8,8 +8,25 @@
 const http = require("http");
 const PORT = Number(process.env.API_PORT || 4174);
 const TOKEN = process.env.API_TOKEN || "dev-token";
+const MAX_BODY_BYTES = 64 * 1024 * 1024;
 
 let latest = null;
+
+function readBody(req, res, cb) {
+  let body = "";
+  let size = 0;
+  req.on("data", (c) => {
+    size += c.length;
+    if (size > MAX_BODY_BYTES) {
+      res.writeHead(413, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: "payload too large" }));
+      req.destroy();
+      return;
+    }
+    body += c;
+  });
+  req.on("end", () => cb(body));
+}
 
 function toCsv(rows) {
   if (!Array.isArray(rows) || !rows.length) return "";
@@ -46,9 +63,7 @@ const server = http.createServer((req, res) => {
 
   if (req.method === "POST" && url.pathname === "/api/sync") {
     if (!authed) return send(401, { error: "unauthorized" });
-    let body = "";
-    req.on("data", (c) => (body += c));
-    req.on("end", () => {
+    readBody(req, res, (body) => {
       try {
         const parsed = JSON.parse(body);
         latest = parsed;
@@ -71,9 +86,7 @@ const server = http.createServer((req, res) => {
 
   if (req.method === "POST" && url.pathname === "/api/bank/import") {
     if (!authed) return send(401, { error: "unauthorized" });
-    let body = "";
-    req.on("data", (c) => (body += c));
-    req.on("end", () => {
+    readBody(req, res, (body) => {
       try {
         const parsed = JSON.parse(body);
         const rows = Array.isArray(parsed.rows) ? parsed.rows : parsed;

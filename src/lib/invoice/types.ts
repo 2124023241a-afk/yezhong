@@ -102,6 +102,7 @@ export interface InvoiceItem {
   paymentStatus?: "unpaid" | "paid";
   paidDate?: string;
   paidSource?: string;
+  audit?: { hash: string; prevHash: string; contentHash: string; ts: string; op: string };
   issuerMasterApplied?: InvoiceFieldKey[];
   qualityHint?: string;
   detailRows?: InvoiceDetailRow[];
