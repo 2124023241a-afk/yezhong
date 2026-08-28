@@ -819,6 +819,59 @@ button.home-status-cta:hover {
   color: var(--text-muted);
   font-size: 13px;
 }
+.why-section {
+  max-width: 1120px;
+  margin: 0 auto 28px;
+}
+.why-head {
+  margin-bottom: 16px;
+}
+.why-head h2 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.why-head p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+.why-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+.why-card {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.why-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.why-card h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.why-card p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.65;
+}
 
 .catalog-group {
   break-inside: avoid;

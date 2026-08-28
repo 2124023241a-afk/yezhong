@@ -400,6 +400,31 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         </div>
       </section>
 
+      <section className="pricing-privacy">
+        <h3>{t("compareVsCloudTitle")}</h3>
+        <p className="pricing-privacy-note">{t("compareVsCloudNote")}</p>
+        <div className="compare-table">
+          <div className="compare-row head">
+            <span>{t("feature")}</span>
+            <span>{t("compareVsCloudOurs")}</span>
+            <span>{t("compareVsCloudThey")}</span>
+          </div>
+          {[
+            [t("compareVsCloudProcessing"), t("compareVsCloudProcOurs"), t("compareVsCloudProcThey")],
+            [t("compareVsCloudData"), t("compareVsCloudDataOurs"), t("compareVsCloudDataThey")],
+            [t("compareVsCloudSystem"), t("compareVsCloudSystemOurs"), t("compareVsCloudSystemThey")],
+            [t("compareVsCloudPrivacy"), t("compareVsCloudPrivacyOurs"), t("compareVsCloudPrivacyThey")],
+            [t("compareVsCloudCost"), t("compareVsCloudCostOurs"), t("compareVsCloudCostThey")],
+          ].map(([feature, ours, they]) => (
+            <div key={feature} className="compare-row">
+              <span>{feature}</span>
+              <span className="privacy-ours"><Check size={12} /> {ours}</span>
+              <span className="privacy-cloud">{they}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section className="pricing-faq">
         <h3>{t("paymentNotes")}</h3>
         <p>{t("paymentNote1")}</p>

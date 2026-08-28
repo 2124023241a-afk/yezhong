@@ -5,6 +5,7 @@ import { useToast } from "./useToast";
 import BoardSelector from "./BoardSelector";
 import type { BoardConfig } from "../config/boards";
 import SharedFiles from "./SharedFiles";
+import WhySection from "./WhySection";
 
 const TOOL_GROUPS: Record<string, string> = {
   docx2pdf: "pdf",
@@ -210,6 +211,8 @@ export default function Home({
       )}
 
       <SharedFiles />
+
+      <WhySection />
 
       <div className="catalog-section-head">
         <h2>{t("toolsSection")}</h2>
