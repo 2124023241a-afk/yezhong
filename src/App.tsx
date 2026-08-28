@@ -19,6 +19,7 @@ import ConstructionWorkspace from './app/construction/ConstructionWorkspace';
 import CareWorkspace from './app/care/CareWorkspace';
 import LogisticsWorkspace from './app/logistics/LogisticsWorkspace';
 import RetailWorkspace from './app/retail/RetailWorkspace';
+import FreeOcrPage from './app/ocr/FreeOcrPage';
 import LegalPage from './components/LegalPage';
 import PrivacyPage from './components/PrivacyPage';
 import { DEMO_PRO_ENABLED, TOKEN_PACK_CONVERSIONS } from './config/billing';
@@ -115,6 +116,7 @@ const STATIC_ROUTES: Record<string, string | null> = {
   "/care": "care",
   "/logistics": "logistics",
   "/retail": "retail",
+  "/ocr-free": "ocr-free",
 };
 
 function parseHash(): string | null {
@@ -130,7 +132,7 @@ function parseHash(): string | null {
 
 function activeToHash(active: string | null): string {
   if (!active) return "#/";
-  if (active === "pricing" || active === "legal" || active === "privacy" || active === "invoice" || active === "create" || active === "construction" || active === "care" || active === "logistics" || active === "retail") return "#/" + active;
+  if (active === "pricing" || active === "legal" || active === "privacy" || active === "invoice" || active === "create" || active === "construction" || active === "care" || active === "logistics" || active === "retail" || active === "ocr-free") return "#/" + active;
   return "#/tool/" + active;
 }
 
@@ -572,6 +574,7 @@ function AppInner() {
                 onInvoice={() =>navigate('invoice')}
                 onCreate={() =>navigate('create')}
                 onPrivacy={() =>navigate('privacy')}
+                onFreeOcr={() => navigate('ocr-free')}
                 onQuickCapture={() => {
                   try {
                     sessionStorage.setItem("ft-open-camera", "1");
@@ -640,6 +643,8 @@ function AppInner() {
                 <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
                 <RetailWorkspace />
               </div>
+            ) : active === 'ocr-free' ? (
+              <FreeOcrPage />
             ) : active === 'legal' ? (
               <div>
                 <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>

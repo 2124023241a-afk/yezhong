@@ -1,4 +1,4 @@
-import { ArrowRight, Camera, Layers, Plus, Share2, ShieldCheck } from "lucide-react";
+import { ArrowRight, Camera, Layers, Plus, ScanText, Share2, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAppLocale } from "./useAppLocale";
 import { useToast } from "./useToast";
@@ -43,6 +43,7 @@ interface Props {
   onInvoice: () => void;
   onCreate: () => void;
   onPrivacy: () => void;
+  onFreeOcr: () => void;
   onQuickCapture: () => void;
   onOpenBoard: (board: BoardConfig) => void;
   proRemaining: number;
@@ -61,6 +62,7 @@ export default function Home({
   onUpgrade,
   onCreate,
   onPrivacy,
+  onFreeOcr,
   onQuickCapture,
   onOpenBoard,
   proRemaining,
@@ -150,6 +152,10 @@ export default function Home({
             <button className="home-utility-btn" type="button" onClick={onQuickCapture}>
               <Camera size={14} />
               <span>{t("captureEntry")}</span>
+            </button>
+            <button className="home-utility-btn" type="button" onClick={onFreeOcr}>
+              <ScanText size={14} />
+              <span>{t("freeOcrShort")}</span>
             </button>
             <button className="home-utility-btn" type="button" onClick={() => void shareHandler()}>
               <Share2 size={14} />
