@@ -14,6 +14,7 @@ import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
 import BoardOcrButton from "../../components/BoardOcrButton";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
@@ -321,6 +322,8 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
       </div>
 
       <BetaTrialBanner boardId="logistics" count={vehicles.length + trips.length} />
+
+      <OnboardStrip boardId="logistics" title={t("logOnboardTitle")} steps={[t("logAddTrip"), t("logByDriver"), t("logCreateInvoice")]} />
 
       <div className="cons-tabs">
         {([

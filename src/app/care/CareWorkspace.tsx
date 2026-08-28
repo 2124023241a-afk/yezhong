@@ -13,6 +13,7 @@ import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { detectBonusFromRecords } from "../../lib/care/bonusDetect";
@@ -313,6 +314,8 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
       </div>
 
       <BetaTrialBanner boardId="care" count={clients.length + records.length} />
+
+      <OnboardStrip boardId="care" title={t("careOnboardTitle")} steps={[t("careNewClient"), t("careAddRecord"), t("careChecks")]} />
 
       <div className="care-privacy-strip">
         <ShieldCheck size={14} /> {t("carePrivacyPromise")}

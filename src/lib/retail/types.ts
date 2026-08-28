@@ -56,3 +56,13 @@ export interface ExpenseSummaryRow {
 export function newRetailId(): string {
   return "rx-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
+
+export interface RetailRevenue {
+  id: string;
+  deletedAt?: number;
+  date: string;
+  amount: number;
+  customer: string;
+  note: string;
+  createdAt: number;
+}

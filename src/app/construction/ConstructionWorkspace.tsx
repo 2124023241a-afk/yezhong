@@ -2,7 +2,7 @@
 import {
   ArrowLeft, Banknote, Building2, Calendar, Camera, Check, ClipboardCheck,
   ClipboardList, Download, Factory, FileText, Image as ImageIcon, Pencil, Plus,
-  Printer, Save, Send, ShieldCheck, Trash2, Users, Wrench, X,
+  Printer, Save, Send, ShieldCheck, Trash2, Type, Users, Wrench, X,
 } from "lucide-react";
 import type { ConstructionInspection, ConstructionLog, ConstructionPhase, ConstructionPhoto, ConstructionProject, PhotoCategory } from "../../lib/construction/types";
 import { PHOTO_CATEGORIES, WEATHERS, newProjectId } from "../../lib/construction/types";
@@ -16,7 +16,9 @@ import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
+import { applyBlackboard } from "../../lib/construction/blackboard";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 
@@ -89,6 +91,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [insItem, setInsItem] = useState("");
   const [insResult, setInsResult] = useState<"ok" | "ng">("ok");
   const [insNote, setInsNote] = useState("");
+  const [bbOpen, setBbOpen] = useState(false);
+  const [bbPhotoId, setBbPhotoId] = useState<string | null>(null);
+  const [bbName, setBbName] = useState("");
+  const [bbDate, setBbDate] = useState(todayStr());
+  const [bbSite, setBbSite] = useState("");
 
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -363,6 +370,33 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
     toast("success", t("consDeleted"));
   };
 
+  // ---- 黒板合成 ----
+  const openBlackboard = (photo: ConstructionPhoto) => {
+    setBbPhotoId(photo.id);
+    setBbName(selected?.name || "");
+    setBbDate(todayStr());
+    setBbSite(selected?.site || "");
+    setBbOpen(true);
+  };
+  const applyBlackboardToPhoto = async () => {
+    if (!bbPhotoId) return;
+    const photo = photos.find((p) => p.id === bbPhotoId);
+    if (!photo) return;
+    setBusy(true);
+    try {
+      const lines = [bbName, bbDate, bbSite].filter(Boolean);
+      const dataUrl = await applyBlackboard(photo.dataUrl, lines.length ? lines : [bbDate]);
+      setPhotos((prev) => prev.map((p) => (p.id === bbPhotoId ? { ...p, dataUrl } : p)));
+      setBbOpen(false);
+      toast("success", t("consBlackboardDone"));
+    } catch (err) {
+      console.error(err);
+      toast("error", t("consBlackboardError"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // ---- ゴミ箱 ----
   const recycleItems = useMemo(() => {
     const list = [
@@ -475,6 +509,8 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       </div>
 
       <BetaTrialBanner boardId="construction" count={projects.length + photos.length + logs.length} />
+
+      <OnboardStrip boardId="construction" title={t("consOnboardTitle")} steps={[t("consNewProject"), t("consAddLog"), t("consCreateInvoice")]} />
 
       <div className="cons-list-head">
           <h2>{t("consProjects")} <small className="care-month">{filteredProjects.length}</small></h2>
@@ -598,6 +634,8 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
 
       <BetaTrialBanner boardId="construction" count={projects.length + photos.length + logs.length} />
 
+      <OnboardStrip boardId="construction" title={t("consOnboardTitle")} steps={[t("consNewProject"), t("consAddLog"), t("consCreateInvoice")]} />
+
       <div className="cons-detail">
         <button type="button" className="cons-back" onClick={() => setSelectedId(null)}>
           <ArrowLeft size={13} /> {t("consBack")}
@@ -699,9 +737,14 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                     <div className="cons-photo-meta">
                       <div className="cons-photo-head">
                         <strong>{ph.title}</strong>
-                        <button type="button" className="cons-photo-delete" onClick={() => deletePhoto(ph.id)} title={t("consDelete")}>
-                          <Trash2 size={12} />
-                        </button>
+                        <div className="cons-photo-actions">
+                          <button type="button" className="cons-photo-tool" onClick={() => openBlackboard(ph)} title={t("consBlackboard")}>
+                            <Type size={12} />
+                          </button>
+                          <button type="button" className="cons-photo-delete" onClick={() => deletePhoto(ph.id)} title={t("consDelete")}>
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
                       </div>
                       <div className="cons-photo-tags">
                         <span style={{ background: CATEGORY_COLORS[ph.category] + "22", color: CATEGORY_COLORS[ph.category] }}>
@@ -1052,6 +1095,35 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             <div className="cons-modal-actions">
               <button className="cons-btn ghost" onClick={() => setInsModal(false)}>{t("consCancel")}</button>
               <button className="btn-primary" onClick={saveInspection}><Save size={14} /> {t("consSave")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {bbOpen && (
+        <div className="cons-modal-backdrop" onClick={() => setBbOpen(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3><Type size={16} /> {t("consBlackboard")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setBbOpen(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-muted)" }}>{t("consBlackboardDesc")}</p>
+              <label>{t("consName")}
+                <input value={bbName} onChange={(e) => setBbName(e.target.value)} />
+              </label>
+              <div className="cons-form-row">
+                <label>{t("consDate")}
+                  <input type="date" value={bbDate} onChange={(e) => setBbDate(e.target.value)} />
+                </label>
+                <label>{t("consSite")}
+                  <input value={bbSite} onChange={(e) => setBbSite(e.target.value)} />
+                </label>
+              </div>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setBbOpen(false)}>{t("consCancel")}</button>
+              <button className="btn-primary" onClick={() => void applyBlackboardToPhoto()}><Save size={14} /> {t("consBlackboardApply")}</button>
             </div>
           </div>
         </div>

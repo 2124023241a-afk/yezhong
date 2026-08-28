@@ -1,6 +1,6 @@
 // 小売・飲食経費ボード専用の IndexedDB ストレージ（端内完結）。
 
-import type { RetailExpense } from "./types";
+import type { RetailExpense, RetailRevenue } from "./types";
 import { hasStringId, sanitizeArray } from "../sanitize";
 
 const DB_NAME = "ft-retail-ai";
@@ -46,6 +46,7 @@ async function dbPut<T>(key: string, value: T): Promise<void> {
 }
 
 const EXPENSES_KEY = "expenses";
+const REVENUES_KEY = "revenues";
 
 export async function loadExpensesAsync(): Promise<RetailExpense[]> {
   const existing = await dbGet<unknown>(EXPENSES_KEY).catch(() => null);
@@ -54,4 +55,13 @@ export async function loadExpensesAsync(): Promise<RetailExpense[]> {
 
 export async function saveExpensesAsync(expenses: RetailExpense[]): Promise<void> {
   await dbPut(EXPENSES_KEY, expenses);
+}
+
+export async function loadRevenuesAsync(): Promise<RetailRevenue[]> {
+  const existing = await dbGet<unknown>(REVENUES_KEY).catch(() => null);
+  return sanitizeArray<RetailRevenue>(existing, (x) => hasStringId(x) && "amount" in x);
+}
+
+export async function saveRevenuesAsync(revenues: RetailRevenue[]): Promise<void> {
+  await dbPut(REVENUES_KEY, revenues);
 }

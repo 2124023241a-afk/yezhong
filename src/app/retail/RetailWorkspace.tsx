@@ -3,9 +3,9 @@ import {
   Banknote, Calculator, CreditCard, Download, Landmark, Plus,
   Receipt, Save, Send, ShoppingBag, Trash2, Wallet, X, Calendar,
 } from "lucide-react";
-import type { ExpenseCategory, PayMethod, RetailExpense } from "../../lib/retail/types";
+import type { ExpenseCategory, PayMethod, RetailExpense, RetailRevenue } from "../../lib/retail/types";
 import { EXPENSE_CATEGORIES, PAY_METHODS, newRetailId } from "../../lib/retail/types";
-import { loadExpensesAsync, saveExpensesAsync } from "../../lib/retail/storage";
+import { loadExpensesAsync, loadRevenuesAsync, saveExpensesAsync, saveRevenuesAsync } from "../../lib/retail/storage";
 import { fallbackEnum } from "../../lib/sanitize";
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
@@ -13,12 +13,13 @@ import { boardById } from "../../config/boards";
 import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
 import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
 import BoardOcrButton from "../../components/BoardOcrButton";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 
-type Tab = "list" | "summary";
+type Tab = "list" | "summary" | "sales";
 
 function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
@@ -78,6 +79,7 @@ export default function RetailWorkspace() {
   const { toast } = useToast();
 
   const [expenses, setExpenses] = useState<RetailExpense[]>([]);
+  const [revenues, setRevenues] = useState<RetailRevenue[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<Tab>("list");
   const [month, setMonth] = useState(currentMonth());
@@ -90,19 +92,29 @@ export default function RetailWorkspace() {
   const [exVendor, setExVendor] = useState("");
   const [exNote, setExNote] = useState("");
   const [exTaxRate, setExTaxRate] = useState<"8" | "10" | "none">("10");
+  const [salesModal, setSalesModal] = useState(false);
+  const [rvDate, setRvDate] = useState(todayStr());
+  const [rvAmount, setRvAmount] = useState("");
+  const [rvCustomer, setRvCustomer] = useState("");
+  const [rvNote, setRvNote] = useState("");
 
   const saveExpenses = useCallback((e: RetailExpense[]) => {
     void saveExpensesAsync(e).catch((err) => console.warn("retail save failed", err));
   }, []);
+  const saveRevenues = useCallback((r: RetailRevenue[]) => {
+    void saveRevenuesAsync(r).catch((err) => console.warn("retail revenues save failed", err));
+  }, []);
 
   useDebouncedPersist(loaded, expenses, saveExpenses);
+  useDebouncedPersist(loaded, revenues, saveRevenues);
 
   useEffect(() => {
     let alive = true;
-    loadExpensesAsync()
-      .then((list) => {
+    Promise.all([loadExpensesAsync(), loadRevenuesAsync()])
+      .then(([list, rev]) => {
         if (!alive) return;
         setExpenses(list);
+        setRevenues(rev);
         setLoaded(true);
       })
       .catch(() => alive && setLoaded(true));
@@ -117,6 +129,11 @@ export default function RetailWorkspace() {
     () => expenses.filter((e) => e.date.startsWith(month) && !e.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
     [expenses, month]
   );
+  const monthRevenues = useMemo(
+    () => revenues.filter((r) => r.date.startsWith(month) && !r.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    [revenues, month]
+  );
+  const monthRevenueTotal = monthRevenues.reduce((s, r) => s + r.amount, 0);
 
   const summaryRows = useMemo(() => {
     const map = new Map<ExpenseCategory, { count: number; total: number }>();
@@ -231,6 +248,33 @@ export default function RetailWorkspace() {
     }).then(() => toast("success", t("retailSentLedger"))).catch(() => toast("error", t("retailLedgerError")));
   };
 
+  // ---- 売上 ----
+  const saveRevenue = () => {
+    const amount = Math.max(1, parseInt(rvAmount, 10) || 0);
+    if (!amount) {
+      toast("info", t("retailAmountRequired"));
+      return;
+    }
+    setRevenues((prev) => [
+      ...prev,
+      { id: newRetailId(), date: rvDate, amount, customer: rvCustomer.trim(), note: rvNote.trim(), createdAt: Date.now() },
+    ]);
+    setSalesModal(false);
+    setRvAmount(""); setRvCustomer(""); setRvNote("");
+    toast("success", t("retailSaved"));
+  };
+  const deleteRevenue = (id: string) => {
+    setRevenues((prev) => prev.map((r) => (r.id === id ? { ...r, deletedAt: Date.now() } : r)));
+    toast("success", t("retailDeleted"));
+  };
+  const exportRevenuesCsv = () => {
+    const rows = monthRevenues.map((r) => [r.date, r.customer, r.amount, r.note]);
+    const csv = [["日付", "顧客", "金額(円)", "備考"], ...rows]
+      .map((r) => r.map(csvCell).join(",")).join("\r\n");
+    downloadCsv(`売上_${month}.csv`, csv);
+    toast("success", t("retailExported"));
+  };
+
   if (!loaded) {
     return (
       <div className="cons-workspace cons-loading">
@@ -262,9 +306,12 @@ export default function RetailWorkspace() {
 
       <BetaTrialBanner boardId="retail" count={expenses.length} />
 
+      <OnboardStrip boardId="retail" title={t("retailOnboardTitle")} steps={[t("retailAddExpense"), t("retailAddSale"), t("retailSummary")]} />
+
       <div className="cons-tabs">
         {([
           ["list", t("retailList"), Receipt],
+          ["sales", t("retailSales") + " (" + monthRevenues.length + ")", Banknote],
           ["summary", t("retailSummary"), Banknote],
         ] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
@@ -336,6 +383,40 @@ export default function RetailWorkspace() {
       )}
 
       {/* 集計 */}
+      {tab === "sales" && (
+        <div className="cons-logs">
+          <div className="cons-section-head">
+            <h3>{t("retailSales")} ({monthRevenues.length})</h3>
+            <div className="cons-section-actions">
+              <button type="button" className="cons-btn ghost" onClick={exportRevenuesCsv}><Download size={13} /> {t("retailExportCsv")}</button>
+              <button type="button" className="btn-primary" onClick={() => setSalesModal(true)}><Plus size={14} /> {t("retailAddSale")}</button>
+            </div>
+          </div>
+          {monthRevenues.length === 0 ? (
+            <div className="cons-empty small">
+              <Banknote size={24} />
+              <p>{t("retailEmptySales")}</p>
+              <button className="btn-primary" onClick={() => setSalesModal(true)}><Plus size={14} /> {t("retailAddSale")}</button>
+            </div>
+          ) : (
+            <div className="cons-log-list">
+              {monthRevenues.map((r) => (
+                <div key={r.id} className="cons-log-card">
+                  <div className="cons-log-date"><strong>{r.date || "—"}</strong></div>
+                  <div className="cons-log-body">
+                    <p className="cons-log-work">{r.customer || "—"} <span className="log-fare">{yen(r.amount)}</span></p>
+                    {r.note && <div className="cons-log-meta"><span>{r.note}</span></div>}
+                  </div>
+                  <button type="button" className="cons-photo-delete" onClick={() => deleteRevenue(r.id)} title={t("retailDelete")}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {tab === "summary" && (
         <div className="care-checks">
           <div className="cons-section-head">
@@ -347,8 +428,9 @@ export default function RetailWorkspace() {
           </div>
 
           <div className="care-check-summary">
-            <span className="ok"><Receipt size={13} /> {monthCount} {t("retailCountThisMonth")}</span>
-            <span className="ok"><Banknote size={13} /> {yen(monthTotal)}</span>
+            <span className="ok"><Banknote size={13} /> {t("retailSales")}: {yen(monthRevenueTotal)}</span>
+            <span className="ok"><Receipt size={13} /> {t("retailExpenses")}: {yen(monthTotal)}</span>
+            <span className={monthRevenueTotal - monthTotal >= 0 ? "ok" : "ng"}>{t("retailBalance")}: {yen(monthRevenueTotal - monthTotal)}</span>
           </div>
 
           <div className="retail-trend">
@@ -476,6 +558,37 @@ export default function RetailWorkspace() {
 
       {recycleOpen && (
         <RecycleBin items={recycleItems} onRestore={restoreItem} onPurge={purgeItem} onClose={() => setRecycleOpen(false)} />
+      )}
+
+      {salesModal && (
+        <div className="cons-modal-backdrop" onClick={() => setSalesModal(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3>{t("retailAddSale")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setSalesModal(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <div className="cons-form-row">
+                <label>{t("retailDate")}
+                  <input type="date" value={rvDate} onChange={(e) => setRvDate(e.target.value)} />
+                </label>
+                <label>{t("retailAmount")} <b>*</b>
+                  <input type="number" min={1} value={rvAmount} onChange={(e) => setRvAmount(e.target.value)} placeholder="0" />
+                </label>
+              </div>
+              <label>{t("retailCustomer")}
+                <input value={rvCustomer} onChange={(e) => setRvCustomer(e.target.value)} placeholder={t("retailCustomerPlaceholder")} />
+              </label>
+              <label>{t("retailNote")}
+                <textarea value={rvNote} onChange={(e) => setRvNote(e.target.value)} rows={2} />
+              </label>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setSalesModal(false)}>{t("retailCancel")}</button>
+              <button className="btn-primary" onClick={saveRevenue}><Save size={14} /> {t("retailSave")}</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

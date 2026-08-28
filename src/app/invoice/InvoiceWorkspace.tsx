@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCheck, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, Server, ShieldCheck, Sparkles, Table2, Upload, X } from "lucide-react";
+import { AlertTriangle, Bell, BookOpen, Check, CheckCheck, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, X } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
@@ -153,9 +153,12 @@ import BackupAllModal from "../../components/BackupAllModal";
 import SyncModal from "../../components/SyncModal";
 import ApiSyncModal from "../../components/ApiSyncModal";
 import AiSettingsModal from "../../components/AiSettingsModal";
+import AccountMasterModal from "../../components/AccountMasterModal";
+import JournalPreviewModal from "../../components/JournalPreviewModal";
 import { cloudAiExtract, loadAiConfig, type AiConfig } from "../../lib/cloudAi";
 import { backupDue } from "../../lib/backupAll";
 import { stampItems, exportAuditCsv } from "../../lib/invoice/auditTrail";
+import { markNotified, notificationsEnabled, notify, requestNotifications, shouldNotify } from "../../lib/notifier";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
 import CompliancePanel from "../../components/invoice/CompliancePanel";
@@ -219,6 +222,8 @@ export default function InvoiceWorkspace() {
   const [syncOpen, setSyncOpen] = useState(false);
   const [apiSyncOpen, setApiSyncOpen] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
+  const [accountMasterOpen, setAccountMasterOpen] = useState(false);
+  const [journalPreviewOpen, setJournalPreviewOpen] = useState(false);
   const aiConfigRef = useRef<AiConfig | null>(loadAiConfig());
   const [aiConfig, setAiConfig] = useState<AiConfig | null>(aiConfigRef.current);
   const [backupRemindDismissed, setBackupRemindDismissed] = useState(false);
@@ -987,6 +992,26 @@ export default function InvoiceWorkspace() {
     toast("success", t("reconcileApplied"));
     trackEvent("invoice_reconcile", { count: matches.length });
   }, [setReconcileOpen, t, toast]);
+
+  const enableNotifications = useCallback(() => {
+    void requestNotifications().then((ok) => {
+      if (ok) toast("success", t("notifyEnabled"));
+      else toast("info", t("notifyDenied"));
+    });
+  }, [t, toast]);
+
+  // 期限超過の未収を端末内で通知（1日1回）。
+  useEffect(() => {
+    if (!notificationsEnabled()) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const overdue = items.filter(
+      (i) => i.fields?.direction === "income" && i.paymentStatus !== "paid" && i.fields?.dueDate && i.fields.dueDate < today
+    );
+    if (overdue.length > 0 && shouldNotify("overdue")) {
+      notify("支払期日が過ぎた請求があります", `${overdue.length}件（端末内データ）`);
+      markNotified("overdue");
+    }
+  }, [items]);
 
   const exportAudit = useCallback(() => {
     const csv = exportAuditCsv(clientAllItems);
@@ -1958,6 +1983,15 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={exportAudit}>
           <ShieldCheck size={14} /> {t("auditExport")}
         </button>
+        <button type="button" className="btn-secondary" onClick={() => setJournalPreviewOpen(true)}>
+          <BookOpen size={14} /> {t("journalPreviewShort")}
+        </button>
+        <button type="button" className="btn-secondary" onClick={() => setAccountMasterOpen(true)}>
+          <Tags size={14} /> {t("accountMasterShort")}
+        </button>
+        <button type="button" className="btn-secondary" onClick={enableNotifications}>
+          <Bell size={14} /> {t("notifyShort")}{notificationsEnabled() ? " ✓" : ""}
+        </button>
       </div>
       {backupDue() && !backupRemindDismissed && (
         <div className="invoice-backup-remind">
@@ -2028,6 +2062,12 @@ export default function InvoiceWorkspace() {
             aiConfigRef.current = next;
           }}
         />
+      )}
+      {accountMasterOpen && (
+        <AccountMasterModal t={t} onClose={() => setAccountMasterOpen(false)} />
+      )}
+      {journalPreviewOpen && (
+        <JournalPreviewModal t={t} items={clientAllItems} onClose={() => setJournalPreviewOpen(false)} />
       )}
       <footer className="invoice-disclaimer">
         <p>{t("disclaimer")}</p>
