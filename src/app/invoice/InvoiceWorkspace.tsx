@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCheck, CircleDollarSign, Clock, CloudUpload, DatabaseBackup, Download, FileUp, HelpCircle, Server, Sparkles, Table2, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, Server, Sparkles, Table2, Upload, X } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
@@ -152,6 +152,8 @@ import PaymentReconcile from "../../components/invoice/PaymentReconcile";
 import BackupAllModal from "../../components/BackupAllModal";
 import SyncModal from "../../components/SyncModal";
 import ApiSyncModal from "../../components/ApiSyncModal";
+import AiSettingsModal from "../../components/AiSettingsModal";
+import { cloudAiExtract, loadAiConfig, type AiConfig } from "../../lib/cloudAi";
 import { backupDue } from "../../lib/backupAll";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
@@ -215,6 +217,9 @@ export default function InvoiceWorkspace() {
   const [backupAllOpen, setBackupAllOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [apiSyncOpen, setApiSyncOpen] = useState(false);
+  const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
+  const aiConfigRef = useRef<AiConfig | null>(loadAiConfig());
+  const [aiConfig, setAiConfig] = useState<AiConfig | null>(aiConfigRef.current);
   const [backupRemindDismissed, setBackupRemindDismissed] = useState(false);
   const [registrationMatches, setRegistrationMatches] = useState<RegistrationLookupResult | null>(null);
   const [registrationLookupBusy, setRegistrationLookupBusy] = useState(false);
@@ -630,6 +635,23 @@ export default function InvoiceWorkspace() {
       const matchResult = matchTemplate(fingerprint, clientTemplates);
       const matched = matchResult.match;
       const extracted = extractFields(result.lines, pageWidth, pageHeight, matched?.template);
+      if (aiConfigRef.current?.enabled) {
+        try {
+          const ai = await cloudAiExtract(file, aiConfigRef.current);
+          if (ai.issuer) extracted.fields.issuer = ai.issuer;
+          if (ai.date) extracted.fields.issueDate = ai.date;
+          if (ai.amount) {
+            extracted.fields.amount = String(ai.amount);
+            extracted.fields.total = String(ai.amount);
+          }
+          if (ai.notes) extracted.fields.notes = ai.notes;
+          for (const k of Object.keys(extracted.confidence)) {
+            extracted.confidence[k as keyof typeof extracted.confidence] = Math.max(extracted.confidence[k as keyof typeof extracted.confidence], 0.97);
+          }
+        } catch (err) {
+          console.warn("AI extract failed", err);
+        }
+      }
       const detailRows = extractDetailRows(result.lines);
       const taxBreakdown = extractTaxBreakdown(result.lines);
       if (detailRows.length) {
@@ -1910,6 +1932,9 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={() => setApiSyncOpen(true)}>
           <Server size={14} /> {t("apiSyncShort")}
         </button>
+        <button type="button" className={"btn-secondary" + (aiConfig?.enabled ? " ai-on" : "")} onClick={() => setAiSettingsOpen(true)}>
+          <Cpu size={14} /> {t("aiShort")}{aiConfig?.enabled ? " ✓" : ""}
+        </button>
       </div>
       {backupDue() && !backupRemindDismissed && (
         <div className="invoice-backup-remind">
@@ -1970,6 +1995,16 @@ export default function InvoiceWorkspace() {
       )}
       {apiSyncOpen && (
         <ApiSyncModal onClose={() => setApiSyncOpen(false)} />
+      )}
+      {aiSettingsOpen && (
+        <AiSettingsModal
+          onClose={() => setAiSettingsOpen(false)}
+          onSaved={() => {
+            const next = loadAiConfig();
+            setAiConfig(next);
+            aiConfigRef.current = next;
+          }}
+        />
       )}
       <footer className="invoice-disclaimer">
         <p>{t("disclaimer")}</p>

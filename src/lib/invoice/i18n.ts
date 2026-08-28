@@ -334,6 +334,7 @@ const ja = {
   backupRemindCta: "バックアップする",
   syncShort: "同期",
   apiSyncShort: "API連携",
+  aiShort: "AI",
   paid: "入金済み",
   unpaid: "未入金",
   issuerMaster: "発行元マスタ",
