@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCheck, CircleDollarSign, Clock, CloudUpload, DatabaseBackup, Download, FileUp, HelpCircle, Sparkles, Table2, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, CircleDollarSign, Clock, CloudUpload, DatabaseBackup, Download, FileUp, HelpCircle, Server, Sparkles, Table2, Upload, X } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
@@ -151,6 +151,7 @@ import LedgerPanel from "../../components/invoice/LedgerPanel";
 import PaymentReconcile from "../../components/invoice/PaymentReconcile";
 import BackupAllModal from "../../components/BackupAllModal";
 import SyncModal from "../../components/SyncModal";
+import ApiSyncModal from "../../components/ApiSyncModal";
 import { backupDue } from "../../lib/backupAll";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
@@ -213,6 +214,7 @@ export default function InvoiceWorkspace() {
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [backupAllOpen, setBackupAllOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [apiSyncOpen, setApiSyncOpen] = useState(false);
   const [backupRemindDismissed, setBackupRemindDismissed] = useState(false);
   const [registrationMatches, setRegistrationMatches] = useState<RegistrationLookupResult | null>(null);
   const [registrationLookupBusy, setRegistrationLookupBusy] = useState(false);
@@ -1905,6 +1907,9 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={() => setSyncOpen(true)}>
           <CloudUpload size={14} /> {t("syncShort")}
         </button>
+        <button type="button" className="btn-secondary" onClick={() => setApiSyncOpen(true)}>
+          <Server size={14} /> {t("apiSyncShort")}
+        </button>
       </div>
       {backupDue() && !backupRemindDismissed && (
         <div className="invoice-backup-remind">
@@ -1962,6 +1967,9 @@ export default function InvoiceWorkspace() {
       )}
       {syncOpen && (
         <SyncModal onClose={() => setSyncOpen(false)} onRestored={() => window.location.reload()} />
+      )}
+      {apiSyncOpen && (
+        <ApiSyncModal onClose={() => setApiSyncOpen(false)} />
       )}
       <footer className="invoice-disclaimer">
         <p>{t("disclaimer")}</p>

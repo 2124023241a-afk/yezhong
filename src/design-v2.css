@@ -8303,6 +8303,29 @@ textarea:focus-visible,
   flex: 1;
   min-width: 200px;
 }
+.api-export-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.api-export-hint strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.api-export-hint code {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+}
 
 /* ---- トップナビ「業種」ドロップダウン（全ボード統一入口） ---- */
 .topnav-board {
