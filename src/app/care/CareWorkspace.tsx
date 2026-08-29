@@ -4,7 +4,7 @@ import {
   HeartPulse, Pencil, Plus, Save, Sparkles, Stethoscope, Trash2, UserRound, Users, X, XCircle, Clock,
 } from "lucide-react";
 import type { CareCheck, CareClient, CareRecord, CareServiceType, CheckStatus } from "../../lib/care/types";
-import { CARE_CHECK_ITEMS, CARE_ROLES, CARE_SERVICE_TYPES, currentMonth, newCareId } from "../../lib/care/types";
+import { CARE_CHECK_ITEMS, CARE_RECORD_TEMPLATES, CARE_ROLES, CARE_SERVICE_TYPES, currentMonth, newCareId } from "../../lib/care/types";
 import { loadChecksAsync, loadClientsAsync, loadRecordsAsync, saveChecksAsync, saveClientsAsync, saveRecordsAsync } from "../../lib/care/storage";
 import { fallbackEnum } from "../../lib/sanitize";
 import { useAppLocale } from "../../components/useAppLocale";
@@ -599,6 +599,16 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
               <label>{t("careContent")} <b>*</b>
                 <textarea value={rContent} onChange={(e) => setRContent(e.target.value)} rows={3} placeholder={t("careContentPlaceholder")} />
               </label>
+              <div className="care-template-block">
+                <small>{t("careTemplate")}</small>
+                <div className="care-template-chips">
+                  {CARE_RECORD_TEMPLATES.map((tmpl) => (
+                    <button key={tmpl} type="button" className="care-template-chip" onClick={() => setRContent(tmpl)}>
+                      {tmpl}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
             <div className="cons-modal-actions">
               <button className="cons-btn ghost" onClick={() => setRecordModal(false)}>{t("careCancel")}</button>

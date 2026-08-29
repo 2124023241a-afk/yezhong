@@ -12,6 +12,18 @@ export const CARE_SERVICE_TYPES: { id: CareServiceType; label: string }[] = [
 
 export const CARE_ROLES = ["介護職員", "看護職員", "機能訓練指導員", "その他"];
 
+// よく使う記録の定型文。
+export const CARE_RECORD_TEMPLATES = [
+  "バイタル測定を実施（血圧・体温・脈拍）",
+  "食事介助を実施（食欲良好）",
+  "入浴介助を実施",
+  "排泄介助を実施",
+  "歩行訓練を実施（20分）",
+  "口腔ケアを実施",
+  "居室環境整備・清掃を実施",
+  "家族・ケアマネジャーと連絡調整",
+];
+
 export interface CareClient {
   id: string;
   deletedAt?: number;

@@ -19,6 +19,7 @@ import RecycleBin from "../../components/RecycleBin";
 import BoardOcrButton from "../../components/BoardOcrButton";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
+import { htmlToPdfBlob } from "../../utils/converters";
 
 type Tab = "vehicles" | "trips" | "summary";
 
@@ -77,6 +78,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
   const [tpDist, setTpDist] = useState("");
   const [tpFare, setTpFare] = useState("");
   const [tpFuel, setTpFuel] = useState("");
+  const [tpFuelLiters, setTpFuelLiters] = useState("");
   const [tpNotes, setTpNotes] = useState("");
 
   const saveVehicles = useCallback((v: LogisticsVehicle[]) => {
@@ -136,18 +138,19 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
 
   const driverRows = useMemo(() => {
     const monthTrips = trips.filter((tr) => tr.date.startsWith(summaryMonth) && !tr.deletedAt);
-    const map = new Map<string, { count: number; distance: number; fare: number; fuel: number }>();
+    const map = new Map<string, { count: number; distance: number; fare: number; fuel: number; liters: number }>();
     for (const tr of monthTrips) {
       const key = tr.driver || t("logUnassigned");
-      const cur = map.get(key) ?? { count: 0, distance: 0, fare: 0, fuel: 0 };
+      const cur = map.get(key) ?? { count: 0, distance: 0, fare: 0, fuel: 0, liters: 0 };
       cur.count += 1;
       cur.distance += tr.distance;
       cur.fare += tr.fare;
       cur.fuel += tr.fuel ?? 0;
+      cur.liters += tr.fuelLiters ?? 0;
       map.set(key, cur);
     }
     return [...map.entries()]
-      .map(([driver, v]) => ({ driver, ...v }))
+      .map(([driver, v]) => ({ driver, ...v, kmPerL: v.liters > 0 ? v.distance / v.liters : 0 }))
       .sort((a, b) => b.fare - a.fare);
   }, [trips, summaryMonth, t]);
 
@@ -171,6 +174,36 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
   const todayKm = todayTrips.reduce((s, tr) => s + tr.distance, 0);
   const todayFare = todayTrips.reduce((s, tr) => s + tr.fare, 0);
 
+  // ドライバー日報PDF（対象月の運行をまとめて書き出す）
+  const exportDriverReportPdf = async (driver: string) => {
+    const rows = trips
+      .filter((tr) => !tr.deletedAt && tr.date.startsWith(summaryMonth) && (tr.driver || t("logUnassigned")) === driver)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (!rows.length) return;
+    const trHtml = rows
+      .map(
+        (tr) =>
+          `<tr><td>${tr.date}</td><td>${vehicleLabel(tr.vehicleId)}</td><td>${tr.from || "—"} → ${tr.to || "—"}</td><td>${tr.client}</td><td style="text-align:right">${tr.distance}</td><td style="text-align:right">${(tr.fare).toLocaleString("ja-JP")}</td></tr>`
+      )
+      .join("");
+    const totalKm = rows.reduce((s, tr) => s + tr.distance, 0);
+    const totalFare = rows.reduce((s, tr) => s + tr.fare, 0);
+    const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>body{font-family:'Hiragino Sans',sans-serif;font-size:12px;color:#222;padding:24px}h1{font-size:16px;margin:0 0 2px}.sub{color:#666;font-size:11px;margin-bottom:14px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px 8px;text-align:left}th{background:#f0f0f0}.sum{margin-top:12px;font-size:13px}</style></head><body><h1>運行日報</h1><div class="sub">ドライバー: ${driver} / ${summaryMonth} / ${rows.length}件</div><table><thead><tr><th>日付</th><th>車両</th><th>区間</th><th>荷主</th><th>距離</th><th>運賃</th></tr></thead><tbody>${trHtml}</tbody></table><div class="sum">合計: ${totalKm}km / ${totalFare.toLocaleString("ja-JP")}円</div></body></html>`;
+    try {
+      const blob = await htmlToPdfBlob(html);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `運行日報_${driver}_${summaryMonth}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast("success", t("logReportDone"));
+    } catch (err) {
+      console.error(err);
+      toast("error", t("logReportError"));
+    }
+  };
+
   const saveVehicle = () => {
     if (!vPlate.trim()) {
       toast("info", t("logPlateRequired"));
@@ -187,7 +220,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
 
   const openTrip = () => {
     setTpDate(todayStr()); setTpVehicle(""); setTpDriver(""); setTpClient(""); setTpFrom(""); setTpTo("");
-    setTpDist(""); setTpFare(""); setTpFuel(""); setTpNotes("");
+    setTpDist(""); setTpFare(""); setTpFuel(""); setTpFuelLiters(""); setTpNotes("");
     setTripModal(true);
   };
 
@@ -203,6 +236,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
     const distance = Math.max(0, parseFloat(tpDist) || 0);
     const fare = Math.max(0, parseInt(tpFare, 10) || 0);
     const fuel = Math.max(0, parseInt(tpFuel, 10) || 0);
+    const fuelLiters = Math.max(0, parseFloat(tpFuelLiters) || 0);
     setTrips((prev) => [
       ...prev,
       {
@@ -216,6 +250,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
         distance,
         fare,
         fuel: fuel || undefined,
+        fuelLiters: fuelLiters || undefined,
         notes: tpNotes.trim(),
         createdAt: Date.now(),
       },
@@ -380,6 +415,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
                       {tr.distance > 0 && <span><Route size={12} /> {tr.distance}km</span>}
                       <span className="log-fare"><Banknote size={12} /> {yen(tr.fare)}</span>
                       {tr.fuel ? <span><Fuel size={12} /> {tr.fuel}円</span> : null}
+                      {tr.fuelLiters ? <span><Wrench size={12} /> {(tr.distance / tr.fuelLiters).toFixed(1)}km/L</span> : null}
                       {tr.notes && <span className="cons-log-notes">{tr.notes}</span>}
                     </div>
                   </div>
@@ -468,7 +504,11 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
                     <div className="cons-project-card-tags">
                       <span><Banknote size={12} /> {yen(d.fare)}</span>
                       {d.fuel > 0 && <span><Fuel size={12} /> {d.fuel}円</span>}
+                      {d.kmPerL > 0 && <span><Wrench size={12} /> {d.kmPerL.toFixed(1)}km/L</span>}
                     </div>
+                    <button type="button" className="log-fare-btn secondary" onClick={() => void exportDriverReportPdf(d.driver)}>
+                      <FileText size={12} /> {t("logReportPdf")}
+                    </button>
                   </div>
                 ))}
               </div>
@@ -614,7 +654,9 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
                 <label>{t("logFuel")}
                   <input type="number" min={0} value={tpFuel} onChange={(e) => setTpFuel(e.target.value)} placeholder="0" />
                 </label>
-                <div />
+                <label>{t("logFuelLiters")}
+                  <input type="number" min={0} value={tpFuelLiters} onChange={(e) => setTpFuelLiters(e.target.value)} placeholder="0" />
+                </label>
               </div>
               <label>{t("logNotes")}
                 <textarea value={tpNotes} onChange={(e) => setTpNotes(e.target.value)} rows={2} />

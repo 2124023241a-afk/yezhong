@@ -22,6 +22,7 @@ export interface LogisticsTrip {
   distance: number;
   fare: number;
   fuel?: number;
+  fuelLiters?: number;
   notes: string;
   createdAt: number;
 }

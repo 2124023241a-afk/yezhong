@@ -8499,6 +8499,33 @@ textarea:focus-visible,
 .onboard-steps svg {
   color: var(--accent-strong);
 }
+.care-template-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.care-template-block small {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.care-template-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.care-template-chip {
+  font-size: 12px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--accent-soft) !important;
+  color: var(--accent-strong) !important;
+  font-weight: 600 !important;
+}
+.care-template-chip:hover {
+  background: var(--accent) !important;
+  color: #fff !important;
+}
 .btn-secondary.ai-on {
   border-color: var(--accent) !important;
   color: var(--accent-strong) !important;
