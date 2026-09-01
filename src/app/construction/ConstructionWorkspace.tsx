@@ -111,6 +111,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [pCost, setPCost] = useState("");
   const [pStatus, setPStatus] = useState<"preparing" | "active" | "done">("preparing");
   const [statusFilter, setStatusFilter] = useState<"all" | "preparing" | "active" | "done">("all");
+  const [pushSelected, setPushSelected] = useState<Set<string>>(new Set());
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
 
   const [phTitle, setPhTitle] = useState("");
@@ -477,6 +478,44 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
     }).then(() => toast("success", t("consSentLedger"))).catch(() => toast("error", t("consLedgerError")));
   };
 
+  const sendSelectedToLedger = () => {
+    const sel = projects.filter((p) => !p.deletedAt && pushSelected.has(p.id) && p.amount);
+    if (!sel.length) {
+      toast("info", t("consSelectAmountFirst"));
+      return;
+    }
+    void Promise.all(
+      sel.map((p) => pushToLedger({
+        clientName: p.client || p.name,
+        date: p.end || new Date().toISOString().slice(0, 10),
+        amount: p.amount as number,
+        direction: "income",
+        memo: `工事 ${p.name}`,
+        source: "建設",
+      }))
+    )
+      .then(() => {
+        toast("success", t("consSentLedger"));
+        setPushSelected(new Set());
+      })
+.catch(() => toast("error", t("consLedgerError")));
+  };
+
+  // 工事月報CSV（対象月の工事・写真・日誌・金額をまとめる）
+  const exportConstructionMonthly = () => {
+    const d = new Date();
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const monthProjects = projects.filter((p) => !p.deletedAt && ((p.start || "").startsWith(month) || (p.end || "").startsWith(month)));
+    const rows = monthProjects.map((p) => [
+      p.name, p.status || "preparing", p.site, p.client,
+      photoCount(p.id), logCount(p.id), p.amount ? String(p.amount) : "",
+    ]);
+    const csv = [["工事名", "状態", "現場", "発注元", "写真", "日誌", "請負金額"], ...rows]
+      .map((r) => r.map(csvCell).join(",")).join("\r\n");
+    downloadCsv(`工事月報_${month}.csv`, csv);
+    toast("success", t("consMonthlyExported"));
+  };
+
   if (!loaded) {
     return (
       <div className="cons-workspace cons-loading">
@@ -514,7 +553,13 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
 
       <div className="cons-list-head">
           <h2>{t("consProjects")} <small className="care-month">{filteredProjects.length}</small></h2>
-          <button className="btn-primary" onClick={openNewProject}><Plus size={15} /> {t("consNewProject")}</button>
+          <div className="cons-list-actions">
+            {pushSelected.size > 0 && (
+              <button className="cons-btn primary" onClick={sendSelectedToLedger}><Send size={13} /> {t("consSendLedger")} ({pushSelected.size})</button>
+            )}
+            <button className="cons-btn ghost" onClick={exportConstructionMonthly}><Download size={13} /> {t("consMonthly")}</button>
+            <button className="btn-primary" onClick={openNewProject}><Plus size={15} /> {t("consNewProject")}</button>
+          </div>
         </div>
 
         <div className="cons-filter-row">
@@ -539,7 +584,17 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
         ) : (
           <div className="cons-project-grid">
             {filteredProjects.sort((a, b) => b.createdAt - a.createdAt).map((p) => (
-              <button key={p.id} type="button" className="cons-project-card" onClick={() => setSelectedId(p.id)}>
+              <button key={p.id} type="button" className={"cons-project-card" + (pushSelected.has(p.id) ? " selected" : "")} onClick={() => setSelectedId(p.id)}>
+                <span
+                  className="cons-card-check"
+                  role="checkbox"
+                  aria-checked={pushSelected.has(p.id)}
+                  tabIndex={0}
+                  onClick={(e) => { e.stopPropagation(); setPushSelected((prev) => { const n = new Set(prev); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; }); }}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setPushSelected((prev) => { const n = new Set(prev); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; }); } }}
+                >
+                  {pushSelected.has(p.id) ? <Check size={11} /> : null}
+                </span>
                 <div className="cons-project-card-head">
                   <strong>{p.name}</strong>
                   <span className={"cons-status-badge " + (p.status || "preparing")}>{statusLabel(p.status)}</span>
@@ -897,7 +952,10 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                   <input value={pSite} onChange={(e) => setPSite(e.target.value)} placeholder={t("consSitePlaceholder")} />
                 </label>
                 <label>{t("consClient")}
-                  <input value={pClient} onChange={(e) => setPClient(e.target.value)} placeholder={t("consClientPlaceholder")} />
+                  <input value={pClient} onChange={(e) => setPClient(e.target.value)} list="cons-clients" placeholder={t("consClientPlaceholder")} />
+                  <datalist id="cons-clients">
+                    {[...new Set(projects.map((p) => p.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja")).map((c) => <option key={c} value={c} />)}
+                  </datalist>
                 </label>
               </div>
               <div className="cons-form-row">

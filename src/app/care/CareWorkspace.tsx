@@ -269,6 +269,29 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
     toast("success", t("careExported"));
   };
 
+  // 記録月報CSV（月の記録を利用者別に集計）
+  const exportRecordsMonthly = () => {
+    const d = new Date();
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const monthRecords = records.filter((r) => !r.deletedAt && r.date.startsWith(month));
+    const byClient = new Map<string, { count: number; minutes: number }>();
+    for (const r of monthRecords) {
+      const cur = byClient.get(r.clientId) ?? { count: 0, minutes: 0 };
+      cur.count += 1;
+      cur.minutes += r.minutes;
+      byClient.set(r.clientId, cur);
+    }
+    const rows = [...byClient.entries()].map(([cid, v]) => [
+      clients.find((c) => c.id === cid)?.name || "—",
+      v.count,
+      v.minutes,
+    ]);
+    const csv = [["利用者", "記録件数", "所要時間(分)"], ...rows]
+      .map((r) => r.map(csvCell).join(",")).join("\r\n");
+    downloadCsv(`記録月報_${month}.csv`, csv);
+    toast("success", t("careExported"));
+  };
+
   const openFeeInvoice = () => {
     if (!selectedClient) return;
     try {
@@ -309,6 +332,9 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
           <span><HeartPulse size={14} /> {checkTotals.ok + checkTotals.ng}/{monthChecks.length} {t("careCountChecks")}</span>
           <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
             <Trash2 size={13} /> {recycleItems.length}
+          </button>
+          <button type="button" className="cons-btn ghost" onClick={exportRecordsMonthly} title={t("careMonthly")}>
+            <Download size={13} /> {t("careMonthly")}
           </button>
         </div>
       </div>

@@ -331,6 +331,7 @@ export interface StoredDraft {
   name: string;
   updatedAt: string;
   draft: InvoiceDraft;
+  recurring?: { interval: "monthly" | "quarterly"; lastSent: string };
 }
 
 export function newDraftId(): string {

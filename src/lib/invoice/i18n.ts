@@ -372,6 +372,8 @@ const ja = {
   notifyShort: "通知",
   notifyEnabled: "通知を有効にしました",
   notifyDenied: "通知が許可されていません",
+  monthlyPack: "月次締めパック",
+  monthlyPackDone: "締め・月報・仕訳を書き出しました",
   paid: "入金済み",
   unpaid: "未入金",
   issuerMaster: "発行元マスタ",

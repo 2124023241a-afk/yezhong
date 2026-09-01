@@ -631,7 +631,10 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
                   <input value={tpDriver} onChange={(e) => setTpDriver(e.target.value)} placeholder={t("logDriverPlaceholder")} />
                 </label>
                 <label>{t("logClient")} <b>*</b>
-                  <input value={tpClient} onChange={(e) => setTpClient(e.target.value)} placeholder={t("logClientPlaceholder")} />
+                  <input value={tpClient} onChange={(e) => setTpClient(e.target.value)} list="log-clients" placeholder={t("logClientPlaceholder")} />
+                  <datalist id="log-clients">
+                    {[...new Set(trips.map((tr) => tr.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja")).map((c) => <option key={c} value={c} />)}
+                  </datalist>
                 </label>
               </div>
               <div className="cons-form-row">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Bell, BookOpen, Check, CheckCheck, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, X } from "lucide-react";
+import { AlertTriangle, Bell, BookOpen, Check, CheckCheck, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, PackageCheck, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, X } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
@@ -1461,6 +1461,20 @@ export default function InvoiceWorkspace() {
     trackEvent("invoice_export", { format: "monthly_close_pdf", month });
   }, [activeClient, clientAllItems, t, templates, toast]);
 
+  // 月次締めパック: 締め → 月報CSV/PDF → 仕訳CSV を一括実行
+  const monthlyPack = useCallback(() => {
+    const d = new Date();
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    if (!(lockedMonths[activeClientId] || []).includes(month)) {
+      toggleLockMonth(activeClientId, month);
+    }
+    exportMonthlyClose(month);
+    void exportMonthlyClosePdfCb(month);
+    exportFreee();
+    toast("success", t("monthlyPackDone"));
+    trackEvent("invoice_monthly_pack");
+  }, [activeClientId, lockedMonths, toggleLockMonth, exportMonthlyClose, exportMonthlyClosePdfCb, exportFreee, t, toast]);
+
   const applyIssuerMasterToAll = useCallback(() => {
     let changed = 0;
     const nextItems = items.map((item) => {
@@ -1988,6 +2002,9 @@ export default function InvoiceWorkspace() {
         </button>
         <button type="button" className="btn-secondary" onClick={() => setAccountMasterOpen(true)}>
           <Tags size={14} /> {t("accountMasterShort")}
+        </button>
+        <button type="button" className="btn-secondary" onClick={monthlyPack}>
+          <PackageCheck size={14} /> {t("monthlyPack")}
         </button>
         <button type="button" className="btn-secondary" onClick={enableNotifications}>
           <Bell size={14} /> {t("notifyShort")}{notificationsEnabled() ? " ✓" : ""}

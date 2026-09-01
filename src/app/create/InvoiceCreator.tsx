@@ -274,8 +274,48 @@ export default function InvoiceCreator() {
   const [numberingCounters, setNumberingCounters] = useState<Record<string, InvoiceNumberingCounter>>(() =>
     loadNumberingCounters(localStorage.getItem(NUMBERING_COUNTERS_KEY))
   );
+  const [recurring, setRecurring] = useState<"none" | "monthly" | "quarterly">("none");
   const active = drafts.find((entry) => entry.id === activeId) || drafts[0];
   const draft = active?.draft ?? emptyDraft();
+
+  // 定期発行: 期限が来た定期草稿を新しい草稿として複製する。
+  useEffect(() => {
+    let duplicated = false;
+    setDrafts((prev) => {
+      const now = Date.now();
+      const due = prev
+        .filter((e) => e.recurring && (e.recurring.interval === "monthly" || e.recurring.interval === "quarterly"))
+        .filter((e) => {
+          const intervalMs = e.recurring?.interval === "monthly" ? 30 : 90;
+          const last = new Date(e.recurring?.lastSent || e.updatedAt).getTime();
+          return now - last >= intervalMs * 24 * 60 * 60 * 1000;
+        });
+      if (!due.length) return prev;
+      duplicated = true;
+      const sentAt = new Date().toISOString();
+      const copies = due.map((e) => ({
+        id: newDraftId(),
+        name: `${e.name}（${new Date().toISOString().slice(0, 10)}）`,
+        updatedAt: sentAt,
+        draft: {
+          ...e.draft,
+          issueDate: new Date().toISOString().slice(0, 10),
+          dueDate: e.draft.paymentTerm === "custom" ? e.draft.dueDate : dueDateForPaymentTerm(new Date().toISOString().slice(0, 10), e.draft.paymentTerm),
+          invoiceNumber: "",
+        },
+        recurring: { ...e.recurring!, lastSent: sentAt },
+      }));
+      const dueIds = new Set(due.map((d) => d.id));
+      const updatedPrev = prev.map((en) =>
+        dueIds.has(en.id) && en.recurring ? { ...en, recurring: { ...en.recurring, lastSent: sentAt } } : en
+      );
+      return [...copies, ...updatedPrev];
+    });
+    if (duplicated) {
+      toast("success", "定期発行の請求書を複製しました");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!industryId) return;
@@ -370,6 +410,10 @@ draft: {
     },
     [drafts, initialCompanyProfile]
   );
+
+  useEffect(() => {
+    setRecurring(active?.recurring?.interval || "none");
+  }, [active?.id, active?.recurring?.interval]);
 
   useEffect(() => {
     // ボード（物流・介護等）から来た要求書プリフィル（取引先・備考・行）。
@@ -988,6 +1032,18 @@ draft: {
                 {INDUSTRY_TEMPLATES.map((template) => (
                   <option key={template.id} value={template.id}>{template.label}</option>
                 ))}
+              </select>
+            </label>
+            <label className="create-field">
+              <span>定期発行</span>
+              <select value={recurring} onChange={(e) => {
+                const v = e.target.value as "none" | "monthly" | "quarterly";
+                setRecurring(v);
+                setDrafts((prev) => prev.map((en) => en.id === active?.id ? { ...en, recurring: v === "none" ? undefined : { interval: v, lastSent: new Date().toISOString() } } : en));
+              }} aria-label="定期発行">
+                <option value="none">なし</option>
+                <option value="monthly">毎月</option>
+                <option value="quarterly">毎3ヶ月</option>
               </select>
             </label>
             {field("発行元（自社名）", draft.issuer, (value) => patch({ issuer: value }), "株式会社サンプル商事")}
