@@ -12,7 +12,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test scripts/invoice-phase2.test.mjs scripts/server-core.test.mjs scripts/audit-trail.test.mjs",
+    "test": "node --test scripts/invoice-phase2.test.mjs scripts/server-core.test.mjs scripts/audit-trail.test.mjs scripts/board-core.test.mjs",
     "test:api": "node scripts/api-smoke.mjs",
     "test:e2e": "node scripts/e2e-invoice.mjs",
     "test:e2e:tools": "node scripts/e2e-tools.mjs",

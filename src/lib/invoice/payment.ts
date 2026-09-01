@@ -35,8 +35,11 @@ export function parseBankCsv(text: string): BankRow[] {
     const cols = line.split(/[,\t]/).map((c) => c.replace(/^"|"$/g, "").trim());
     const amountCandidates: number[] = [];
     for (const col of cols) {
-      const num = parseInt(col.replace(/[^\d]/g, ""), 10);
-      if (col.replace(/[,]/g, "").match(/^[-−]?\d+(\.\d+)?$/) && num) amountCandidates.push(num);
+      const cleaned = col.replace(/[,]/g, "").replace(/[−]/g, "-");
+      if (/^-?\d+(\.\d+)?$/.test(cleaned)) {
+        const num = parseFloat(cleaned);
+        if (Number.isFinite(num) && num !== 0) amountCandidates.push(num);
+      }
     }
     // 入金側（正の金額）のみ扱う。
     const amount = amountCandidates.find((a) => a > 0);
