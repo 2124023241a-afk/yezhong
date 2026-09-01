@@ -8558,6 +8558,31 @@ textarea:focus-visible,
   background: var(--accent) !important;
   color: #fff !important;
 }
+.proposal-btn {
+  margin-top: 12px;
+}
+.proposal-types {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+.proposal-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+}
+.proposal-type:hover {
+  border-color: var(--accent) !important;
+  color: var(--accent-strong) !important;
+}
 .btn-secondary.ai-on {
   border-color: var(--accent) !important;
   color: var(--accent-strong) !important;

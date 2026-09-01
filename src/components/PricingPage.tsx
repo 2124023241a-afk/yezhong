@@ -1,5 +1,5 @@
-﻿import { Check, CheckCircle2, Clock, Crown, FileDown, Globe, ShieldCheck, Sparkles, Table2, Zap, Boxes, Calculator, Factory, ShoppingBag, Stethoscope, Truck, ArrowRight } from "lucide-react";
-import { useEffect } from "react";
+﻿import { Check, CheckCircle2, Clock, Crown, FileDown, Globe, ShieldCheck, Sparkles, Table2, Zap, Boxes, Calculator, Factory, FileText, ShoppingBag, Stethoscope, Truck, ArrowRight } from "lucide-react";
+import { useEffect, useState } from "react";
 import { DEMO_PRO_ENABLED, PLANS, PAYMENT_LINKS, SUPPORT_EMAIL, isConfiguredCheckout } from "../config/billing";
 import { exportImportGuidePdf } from "../lib/invoice/ebunsho";
 import type { Plan } from "../config/billing";
@@ -8,6 +8,7 @@ import { BOARDS, BOARD_DISCOUNTS, isBoardOpen, type BoardConfig } from "../confi
 import { isBoardSubscribed } from "../lib/subscriptions";
 import { useToast } from "./useToast";
 import LicenseManager from "./LicenseManager";
+import ProposalModal from "./ProposalModal";
 import { useAppLocale } from "./useAppLocale";
 import { trackEvent } from "../lib/analytics";
 
@@ -58,6 +59,7 @@ const BOARD_ICONS = {
 export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance, trialEndsAt, remaining, limit, onActivatePro, onOpenBoard, checkoutSuccess }: Props) {
   const { toast } = useToast();
   const { t } = useAppLocale();
+  const [proposalOpen, setProposalOpen] = useState(false);
   const COMPARISON = COMPARISON_JA;
   const PRIVACY = PRIVACY_JA;
 
@@ -160,6 +162,9 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
               <span><Table2 size={13} /> {t("localPointNoSend")}</span>
             </div>
             <p className="pricing-roi"><Clock size={13} /> {t("roiCallout")}</p>
+            <button className="cons-btn ghost proposal-btn" onClick={() => setProposalOpen(true)}>
+              <FileText size={14} /> {t("proposalTitle")}
+            </button>
           </div>
           <div className="pricing-hero-side">
             <div className="pricing-status-card">
@@ -431,6 +436,8 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         <p>{t("paymentNote2")}</p>
         <p>{t("paymentNote3")}</p>
       </section>
+
+      {proposalOpen && <ProposalModal onClose={() => setProposalOpen(false)} />}
     </div>
   );
 }
