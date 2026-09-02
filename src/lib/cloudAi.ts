@@ -99,3 +99,18 @@ export async function cloudAiExtract(file: File, cfg: AiConfig): Promise<AiExtra
   const content = json?.choices?.[0]?.message?.content || "";
   return parseFields(content);
 }
+
+// テキスト生成（月次レポート等）。OpenAI互換 /chat/completions のテキストのみ。
+export async function cloudAiText(prompt: string, cfg: AiConfig): Promise<string> {
+  const res = await fetch(cfg.endpoint.replace(/\/+$/, "") + "/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key },
+    body: JSON.stringify({
+      model: cfg.model,
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+  if (!res.ok) throw new Error(`AI API error (${res.status})`);
+  const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+  return json?.choices?.[0]?.message?.content || "";
+}

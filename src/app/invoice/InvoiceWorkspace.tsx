@@ -155,6 +155,7 @@ import ApiSyncModal from "../../components/ApiSyncModal";
 import AiSettingsModal from "../../components/AiSettingsModal";
 import AccountMasterModal from "../../components/AccountMasterModal";
 import JournalPreviewModal from "../../components/JournalPreviewModal";
+import AiReportModal from "../../components/AiReportModal";
 import { cloudAiExtract, loadAiConfig, type AiConfig } from "../../lib/cloudAi";
 import { backupDue } from "../../lib/backupAll";
 import { stampItems, exportAuditCsv } from "../../lib/invoice/auditTrail";
@@ -224,6 +225,8 @@ export default function InvoiceWorkspace() {
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [accountMasterOpen, setAccountMasterOpen] = useState(false);
   const [journalPreviewOpen, setJournalPreviewOpen] = useState(false);
+  const [aiReportOpen, setAiReportOpen] = useState(false);
+  const [aiReportPrompt, setAiReportPrompt] = useState("");
   const aiConfigRef = useRef<AiConfig | null>(loadAiConfig());
   const [aiConfig, setAiConfig] = useState<AiConfig | null>(aiConfigRef.current);
   const [backupRemindDismissed, setBackupRemindDismissed] = useState(false);
@@ -999,6 +1002,25 @@ export default function InvoiceWorkspace() {
       else toast("info", t("notifyDenied"));
     });
   }, [t, toast]);
+
+  // AI月報: 当月データを要約してAIにレポート生成させる
+  const openAiReport = useCallback(() => {
+    const d = new Date();
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const monthItems = items.filter(
+      (i) => i.status === "confirmed" && i.clientId === activeClientId && (i.fields?.issueDate || "").startsWith(month)
+    );
+    const income = monthItems.filter((i) => i.fields?.direction === "income").reduce((s, i) => s + parseInt(i.fields?.amount || "0", 10), 0);
+    const expense = monthItems.filter((i) => i.fields?.direction === "expense").reduce((s, i) => s + parseInt(i.fields?.amount || "0", 10), 0);
+    const unpaid = monthItems.filter((i) => i.paymentStatus !== "paid").length;
+    const prompt =
+      `以下の会計データを簡潔な日本語の月次レポート（200字程度）にまとめてください。` +
+      `見出しと箇条書きで。\n- 対象月: ${month}\n- 取引件数: ${monthItems.length}\n` +
+      `- 売上（収入）: ${income.toLocaleString("ja-JP")}円\n- 支出: ${expense.toLocaleString("ja-JP")}円\n` +
+      `- 未収件数: ${unpaid}\n`;
+    setAiReportPrompt(prompt);
+    setAiReportOpen(true);
+  }, [items, activeClientId]);
 
   // 期限超過の未収を端末内で通知（1日1回）。
   useEffect(() => {
@@ -2006,6 +2028,9 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={monthlyPack}>
           <PackageCheck size={14} /> {t("monthlyPack")}
         </button>
+        <button type="button" className="btn-secondary" onClick={openAiReport}>
+          <Cpu size={14} /> {t("aiReportShort")}
+        </button>
         <button type="button" className="btn-secondary" onClick={enableNotifications}>
           <Bell size={14} /> {t("notifyShort")}{notificationsEnabled() ? " ✓" : ""}
         </button>
@@ -2085,6 +2110,9 @@ export default function InvoiceWorkspace() {
       )}
       {journalPreviewOpen && (
         <JournalPreviewModal t={t} items={clientAllItems} onClose={() => setJournalPreviewOpen(false)} />
+      )}
+      {aiReportOpen && (
+        <AiReportModal prompt={aiReportPrompt} onClose={() => setAiReportOpen(false)} />
       )}
       <footer className="invoice-disclaimer">
         <p>{t("disclaimer")}</p>

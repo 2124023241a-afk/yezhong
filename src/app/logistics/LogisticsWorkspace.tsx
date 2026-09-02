@@ -1,7 +1,7 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, Calendar, Download, FileText, Plus,
-  Save, Send, Trash2, Truck, UserRound, Users, Wrench, X, Banknote, Route, Fuel,
+  Save, Send, Trash2, Truck, Upload, UserRound, Users, Wrench, X, Banknote, Route, Fuel,
 } from "lucide-react";
 import type { LogisticsTrip, LogisticsVehicle, TripSummaryRow } from "../../lib/logistics/types";
 import { VEHICLE_TYPES, newLogisticsId } from "../../lib/logistics/types";
@@ -20,6 +20,7 @@ import BoardOcrButton from "../../components/BoardOcrButton";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 import { htmlToPdfBlob } from "../../utils/converters";
+import { isHeaderRow, parseBoardCsv, pick, pickNum } from "../../lib/boardCsv";
 
 type Tab = "vehicles" | "trips" | "summary";
 
@@ -80,6 +81,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
   const [tpFuel, setTpFuel] = useState("");
   const [tpFuelLiters, setTpFuelLiters] = useState("");
   const [tpNotes, setTpNotes] = useState("");
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   const saveVehicles = useCallback((v: LogisticsVehicle[]) => {
     void saveVehiclesAsync(v).catch((err) => console.warn("logistics vehicles save failed", err));
@@ -216,6 +218,41 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
   const deleteVehicle = (id: string) => {
     setVehicles((prev) => prev.map((v) => (v.id === id ? { ...v, deletedAt: Date.now() } : v)));
     toast("success", t("logDeleted"));
+  };
+
+  // 運行CSV一括取込（日付,車両,ドライバー,荷主,出発,到着,距離,運賃,燃料費,燃料量L）
+  const importTripsCsv = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const rows = parseBoardCsv(await file.text()).filter((r) => !isHeaderRow(r));
+      const now = Date.now();
+      const added = rows
+        .filter((r) => r.length >= 1 && pick(r, 0))
+        .map((r, i) => ({
+          id: newLogisticsId(),
+          date: pick(r, 0),
+          vehicleId: "",
+          driver: pick(r, 2),
+          client: pick(r, 3),
+          from: pick(r, 4),
+          to: pick(r, 5),
+          distance: pickNum(r, 6),
+          fare: pickNum(r, 7),
+          fuel: pickNum(r, 8) || undefined,
+          fuelLiters: parseFloat(pick(r, 9)) || undefined,
+          notes: "",
+          createdAt: now + i,
+        }));
+      if (!added.length) {
+        toast("info", t("logCsvEmpty"));
+        return;
+      }
+      setTrips((prev) => [...prev, ...added]);
+      toast("success", t("logCsvImported", { count: added.length }));
+    } catch (err) {
+      console.error(err);
+      toast("error", t("logCsvError"));
+    }
   };
 
   const openTrip = () => {
@@ -388,6 +425,8 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
             <h3>{t("logTrips")}</h3>
             <div className="cons-section-actions">
               <button type="button" className="cons-btn ghost" onClick={exportTripsCsv}><Download size={13} /> {t("logExportCsv")}</button>
+              <button type="button" className="cons-btn ghost" onClick={() => csvInputRef.current?.click()}><Upload size={13} /> {t("logCsvImport")}</button>
+              <input ref={csvInputRef} type="file" accept=".csv,.txt,text/csv" hidden onChange={(e) => void importTripsCsv(e.target.files?.[0])} />
               <button type="button" className="btn-primary" onClick={openTrip}><Plus size={14} /> {t("logAddTrip")}</button>
             </div>
           </div>

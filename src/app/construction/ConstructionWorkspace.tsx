@@ -2,7 +2,7 @@
 import {
   ArrowLeft, Banknote, Building2, Calendar, Camera, Check, ClipboardCheck,
   ClipboardList, Download, Factory, FileText, Image as ImageIcon, Pencil, Plus,
-  Printer, Save, Send, ShieldCheck, Trash2, Type, Users, Wrench, X,
+  Printer, Save, Send, ShieldCheck, Trash2, Type, Upload, Users, Wrench, X,
 } from "lucide-react";
 import type { ConstructionInspection, ConstructionLog, ConstructionPhase, ConstructionPhoto, ConstructionProject, PhotoCategory } from "../../lib/construction/types";
 import { PHOTO_CATEGORIES, WEATHERS, newProjectId } from "../../lib/construction/types";
@@ -19,6 +19,7 @@ import BetaTrialBanner from "../../components/BetaTrialBanner";
 import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
 import { applyBlackboard } from "../../lib/construction/blackboard";
+import { isHeaderRow, parseBoardCsv, pick, pickNum } from "../../lib/boardCsv";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 
@@ -112,6 +113,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [pStatus, setPStatus] = useState<"preparing" | "active" | "done">("preparing");
   const [statusFilter, setStatusFilter] = useState<"all" | "preparing" | "active" | "done">("all");
   const [pushSelected, setPushSelected] = useState<Set<string>>(new Set());
+  const csvInputRef = useRef<HTMLInputElement>(null);
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
 
   const [phTitle, setPhTitle] = useState("");
@@ -460,6 +462,9 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           name: selected.name,
           notes: `【工事見積】${selected.name}${selected.site ? `\n現場：${selected.site}` : ""}`,
           docType: "quotation",
+          rows: selected.amount
+            ? [{ itemName: `工事代金（${selected.name}）`, quantity: 1, unitPrice: selected.amount }]
+            : undefined,
         })
       );
     } catch {}
@@ -476,6 +481,38 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       memo: `工事 ${selected.name}`,
       source: "建設",
     }).then(() => toast("success", t("consSentLedger"))).catch(() => toast("error", t("consLedgerError")));
+  };
+
+  // 工事CSV一括取込（工事名,現場,発注元,着工,竣工,請負金額,原価）
+  const importProjectsCsv = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const rows = parseBoardCsv(await file.text()).filter((r) => !isHeaderRow(r));
+      const now = Date.now();
+      const added = rows
+        .filter((r) => r.length >= 1 && pick(r, 0))
+        .map((r, i) => ({
+          id: newProjectId(),
+          name: pick(r, 0),
+          site: pick(r, 1),
+          client: pick(r, 2),
+          start: pick(r, 3),
+          end: pick(r, 4),
+          notes: "",
+          amount: pickNum(r, 5) || undefined,
+          cost: pickNum(r, 6) || undefined,
+          createdAt: now + i,
+        }));
+      if (!added.length) {
+        toast("info", t("consCsvEmpty"));
+        return;
+      }
+      setProjects((prev) => [...prev, ...added]);
+      toast("success", t("consCsvImported", { count: added.length }));
+    } catch (err) {
+      console.error(err);
+      toast("error", t("consCsvError"));
+    }
   };
 
   const sendSelectedToLedger = () => {
@@ -558,6 +595,8 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn primary" onClick={sendSelectedToLedger}><Send size={13} /> {t("consSendLedger")} ({pushSelected.size})</button>
             )}
             <button className="cons-btn ghost" onClick={exportConstructionMonthly}><Download size={13} /> {t("consMonthly")}</button>
+            <button className="cons-btn ghost" onClick={() => csvInputRef.current?.click()}><Upload size={13} /> {t("consCsvImport")}</button>
+            <input ref={csvInputRef} type="file" accept=".csv,.txt,text/csv" hidden onChange={(e) => void importProjectsCsv(e.target.files?.[0])} />
             <button className="btn-primary" onClick={openNewProject}><Plus size={15} /> {t("consNewProject")}</button>
           </div>
         </div>

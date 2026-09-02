@@ -1,7 +1,7 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Banknote, Calculator, CreditCard, Download, Landmark, Plus,
-  Receipt, Save, Send, ShoppingBag, Trash2, Wallet, X, Calendar,
+  Receipt, Save, Send, ShoppingBag, Trash2, Upload, Wallet, X, Calendar,
 } from "lucide-react";
 import type { ExpenseCategory, PayMethod, RetailExpense, RetailRevenue } from "../../lib/retail/types";
 import { EXPENSE_CATEGORIES, PAY_METHODS, newRetailId } from "../../lib/retail/types";
@@ -18,6 +18,7 @@ import RecycleBin from "../../components/RecycleBin";
 import BoardOcrButton from "../../components/BoardOcrButton";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
+import { isHeaderRow, parseBoardCsv, pick, pickNum } from "../../lib/boardCsv";
 
 type Tab = "list" | "summary" | "sales";
 
@@ -93,6 +94,7 @@ export default function RetailWorkspace() {
   const [exNote, setExNote] = useState("");
   const [exTaxRate, setExTaxRate] = useState<"8" | "10" | "none">("10");
   const [salesModal, setSalesModal] = useState(false);
+  const csvInputRef = useRef<HTMLInputElement>(null);
   const [rvDate, setRvDate] = useState(todayStr());
   const [rvAmount, setRvAmount] = useState("");
   const [rvCustomer, setRvCustomer] = useState("");
@@ -178,6 +180,42 @@ export default function RetailWorkspace() {
   const openNew = () => {
     setExDate(todayStr()); setExCategory("shiiire"); setExPay("cash"); setExAmount(""); setExVendor(""); setExNote(""); setExTaxRate("10");
     setModal(true);
+  };
+
+  // 経費CSV一括取込（日付,区分,支払,金額,取引先,備考,税率）
+  const importExpensesCsv = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const rows = parseBoardCsv(await file.text()).filter((r) => !isHeaderRow(r));
+      const now = Date.now();
+      const added = rows
+        .filter((r) => r.length >= 1 && pick(r, 0))
+        .map((r, i) => {
+          const catLabel = pick(r, 1);
+          const payLabel = pick(r, 2);
+          const taxV = pick(r, 6);
+          return {
+            id: newRetailId(),
+            date: pick(r, 0),
+            category: (EXPENSE_CATEGORIES.find((c) => c.label === catLabel)?.id || "other") as ExpenseCategory,
+            payMethod: (PAY_METHODS.find((p) => p.label === payLabel)?.id || "cash") as PayMethod,
+            amount: pickNum(r, 3),
+            vendor: pick(r, 4),
+            note: pick(r, 5),
+            taxRate: (taxV.includes("8") ? "8" : taxV.includes("10") ? "10" : "none") as "8" | "10" | "none",
+            createdAt: now + i,
+          };
+        });
+      if (!added.length) {
+        toast("info", t("retailCsvEmpty"));
+        return;
+      }
+      setExpenses((prev) => [...prev, ...added]);
+      toast("success", t("retailCsvImported", { count: added.length }));
+    } catch (err) {
+      console.error(err);
+      toast("error", t("retailCsvError"));
+    }
   };
 
   const saveExpense = () => {
@@ -340,6 +378,8 @@ export default function RetailWorkspace() {
             <h3>{t("retailList")}</h3>
             <div className="cons-section-actions">
               <button type="button" className="cons-btn ghost" onClick={exportListCsv}><Download size={13} /> {t("retailExportCsv")}</button>
+              <button type="button" className="cons-btn ghost" onClick={() => csvInputRef.current?.click()}><Upload size={13} /> {t("retailCsvImport")}</button>
+              <input ref={csvInputRef} type="file" accept=".csv,.txt,text/csv" hidden onChange={(e) => void importExpensesCsv(e.target.files?.[0])} />
               <button type="button" className="btn-primary" onClick={openNew}><Plus size={14} /> {t("retailAddExpense")}</button>
             </div>
           </div>
