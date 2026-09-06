@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    書類AI design-v2 - coherent light workbench system
    Loaded after design.css so it wins the cascade.
    ============================================================ */
@@ -11123,3 +11123,24 @@ button.cons-project-card {
 .board-body em {
   margin-top: 8px;
 }
+.ai-journal-list{display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto;margin-top:10px}
+.ai-journal-card{border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:10px 12px;background:#fff}
+.ai-journal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.ai-journal-main{display:flex;flex-direction:column}
+.ai-journal-main small{color:var(--text-muted,#64748b);font-size:11px;margin-top:2px}
+.ai-journal-conf{font-weight:700;font-size:13px;color:#94a3b8;white-space:nowrap}
+.ai-journal-conf.high{color:#2563eb}
+.ai-journal-sug{display:flex;align-items:center;gap:8px;margin:8px 0 4px;flex-wrap:wrap}
+.ai-journal-label{font-weight:700;font-size:13px;color:#2563eb}
+.ai-journal-change{padding:4px 6px;border:1px solid var(--border,#cbd5e1);border-radius:6px;font-size:12px;background:#fff;color:#333}
+.ai-journal-reasons{margin:4px 0 0;padding-left:16px;font-size:11px;color:var(--text-muted,#64748b)}
+.ai-journal-actions{display:flex;gap:8px;margin-top:8px}
+.cust-form{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.cust-form input,.cust-form textarea{padding:8px 10px;border:1px solid var(--border,#cbd5e1);border-radius:8px;font-size:13px;background:#fff;color:#333;width:100%}
+.cust-form-row{display:flex;gap:8px}
+.cust-form-row input{flex:1}
+.cust-list{display:flex;flex-direction:column;gap:8px;max-height:40vh;overflow-y:auto}
+.cust-row{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:8px 10px}
+.cust-row-main{display:flex;flex-direction:column}
+.cust-row-main small{color:var(--text-muted,#64748b);font-size:11px;margin-top:2px}
+.cust-row-actions{display:flex;gap:6px}

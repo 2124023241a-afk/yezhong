@@ -497,6 +497,8 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
             <em>{Math.round((checkTotals.ok / Math.max(1, monthChecks.length)) * 100)}% {t("careCheckProgress")}</em>
           </div>
 
+          <p className="care-compliance-note">{t("careComplianceNote")}</p>
+
           {detectedBonus.length > 0 && (
             <div className="care-detect">
               <h4><Sparkles size={13} /> {t("careDetectedBonus")}</h4>

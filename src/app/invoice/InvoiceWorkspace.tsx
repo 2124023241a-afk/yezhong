@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Bell, BookOpen, Check, CheckCheck, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, PackageCheck, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, X } from "lucide-react";
+import { AlertTriangle, Bell, BookOpen, Building2, Check, CheckCheck, CheckCircle2, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, PackageCheck, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, Wand2, X } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
@@ -156,9 +156,12 @@ import AiSettingsModal from "../../components/AiSettingsModal";
 import AccountMasterModal from "../../components/AccountMasterModal";
 import JournalPreviewModal from "../../components/JournalPreviewModal";
 import AiReportModal from "../../components/AiReportModal";
+import { syncCustomerFromIssuer } from "../../lib/customers";
+import CustomerMasterModal from "../../components/CustomerMasterModal";
+import AiJournalAssistant from "../../components/AiJournalAssistant";
 import { cloudAiExtract, loadAiConfig, type AiConfig } from "../../lib/cloudAi";
 import { backupDue } from "../../lib/backupAll";
-import { stampItems, exportAuditCsv } from "../../lib/invoice/auditTrail";
+import { stampItems, exportAuditCsv, verifyAuditIntegrity } from "../../lib/invoice/auditTrail";
 import { markNotified, notificationsEnabled, notify, requestNotifications, shouldNotify } from "../../lib/notifier";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
@@ -224,9 +227,11 @@ export default function InvoiceWorkspace() {
   const [apiSyncOpen, setApiSyncOpen] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [accountMasterOpen, setAccountMasterOpen] = useState(false);
+  const [customerMasterOpen, setCustomerMasterOpen] = useState(false);
   const [journalPreviewOpen, setJournalPreviewOpen] = useState(false);
   const [aiReportOpen, setAiReportOpen] = useState(false);
   const [aiReportPrompt, setAiReportPrompt] = useState("");
+  const [aiJournalOpen, setAiJournalOpen] = useState(false);
   const aiConfigRef = useRef<AiConfig | null>(loadAiConfig());
   const [aiConfig, setAiConfig] = useState<AiConfig | null>(aiConfigRef.current);
   const [backupRemindDismissed, setBackupRemindDismissed] = useState(false);
@@ -678,6 +683,10 @@ export default function InvoiceWorkspace() {
       }
       const issuerProfile = findIssuerProfile(issuerMasterRef.current, extracted.fields.issuer, activeClientId);
       const appliedMaster = issuerProfile ? applyIssuerProfile(extracted.fields, issuerProfile) : null;
+      const finalFields = appliedMaster?.fields ?? extracted.fields;
+      if (finalFields.issuer) {
+        syncCustomerFromIssuer(finalFields.issuer);
+      }
       const masterConfidence = appliedMaster
         ? {
             ...extracted.confidence,
@@ -692,7 +701,7 @@ export default function InvoiceWorkspace() {
               ...item,
               status: "review",
               ocrText: result.text,
-              fields: appliedMaster?.fields ?? extracted.fields,
+              fields: finalFields,
               confidence: masterConfidence,
               issuerMasterApplied: appliedMaster?.applied,
               templateId: matched?.template.id,
@@ -1046,6 +1055,22 @@ export default function InvoiceWorkspace() {
     URL.revokeObjectURL(url);
     toast("success", t("auditExported"));
     trackEvent("invoice_audit_export");
+  }, [clientAllItems, t, toast]);
+
+  const verifyAudit = useCallback(() => {
+    void verifyAuditIntegrity(clientAllItems)
+      .then((r) => {
+        if (r.invalid === 0) {
+          toast("success", t("auditVerifyOk", { count: r.valid }));
+        } else {
+          toast("error", t("auditVerifyNg", { count: r.invalid }));
+        }
+        trackEvent("invoice_audit_verify", { invalid: r.invalid });
+      })
+      .catch((err) => {
+        console.error(err);
+        toast("error", t("auditVerifyError"));
+      });
   }, [clientAllItems, t, toast]);
 
   const confirmHighConfidence = useCallback(() => {
@@ -2019,17 +2044,26 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={exportAudit}>
           <ShieldCheck size={14} /> {t("auditExport")}
         </button>
+        <button type="button" className="btn-secondary" onClick={verifyAudit}>
+          <CheckCircle2 size={14} /> {t("auditVerify")}
+        </button>
         <button type="button" className="btn-secondary" onClick={() => setJournalPreviewOpen(true)}>
           <BookOpen size={14} /> {t("journalPreviewShort")}
         </button>
         <button type="button" className="btn-secondary" onClick={() => setAccountMasterOpen(true)}>
           <Tags size={14} /> {t("accountMasterShort")}
         </button>
+        <button type="button" className="btn-secondary" onClick={() => setCustomerMasterOpen(true)}>
+          <Building2 size={14} /> {t("customerMasterShort")}
+        </button>
         <button type="button" className="btn-secondary" onClick={monthlyPack}>
           <PackageCheck size={14} /> {t("monthlyPack")}
         </button>
         <button type="button" className="btn-secondary" onClick={openAiReport}>
           <Cpu size={14} /> {t("aiReportShort")}
+        </button>
+        <button type="button" className="btn-secondary" onClick={() => setAiJournalOpen(true)}>
+          <Wand2 size={14} /> {t("aiJournalShort")}
         </button>
         <button type="button" className="btn-secondary" onClick={enableNotifications}>
           <Bell size={14} /> {t("notifyShort")}{notificationsEnabled() ? " ✓" : ""}
@@ -2108,11 +2142,27 @@ export default function InvoiceWorkspace() {
       {accountMasterOpen && (
         <AccountMasterModal t={t} onClose={() => setAccountMasterOpen(false)} />
       )}
+      {customerMasterOpen && (
+        <CustomerMasterModal t={t} onClose={() => setCustomerMasterOpen(false)} />
+      )}
       {journalPreviewOpen && (
         <JournalPreviewModal t={t} items={clientAllItems} onClose={() => setJournalPreviewOpen(false)} />
       )}
       {aiReportOpen && (
         <AiReportModal prompt={aiReportPrompt} onClose={() => setAiReportOpen(false)} />
+      )}
+      {aiJournalOpen && (
+        <AiJournalAssistant
+          t={t}
+          items={clientAllItems}
+          onApply={(updates) => {
+            setItems((prev) => prev.map((item) => {
+              const u = updates.find((x) => x.id === item.id);
+              return u ? { ...item, fields: { ...item.fields, category: u.category } } : item;
+            }));
+          }}
+          onClose={() => setAiJournalOpen(false)}
+        />
       )}
       <footer className="invoice-disclaimer">
         <p>{t("disclaimer")}</p>

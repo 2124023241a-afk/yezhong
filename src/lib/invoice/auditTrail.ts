@@ -63,6 +63,29 @@ function csvCell(v: string | number): string {
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
+// 監査チェーンの整合性を一括検証（改ざん・欠損の検出）。
+export async function verifyAuditIntegrity(items: InvoiceItem[]): Promise<{ valid: number; invalid: number; issues: string[] }> {
+  const issues: string[] = [];
+  let valid = 0;
+  let invalid = 0;
+  for (const item of items) {
+    const r = await verifyItemAudit(item);
+    if (r.valid) {
+      valid += 1;
+    } else {
+      invalid += 1;
+      if (r.reason === "no-audit") {
+        issues.push(`${item.id}: 監査スタンプなし`);
+      } else if (r.reason === "content-mismatch") {
+        issues.push(`${item.id}: 内容がハッシュと一致しません（改ざんの可能性）`);
+      } else {
+        issues.push(`${item.id}: ハッシュチェーン不整合`);
+      }
+    }
+  }
+  return { valid, invalid, issues };
+}
+
 // 監査証跡CSV（操作履歴の出力）。
 export function exportAuditCsv(items: InvoiceItem[]): string {
   const rows = items

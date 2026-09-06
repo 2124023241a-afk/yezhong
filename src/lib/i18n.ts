@@ -318,6 +318,7 @@ const ja = {
   consProgress: "進捗",
   careDetectedBonus: "記録から検出した加算",
   careMarkDetected: "確認済みにする",
+  careComplianceNote: "※加算の判定・請求はAIの候補支援です。最終的な判断・請求は事業所が行ってください。",
   careTemplate: "定型文から選択",
   logFuel: "燃料費（円）",
   logByDriver: "ドライバー別集計",
