@@ -1,40 +1,9 @@
-:root,
-[data-theme="dark"] {
-  --bg: #0f1318;
-  --surface: #171d25;
-  --surface-hover: #1e2630;
-  --border: #27313d;
-  --text: #eef2f6;
-  --text-muted: #9aa8b5;
-  --accent: #5b8def;
-  --accent-hover: #79a0f3;
-  --accent-soft: rgba(91, 141, 239, 0.15);
-  --accent-glow: rgba(91, 141, 239, 0.18);
-  --accent2: #e06a5b;
-  --accent2-soft: rgba(224, 106, 91, 0.12);
-  --radius: 8px;
-  --radius-sm: 6px;
-  --radius-xs: 4px;
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --transition: 0.18s cubic-bezier(0.4, 0, 0.2, 1);
-  color-scheme: dark;
-}
-
-[data-theme="light"] {
-  --bg: #f4f6f8;
-  --surface: #ffffff;
-  --surface-hover: #eef2f6;
-  --border: #d9e0e8;
-  --text: #17202a;
-  --text-muted: #52606d;
-  --accent: #1f4e8c;
-  --accent-hover: #2f64a6;
-  --accent-soft: rgba(31, 78, 140, 0.09);
-  --accent-glow: rgba(31, 78, 140, 0.12);
+/* design-v2 が唯一のデザインシステム。ここでは design-v2 に無い変数だけを補う。 */
+:root {
   --accent2: #c0392b;
   --accent2-soft: rgba(192, 57, 43, 0.08);
   --shadow: 0 1px 3px rgba(23, 32, 42, 0.06);
-  color-scheme: light;
+  --transition: 0.18s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 * {

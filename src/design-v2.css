@@ -11144,3 +11144,85 @@ button.cons-project-card {
 .cust-row-main{display:flex;flex-direction:column}
 .cust-row-main small{color:var(--text-muted,#64748b);font-size:11px;margin-top:2px}
 .cust-row-actions{display:flex;gap:6px}
+
+/* ============================================================
+   Global UI polish — consistent focus, interaction, cards, empty
+   Appended after the core system; only ADDS affordances.
+   ============================================================ */
+input, select, textarea, button { font-family: inherit; }
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-soft) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* Card hover lift (boards + invoices) */
+.cons-log-card, .cons-project-card, .invoice-item-row, .cust-row {
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.cons-log-card:hover, .cons-project-card:hover, .cust-row:hover {
+  border-color: var(--accent-line);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Buttons: unified hover/active/disabled affordance */
+.btn-primary, .btn-secondary, .cons-btn {
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+}
+.btn-primary:active, .btn-secondary:active, .cons-btn:active {
+  transform: translateY(1px);
+}
+.btn-secondary:disabled, .btn-primary:disabled, .cons-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Empty states */
+.cons-empty, .invoice-empty-state {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.cons-empty strong, .invoice-empty-state strong {
+  color: var(--text);
+  display: block;
+  margin-bottom: 4px;
+}
+
+/* Section headers: consistent rhythm */
+.cons-section-head, .cons-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.cons-section-head h3, .cons-list-head h3 {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--text);
+}
+
+/* Table zebra + row hover (ledger/journal/boards) */
+.invoice-ledger-table tbody tr:nth-child(even),
+.invoice-journal-table tbody tr:nth-child(even) {
+  background: var(--surface-2);
+}
+.invoice-ledger-table tbody tr:hover,
+.invoice-journal-table tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+/* Modal: smoother entrance + consistent footer */
+.cons-modal {
+  animation: modal-in 0.18s ease;
+}
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
