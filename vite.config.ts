@@ -152,6 +152,19 @@ function seoMetadata(): Plugin {
 
 const licenseLimiter = createLicenseLimiter(30);
 
+// ビルドごとにSWのキャッシュ名を更新し、旧キャッシュ/旧HTML参照の404を防ぐ。
+function swVersionPlugin(): Plugin {
+  return {
+    name: "sw-version",
+    async closeBundle() {
+      const swPath = path.resolve(process.cwd(), "dist", "sw.js");
+      const content = await readFile(swPath, "utf8");
+      const version = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      await writeFile(swPath, content.replaceAll("__SW_VERSION__", version), "utf8");
+    },
+  };
+}
+
 function licenseApiDev(): Plugin {
   return {
     name: "license-api-dev",
@@ -354,7 +367,7 @@ function sharedFilesApiDev(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), licenseApiDev(), metadataApiDev(), analyticsApiDev(), sharedFilesApiDev(), ocrAssetPlugin(), seoMetadata()],
+  plugins: [react(), licenseApiDev(), metadataApiDev(), analyticsApiDev(), sharedFilesApiDev(), ocrAssetPlugin(), seoMetadata(), swVersionPlugin()],
   base: "./",
   build: {
     rollupOptions: {
