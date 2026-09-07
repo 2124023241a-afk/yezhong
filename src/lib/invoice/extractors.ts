@@ -114,10 +114,26 @@ export function parseAmountText(value: string): string | null {
   let match = normalized.match(/[¥￥]?\s*([\d,]+(?:[.,]\d+)?)/);
   if (!match) return null;
   let raw = match[1];
+  // OCR misreads thousands separators: "294,.800" -> "294,800"
+  raw = raw.replace(/,\s?\./, ",");
   if (/^\d{1,3}(?:,\d{3})*\.\d{3}$/.test(raw) || /^\d{1,3}\.\d{3}$/.test(raw)) {
     raw = raw.replace(/\.(?=\d{3}(?:,|$))/g, ",");
   }
   return raw.replace(/,/g, "");
+}
+
+// 消費税/税額行から税額を抽出する。OCRが「%」を「め」等と誤読して
+// 税率(10/8)を税額と誤認しないよう、行内の金額トークンの最大値を採用する。
+function parseTaxAmount(value: string): string | null {
+  const cleaned = cleanOcrDigits(normalizeText(value))
+    .replace(/\(\s*\d{1,2}\s*[%め％]\d?\)?/g, " ")
+    .replace(/\d{1,2}\s*[%め％]/g, " ")
+    .replace(/([\d,])\s+(?=\d)/g, "$1");
+  const tokens = (cleaned.match(/\d[\d,.]*/g) || [])
+    .map((t) => parseInt(t.replace(/\./g, ",").replace(/,/g, ""), 10))
+    .filter((n) => Number.isFinite(n) && n >= 100);
+  if (!tokens.length) return null;
+  return String(Math.max(...tokens));
 }
 
 export function parseDateText(value: string): string | null {
@@ -422,7 +438,7 @@ export function extractFields(
     sourcePositions.subtotal = sourcePosition(subtotal.line, pageWidth, pageHeight);
   }
 
-  const tax = readByLabel(lines, ["消費税", "税額"], parseAmountText);
+  const tax = readByLabel(lines, ["消費税", "税額"], parseTaxAmount);
   if (!fields.tax && tax.value) {
     fields.tax = tax.value;
     confidence.tax = 85;
