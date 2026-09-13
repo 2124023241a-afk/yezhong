@@ -984,6 +984,21 @@ export default function InvoiceWorkspace() {
     celebrateMilestone(nextItems.filter((item) => item.status === "confirmed").length);
   }, [celebrateMilestone, itemLocked, items, learnLayout, syncBatchStatuses, t, toast]);
 
+  // 差し戻し: 確定済みを確認待ちへ戻す（監査可能な状態遷移）。
+  const revertItem = useCallback((itemId: string) => {
+    const target = items.find((item) => item.id === itemId);
+    if (itemLocked(target)) {
+      toast("error", t("monthLockedError"));
+      return;
+    }
+    const nextItems: InvoiceItem[] = items.map((item) =>
+      item.id === itemId ? { ...item, status: "review" } : item
+    );
+    setItems(nextItems);
+    syncBatchStatuses(nextItems);
+    toast("info", t("reverted"));
+  }, [itemLocked, items, syncBatchStatuses, t, toast]);
+
   const togglePayment = useCallback((itemId: string, paid: boolean) => {
     const target = items.find((item) => item.id === itemId);
     if (itemLocked(target)) {
@@ -1996,6 +2011,7 @@ export default function InvoiceWorkspace() {
         onDetailRowRemove={removeDetailRow}
         onBatchApply={batchApplyField}
         onConfirm={confirmItem}
+        onRevert={revertItem}
         onConfirmAll={confirmHighConfidence}
         onRetry={retryItem}
         onReplaceFile={replaceItemFile}

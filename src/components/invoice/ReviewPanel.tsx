@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { AlertTriangle, Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, Plus, RotateCw, Table2, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, Plus, RotateCcw, RotateCw, Table2, Trash2 } from "lucide-react";
 import { requiredFieldKeys } from "../../lib/invoice/extractors";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
 import { itemQualityStats } from "../../lib/invoice/ledger";
@@ -88,6 +88,7 @@ interface Props {
   onDetailRowRemove: (itemId: string, index: number) => void;
   onBatchApply: (field: InvoiceFieldKey, value: string) => void;
   onConfirm: (itemId: string) => void;
+  onRevert: (itemId: string) => void;
   onConfirmAll: () => void;
   onRetry: (itemId: string) => void;
   onReplaceFile: (itemId: string, file: File) => void;
@@ -111,6 +112,7 @@ function ReviewPanel({
   onDetailRowRemove,
   onBatchApply,
   onConfirm,
+  onRevert,
   onConfirmAll,
   onRetry,
   onReplaceFile,
@@ -328,6 +330,11 @@ function ReviewPanel({
                   <button onClick={() => onConfirm(current.id)} disabled={current.status === "confirmed"}>
                     <Check size={14} /> {current.status === "confirmed" ? t("confirmed") : t("confirm")}
                   </button>
+                  {current.status === "confirmed" && (
+                    <button className="btn-secondary" onClick={() => onRevert(current.id)} title={t("revertHint")}>
+                      <RotateCcw size={14} /> {t("revert")}
+                    </button>
+                  )}
                 </div>
               </div>
 
