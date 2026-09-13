@@ -5,6 +5,7 @@ import qpdfWasmUrl from "qpdf-wasm/qpdf.wasm?url";
 import type { OcrLineData } from "../lib/invoice/types";
 import type { Worker as TesseractWorker } from "tesseract.js";
 import { DEFAULT_OCR_LANGS } from "../lib/ocr";
+import { shouldUseAccurateOcr } from "../lib/ocrSettings";
 import { sanitizeCssValue } from "../lib/css";
 import {
   BATCH_MEMORY_ERROR,
@@ -387,6 +388,29 @@ export async function ocrFileDetailed(
   langs = DEFAULT_OCR_LANGS,
   onProgress?: (m: { status: string; progress: number }) => void
 ): Promise<OcrDetailedResult> {
+  const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  // 高精度エンジン（PaddleOCR PP-OCRv5, 端内）。画像のみ。失敗時は Tesseract へ回退。
+  if (shouldUseAccurateOcr(isPdf)) {
+    try {
+      const { runPaddleOcr } = await import("../lib/ocrPaddle");
+      const dataUrl = await readDataUrl(file);
+      const size = await loadImageSize(dataUrl);
+      if (imageTooLarge(size.width, size.height)) throw new Error(IMAGE_SIZE_ERROR);
+      const r = await runPaddleOcr(dataUrl, onProgress);
+      return {
+        text: r.text,
+        lines: r.lines.map((l) => {
+          const bbox = { x0: l.bbox.x, y0: l.bbox.y, x1: l.bbox.x + l.bbox.w, y1: l.bbox.y + l.bbox.h };
+          const confidence = Math.round((l.score || 0) * 100);
+          return { text: l.text, confidence, bbox, page: 0, words: [{ text: l.text, confidence, bbox }] };
+        }),
+        pageWidth: size.width,
+        pageHeight: size.height,
+      };
+    } catch (err) {
+      console.warn("PaddleOCRに失敗。Tesseractへフォールバックします。", err);
+    }
+  }
   const Tesseract = await getTesseract();
   const assetBase = import.meta.env.BASE_URL || "/";
   const normalizedBase = assetBase.endsWith("/") ? assetBase : assetBase + "/";

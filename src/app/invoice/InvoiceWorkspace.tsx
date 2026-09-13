@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Bell, BookOpen, Building2, Check, CheckCheck, CheckCircle2, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, PackageCheck, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bell, BookOpen, Building2, Check, CheckCheck, CheckCircle2, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, PackageCheck, ScanLine, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, Wand2, X } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
@@ -158,6 +158,7 @@ import JournalPreviewModal from "../../components/JournalPreviewModal";
 import AiReportModal from "../../components/AiReportModal";
 import { syncCustomerFromIssuer } from "../../lib/customers";
 import CustomerMasterModal from "../../components/CustomerMasterModal";
+import OcrSettingsModal from "../../components/OcrSettingsModal";
 import AiJournalAssistant from "../../components/AiJournalAssistant";
 import { cloudAiExtract, loadAiConfig, type AiConfig } from "../../lib/cloudAi";
 import { backupDue } from "../../lib/backupAll";
@@ -228,6 +229,7 @@ export default function InvoiceWorkspace() {
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [accountMasterOpen, setAccountMasterOpen] = useState(false);
   const [customerMasterOpen, setCustomerMasterOpen] = useState(false);
+  const [ocrSettingsOpen, setOcrSettingsOpen] = useState(false);
   const [journalPreviewOpen, setJournalPreviewOpen] = useState(false);
   const [aiReportOpen, setAiReportOpen] = useState(false);
   const [aiReportPrompt, setAiReportPrompt] = useState("");
@@ -2056,6 +2058,9 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={() => setCustomerMasterOpen(true)}>
           <Building2 size={14} /> {t("customerMasterShort")}
         </button>
+        <button type="button" className="btn-secondary" onClick={() => setOcrSettingsOpen(true)}>
+          <ScanLine size={14} /> {t("ocrSettingsShort")}
+        </button>
         <button type="button" className="btn-secondary" onClick={monthlyPack}>
           <PackageCheck size={14} /> {t("monthlyPack")}
         </button>
@@ -2144,6 +2149,9 @@ export default function InvoiceWorkspace() {
       )}
       {customerMasterOpen && (
         <CustomerMasterModal t={t} onClose={() => setCustomerMasterOpen(false)} />
+      )}
+      {ocrSettingsOpen && (
+        <OcrSettingsModal onClose={() => setOcrSettingsOpen(false)} />
       )}
       {journalPreviewOpen && (
         <JournalPreviewModal t={t} items={clientAllItems} onClose={() => setJournalPreviewOpen(false)} />

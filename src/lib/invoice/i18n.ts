@@ -398,6 +398,7 @@ const ja = {
   aiJournalDecided: "確定しました",
   aiJournalApplied: "{count}件の科目を適用しました",
   customerMasterShort: "取引先マスタ",
+  ocrSettingsShort: "OCR設定",
   custTitle: "取引先マスタ",
   custNote: "取引先の住所・連絡先をまとめて管理。OCRで抽出された取引先名も自動で登録されます。",
   custName: "取引先名（必須）",

@@ -1,6 +1,7 @@
 // PaddleOCR (PP-OCRv5) 端内推論。ONNX Runtime Web で動かし、外部送信なし。
 // Tesseract より日本語/感熱紙に強い。det(DB) → crop → rec(CTC)。
 import * as ort from "onnxruntime-web";
+import { markPaddleModelReady } from "./ocrSettings";
 
 const ORT_VERSION = "1.29.0";
 const DET_LIMIT = 960;
@@ -32,6 +33,32 @@ function modelUrl(name: string): string {
   return new URL(`${b}${dir}/${name}`, window.location.href).href;
 }
 
+async function fetchWithProgress(url: string, onPct: (p: number) => void): Promise<ArrayBuffer> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
+  const total = Number(res.headers.get("content-length")) || 0;
+  const reader = res.body?.getReader();
+  if (!reader) return res.arrayBuffer();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      loaded += value.length;
+      if (total) onPct(loaded / total);
+    }
+  }
+  const out = new Uint8Array(loaded);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out.buffer;
+}
+
 export async function initPaddleOcr(onProgress?: (m: { status: string; progress: number }) => void): Promise<void> {
   if (detSession && recSession) return;
   if (initPromise) return initPromise;
@@ -40,17 +67,16 @@ export async function initPaddleOcr(onProgress?: (m: { status: string; progress:
     ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.simd = true;
-    progressCb?.({ status: "loading-models", progress: 0 });
-    const [detBuf, recBuf, dictText] = await Promise.all([
-      fetch(modelUrl("det.onnx")).then((r) => r.arrayBuffer()),
-      fetch(modelUrl("rec.onnx")).then((r) => r.arrayBuffer()),
-      fetch(modelUrl("dict.txt")).then((r) => r.text()),
-    ]);
+    progressCb?.({ status: "downloading", progress: 0 });
+    const detBuf = await fetchWithProgress(modelUrl("det.onnx"), (p) => progressCb?.({ status: "downloading", progress: p * 0.22 }));
+    const recBuf = await fetchWithProgress(modelUrl("rec.onnx"), (p) => progressCb?.({ status: "downloading", progress: 0.22 + p * 0.58 }));
+    const dictText = await fetch(modelUrl("dict.txt")).then((r) => r.text());
     dict = dictText.split(/\r?\n/);
-    progressCb?.({ status: "init-det", progress: 0.4 });
+    progressCb?.({ status: "init-det", progress: 0.82 });
     detSession = await ort.InferenceSession.create(detBuf, { executionProviders: ["wasm"] });
-    progressCb?.({ status: "init-rec", progress: 0.7 });
+    progressCb?.({ status: "init-rec", progress: 0.9 });
     recSession = await ort.InferenceSession.create(recBuf, { executionProviders: ["wasm"] });
+    markPaddleModelReady();
     progressCb?.({ status: "ready", progress: 1 });
   })();
   initPromise.catch(() => {
@@ -222,8 +248,8 @@ async function recognize(canvas: HTMLCanvasElement, box: Box): Promise<PaddleLin
   return { text, score, bbox: box };
 }
 
-export async function runPaddleOcr(dataUrl: string): Promise<PaddleResult> {
-  await initPaddleOcr();
+export async function runPaddleOcr(dataUrl: string, onProgress?: (m: { status: string; progress: number }) => void): Promise<PaddleResult> {
+  await initPaddleOcr(onProgress);
   const canvas = await loadCanvas(dataUrl);
   const { tensor, w, h, scale } = detPreprocess(canvas);
   const detOut = await detSession!.run({ [detSession!.inputNames[0]]: tensor });

@@ -11226,3 +11226,16 @@ input:focus, select:focus, textarea:focus {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
+.ocr-engine-card{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;transition:border-color .15s,box-shadow .15s;font:inherit;color:inherit}
+.ocr-engine-card:hover:not(:disabled){border-color:var(--accent-line);box-shadow:var(--shadow-sm)}
+.ocr-engine-card.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.ocr-engine-card:disabled{opacity:.55;cursor:not-allowed}
+.ocr-engine-body{display:flex;flex-direction:column;flex:1;min-width:0}
+.ocr-engine-body strong{font-size:13.5px}
+.ocr-engine-body small{color:var(--text-muted);font-size:11.5px;margin-top:2px}
+.ocr-model-ok{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ok);margin:4px 0 0}
+.ocr-download{display:flex;flex-direction:column;gap:8px}
+.ocr-progress-wrap{display:flex;flex-direction:column;gap:6px}
+.ocr-progress{height:8px;background:var(--surface-2);border-radius:4px;overflow:hidden}
+.ocr-progress>div{height:100%;background:var(--accent);transition:width .2s}
+.ocr-progress-wrap span{font-size:12px;color:var(--text-muted)}

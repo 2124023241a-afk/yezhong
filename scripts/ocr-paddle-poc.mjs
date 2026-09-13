@@ -112,17 +112,18 @@ async function main() {
     for (const file of entries) {
       const res = await evaluate(send, `(async () => {
         try {
-          const mod = await import("${BASE_URL}/src/lib/ocrPaddle.ts");
+          localStorage.setItem("gyoshuai.ocrEngine.v1", "accurate");
+          const { ocrFileDetailed } = await import("${BASE_URL}/src/utils/converters.ts");
           const blob = await (await fetch("${SAMPLES_URL}/${encodeURIComponent(file)}")).blob();
-          const dataUrl = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+          const f = new File([blob], "${file}", { type: blob.type || "image/jpeg" });
           const t0 = performance.now();
-          const out = await mod.runPaddleOcr(dataUrl);
-          return JSON.stringify({ text: out.text, lines: out.lines.map((l) => l.text), ms: Math.round(performance.now() - t0) });
+          const r = await ocrFileDetailed(f, "jpn");
+          return JSON.stringify({ text: r.text, lineCount: r.lines.length, ms: Math.round(performance.now() - t0), pageWidth: r.pageWidth, pageHeight: r.pageHeight });
         } catch (e) { return JSON.stringify({ error: String(e && e.message || e) }); }
       })()`, true);
-      console.log(`\n===== ${file} (${res.ms || "?"} ms) =====`);
+      console.log(`\n===== ${file} (${res.ms || "?"} ms, ${res.lineCount || 0} lines, ${res.pageWidth||"?"}x${res.pageHeight||"?"}) =====`);
       if (res.error) { console.log("ERROR:", res.error); continue; }
-      console.log("--- PaddleOCR text ---");
+      console.log("--- ocrFileDetailed (accurate engine) ---");
       console.log(res.text);
       console.log("--- expected (key fields) ---");
       console.log(JSON.stringify(labels[file]));
