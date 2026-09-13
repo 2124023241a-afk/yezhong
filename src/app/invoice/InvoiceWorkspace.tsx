@@ -3,7 +3,7 @@ import { AlertTriangle, Bell, BookOpen, Building2, Check, CheckCheck, CheckCircl
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
-import { ocrFileDetailed } from "../../utils/converters";
+import { htmlToPdfBlob, ocrFileDetailed } from "../../utils/converters";
 import { translate } from "../../lib/invoice/i18n";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
 import {
@@ -165,6 +165,7 @@ import { cloudAiExtract, loadAiConfig, type AiConfig } from "../../lib/cloudAi";
 import { backupDue } from "../../lib/backupAll";
 import { stampItems, exportAuditCsv, verifyAuditIntegrity } from "../../lib/invoice/auditTrail";
 import { recordFieldValue } from "../../lib/invoice/fieldLearning";
+import { buildAuditReportHtml } from "../../lib/invoice/auditReport";
 import { markNotified, notificationsEnabled, notify, requestNotifications, shouldNotify } from "../../lib/notifier";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
@@ -1092,6 +1093,34 @@ export default function InvoiceWorkspace() {
         toast("error", t("auditVerifyError"));
       });
   }, [clientAllItems, t, toast]);
+
+  // 月次監査レポート（税理士に渡せるPDF）。監査チェーン検証結果を同梱。
+  const exportAuditReport = useCallback(() => {
+    void (async () => {
+      try {
+        const audit = await verifyAuditIntegrity(clientAllItems);
+        const month = new Date().toISOString().slice(0, 7);
+        const html = buildAuditReportHtml({
+          clientName: activeClient?.name || "",
+          month,
+          items: clientAllItems,
+          correctionsCount: clientCorrections.length,
+          audit: { valid: audit.valid, invalid: audit.invalid },
+        });
+        const blob = await htmlToPdfBlob(html);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `月次監査レポート-${month}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast("success", t("auditReportDone"));
+      } catch (err) {
+        console.error(err);
+        toast("error", t("auditReportError"));
+      }
+    })();
+  }, [activeClient, clientAllItems, clientCorrections, t, toast]);
 
   const confirmHighConfidence = useCallback(() => {
     const targetIds = new Set(clientItems.map((item) => item.id));
@@ -2091,6 +2120,9 @@ export default function InvoiceWorkspace() {
         </button>
         <button type="button" className="btn-secondary" onClick={monthlyPack}>
           <PackageCheck size={14} /> {t("monthlyPack")}
+        </button>
+        <button type="button" className="btn-secondary" onClick={exportAuditReport}>
+          <ShieldCheck size={14} /> {t("auditReportShort")}
         </button>
         <button type="button" className="btn-secondary" onClick={openAiReport}>
           <Cpu size={14} /> {t("aiReportShort")}
