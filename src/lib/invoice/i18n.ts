@@ -400,6 +400,7 @@ const ja = {
   customerMasterShort: "取引先マスタ",
   ocrSettingsShort: "OCR設定",
   toolsTitle: "ツール・操作",
+  ledgerSearchPlaceholder: "取引先・金額・日付で検索",
   validationShort: "検証",
   validationTitle: "帳票の検証",
   validationDesc: "誤読・不整合・低信頼の項目を検出します。エラーは自動確定しないでください。",

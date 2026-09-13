@@ -11247,3 +11247,5 @@ button.invoice-stat:focus-visible{outline:2px solid var(--cta);outline-offset:2p
 .invoice-tools>summary::-webkit-details-marker{display:none}
 .invoice-tools>summary:hover{color:var(--text)}
 .invoice-tools[open]>summary{margin-bottom:8px}
+.invoice-ledger-search{min-width:210px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff}
+.invoice-ledger-search:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);outline:none}

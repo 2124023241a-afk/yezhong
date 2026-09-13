@@ -58,6 +58,7 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
   const [unpaidOnly, setUnpaidOnly] = useState(false);
   const [category, setCategory] = useState("all");
   const [minAmount, setMinAmount] = useState("");
+  const [query, setQuery] = useState("");
   const [maxAmount, setMaxAmount] = useState("");
   const [view, setView] = useState<"ledger" | "schedule">("ledger");
   const [hiddenColumns, setHiddenColumns] = useState<Set<LedgerColumnKey>>(new Set());
@@ -67,6 +68,11 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
   const months = Array.from(new Set(allRows.map((row) => row.date.slice(0, 7)).filter(Boolean))).sort().reverse();
   const categories = Array.from(new Set(allRows.map((row) => row.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ja"));
   const rows = allRows.filter((row) => {
+    if (query.trim()) {
+      const q = query.trim().toLowerCase();
+      const hay = `${row.issuer || ""} ${row.total || ""} ${row.date || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     if (month !== "all" && row.date.slice(0, 7) !== month) return false;
     if (status !== "all" && row.status !== status) return false;
     if (duplicatesOnly && row.duplicateReasons.length === 0) return false;
@@ -164,6 +170,14 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
       </div>
       <p className="invoice-ledger-note">{t("ledgerNote")}</p>
       <div className="invoice-ledger-toolbar">
+        <input
+          type="search"
+          className="invoice-ledger-search"
+          value={query}
+          placeholder={t("ledgerSearchPlaceholder")}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label={t("ledgerSearchPlaceholder")}
+        />
         <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label={t("ledgerMonthAll")}>
           <option value="all">{t("ledgerMonthAll")}</option>
           {months.map((m) => (
