@@ -200,6 +200,24 @@ function AppInner() {
     document.documentElement.removeAttribute("data-theme");
   }, []);
 
+  // アクセシビリティ: Esc で最前面のモーダル/ドロワーを閉じる（全モーダル共通）。
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const backdrops = document.querySelectorAll<HTMLElement>(".cons-modal-backdrop");
+      const top = backdrops[backdrops.length - 1];
+      if (top) {
+        e.preventDefault();
+        top.click();
+        return;
+      }
+      setBoardMenuOpen(false);
+      setGlobalSearchOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   useEffect(() => {
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
