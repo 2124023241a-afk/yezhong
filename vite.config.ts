@@ -369,6 +369,15 @@ function sharedFilesApiDev(): Plugin {
 export default defineConfig({
   plugins: [react(), licenseApiDev(), metadataApiDev(), analyticsApiDev(), sharedFilesApiDev(), ocrAssetPlugin(), seoMetadata(), swVersionPlugin()],
   base: "./",
+  optimizeDeps: {
+    include: ["onnxruntime-web/webgpu"],
+  },
+  server: {
+    headers: {
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "require-corp",
+    },
+  },
   build: {
     rollupOptions: {
       output: {

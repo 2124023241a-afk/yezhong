@@ -1,9 +1,8 @@
-// PaddleOCR (PP-OCRv5) 端内推論。ONNX Runtime Web で動かし、外部送信なし。
+﻿// PaddleOCR (PP-OCRv5) 端内推論。ONNX Runtime Web で動かし、外部送信なし。
 // Tesseract より日本語/感熱紙に強い。det(DB) → crop → rec(CTC)。
-import * as ort from "onnxruntime-web";
+import * as ort from "onnxruntime-web/webgpu";
 import { markPaddleModelReady } from "./ocrSettings";
 
-const ORT_VERSION = "1.29.0";
 const DET_LIMIT = 960;
 const DET_THRESH = 0.3;
 const BOX_MIN_AREA = 12;
@@ -64,8 +63,10 @@ export async function initPaddleOcr(onProgress?: (m: { status: string; progress:
   if (initPromise) return initPromise;
   progressCb = onProgress || null;
   initPromise = (async () => {
-    ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
-    ort.env.wasm.numThreads = 1;
+    const base = import.meta.env.BASE_URL || "/";
+    const b = base.endsWith("/") ? base : base + "/";
+    ort.env.wasm.wasmPaths = new URL(`${b}ocr/ort/`, window.location.href).href;
+    ort.env.wasm.numThreads = typeof navigator !== "undefined" && navigator.hardwareConcurrency ? Math.min(4, navigator.hardwareConcurrency) : 1;
     ort.env.wasm.simd = true;
     progressCb?.({ status: "downloading", progress: 0 });
     const detBuf = await fetchWithProgress(modelUrl("det.onnx"), (p) => progressCb?.({ status: "downloading", progress: p * 0.22 }));
@@ -73,9 +74,9 @@ export async function initPaddleOcr(onProgress?: (m: { status: string; progress:
     const dictText = await fetch(modelUrl("dict.txt")).then((r) => r.text());
     dict = dictText.split(/\r?\n/);
     progressCb?.({ status: "init-det", progress: 0.82 });
-    detSession = await ort.InferenceSession.create(detBuf, { executionProviders: ["wasm"] });
+    detSession = await ort.InferenceSession.create(detBuf, { executionProviders: ["webgpu", "wasm"] });
     progressCb?.({ status: "init-rec", progress: 0.9 });
-    recSession = await ort.InferenceSession.create(recBuf, { executionProviders: ["wasm"] });
+    recSession = await ort.InferenceSession.create(recBuf, { executionProviders: ["webgpu", "wasm"] });
     markPaddleModelReady();
     progressCb?.({ status: "ready", progress: 1 });
   })();

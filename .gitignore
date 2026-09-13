@@ -39,4 +39,5 @@ samples/ocr/real/
 .ocr-model/
 public/ocr/paddle/
 public/ocr/paddle-mobile/
+public/ocr/ort/
 
