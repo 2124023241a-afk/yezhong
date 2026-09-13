@@ -3,6 +3,7 @@
 
 import type { InvoiceItem } from "./types.ts";
 import { suggestJournal } from "./journals.ts";
+import { getLearnedValue } from "./fieldLearning.ts";
 
 export interface AiSuggestion {
   debit: string;
@@ -30,6 +31,16 @@ export function suggestForItem(item: InvoiceItem, history: InvoiceItem[]): AiSug
   const reasons: string[] = [];
   let confidence = 0.5;
 
+  // 過去の確定履歴（フィールド学習）を最優先の根拠とする。
+  const learned =
+    direction === "expense" && item.clientId && item.fields?.issuer
+      ? getLearnedValue(item.clientId, item.fields.issuer, "category")
+      : null;
+  if (learned) {
+    reasons.unshift(`過去の確定履歴から「${learned.value}」（${learned.count}回）`);
+    confidence += 0.2;
+  }
+
   const sameIssuer = history.filter(
     (h) => h.id !== item.id && h.fields?.issuer === item.fields?.issuer && h.fields?.category && h.fields?.direction === direction
   );
@@ -54,7 +65,8 @@ export function suggestForItem(item: InvoiceItem, history: InvoiceItem[]): AiSug
   reasons.push(direction === "income" ? "収入として判定" : "支出として判定");
 
   return {
-    ...suggestion,
+    debit: learned ? learned.value : suggestion.debit,
+    credit: suggestion.credit,
     confidence: Math.min(0.97, Math.round(confidence * 100) / 100),
     reasons,
   };

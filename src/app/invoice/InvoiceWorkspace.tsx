@@ -164,6 +164,7 @@ import AiJournalAssistant from "../../components/AiJournalAssistant";
 import { cloudAiExtract, loadAiConfig, type AiConfig } from "../../lib/cloudAi";
 import { backupDue } from "../../lib/backupAll";
 import { stampItems, exportAuditCsv, verifyAuditIntegrity } from "../../lib/invoice/auditTrail";
+import { recordFieldValue } from "../../lib/invoice/fieldLearning";
 import { markNotified, notificationsEnabled, notify, requestNotifications, shouldNotify } from "../../lib/notifier";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
@@ -1160,6 +1161,10 @@ export default function InvoiceWorkspace() {
     const nextCorrections = [entry, ...corrections].slice(0, 200);
     setCorrections(nextCorrections);
     void saveCorrectionsAsync(nextCorrections);
+    // フィールド学習: 取引先×項目の確定値を記録（次回の自動候補に使用）。
+    if (current.fields.issuer) {
+      recordFieldValue(current.clientId || "", current.fields.issuer, field, value);
+    }
     if (getMetadataConsent()) {
       const industry = clients.find((client) => client.id === current.clientId)?.industry || "";
       queueMetadata({ correctionFields: [field], industry: industry || undefined });
