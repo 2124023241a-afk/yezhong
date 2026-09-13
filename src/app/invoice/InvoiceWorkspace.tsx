@@ -2114,6 +2114,13 @@ export default function InvoiceWorkspace() {
         lockedMonths={lockedMonths}
         onToggleLockMonth={toggleLockMonth}
         onExportCsv={exportLedger}
+        onOpenItem={(itemId) => {
+          const idx = clientItems.findIndex((item) => item.id === itemId);
+          if (idx >= 0) {
+            setActiveIndex(idx);
+            scrollToPanel(".invoice-review");
+          }
+        }}
         onExportSchedule={exportUnpaidSchedule}
         onTogglePayment={togglePayment}
         onExportAllClients={exportAllClientsLedger}

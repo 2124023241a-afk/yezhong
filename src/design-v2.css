@@ -11252,3 +11252,5 @@ button.invoice-stat:focus-visible{outline:2px solid var(--cta);outline-offset:2p
 .invoice-bulk-bar{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--accent-line);border-radius:8px;background:var(--accent-soft)}
 .invoice-bulk-bar span{font-size:12.5px;font-weight:600;color:var(--accent-strong,#42614b)}
 .invoice-item-check{margin-right:8px;cursor:pointer;vertical-align:middle}
+.invoice-ledger-row-click{cursor:pointer}
+.invoice-ledger-row-click:hover td{background:var(--surface-hover)}

@@ -44,6 +44,7 @@ interface Props {
   lockedMonths: Record<string, string[]>;
   onToggleLockMonth: (clientId: string, month: string) => void;
   onExportCsv: (rows: LedgerRow[]) => void;
+  onOpenItem?: (itemId: string) => void;
   onExportSchedule: (rows: UnpaidScheduleRow[]) => void;
   onTogglePayment: (itemId: string, paid: boolean) => void;
   onExportAllClients: () => void;
@@ -51,7 +52,7 @@ interface Props {
   onExportMonthlyClosePdf: (month: string) => void;
 }
 
-function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths, onToggleLockMonth, onExportCsv, onExportSchedule, onTogglePayment, onExportAllClients, onExportMonthlyClose, onExportMonthlyClosePdf }: Props) {
+function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths, onToggleLockMonth, onExportCsv, onOpenItem, onExportSchedule, onTogglePayment, onExportAllClients, onExportMonthlyClose, onExportMonthlyClosePdf }: Props) {
   const [month, setMonth] = useState("all");
   const [status, setStatus] = useState<"all" | "review" | "confirmed">("all");
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
@@ -137,7 +138,7 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
         return (
           <button
             className={"invoice-ledger-paid status-" + row.paymentStatus}
-            onClick={() => onTogglePayment(row.id, row.paymentStatus !== "paid")}
+            onClick={(e) => { e.stopPropagation(); onTogglePayment(row.id, row.paymentStatus !== "paid"); }}
           >
             {row.paymentStatus === "paid" ? t("paid") : t("unpaid")}
           </button>
@@ -297,7 +298,7 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={row.id}>
+                  <tr key={row.id} className="invoice-ledger-row-click" onClick={() => onOpenItem?.(row.id)}>
                     {visibleColumns.map((column) => (
                       <td
                         key={column.key}
