@@ -31,3 +31,7 @@ dist-ssr
 .npm-cache/
 
 .artifacts/
+
+# Third-party real-document test samples (local evaluation only, not redistributed)
+samples/ocr/real/
+
