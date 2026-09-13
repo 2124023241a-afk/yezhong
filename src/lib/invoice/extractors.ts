@@ -459,6 +459,34 @@ export function extractFields(
     sourcePositions.registrationNumber = sourcePosition(registration.line, pageWidth, pageHeight);
   }
 
+  // 実レシート向けフォールバック: 「合計」等がOCR誤読（例: 合言十）されても拾う。
+  if (!fields.total) {
+    for (let i = 0; i < lines.length; i++) {
+      const text = normalizeText(lines[i].text);
+      if (/合計|合言|お買上|お会計|ご購入|総額/.test(text)) {
+        const v = parseAmountText(text) || (i + 1 < lines.length ? parseAmountText(normalizeText(lines[i + 1].text)) : null);
+        if (v) {
+          fields.total = v;
+          confidence.total = 60;
+          break;
+        }
+      }
+    }
+  }
+  // 税額フォールバック: 「内消費税等」等の表記ゆれにも対応。
+  if (!fields.tax) {
+    for (const line of lines) {
+      if (/消費税|税額|内税|税等/.test(normalizeText(line.text))) {
+        const v = parseTaxAmount(line.text);
+        if (v) {
+          fields.tax = v;
+          confidence.tax = 55;
+          break;
+        }
+      }
+    }
+  }
+
   const payment = extractPaymentMethod(lines);
   if (!fields.paymentMethod && payment.value) {
     fields.paymentMethod = payment.value;

@@ -77,7 +77,12 @@ async function evaluate(send, expression, awaitPromise = false) {
   return typeof raw === "string" ? JSON.parse(raw) : raw;
 }
 
-const normalize = (v) => String(v ?? "").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+const normalize = (v) => {
+  const s = String(v ?? "").normalize("NFKC");
+  const m = s.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  if (m) return `${m[1]}${m[2].padStart(2, "0")}${m[3].padStart(2, "0")}`;
+  return s.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+};
 
 async function main() {
   const files = readdirSync(SAMPLES_DIR).filter((f) => /\.(jpe?g|png|pdf)$/i.test(f));
@@ -129,6 +134,7 @@ async function main() {
       console.log(`\n===== ${file} (${res.ms || "?"} ms) =====`);
       if (res.error) { console.log("ERROR:", res.error); continue; }
       const exp = labels[file] || {};
+      console.log(res.text || "");
       for (const key of Object.keys(exp)) {
         if (key === "docType") continue;
         const e = normalize(exp[key]);
