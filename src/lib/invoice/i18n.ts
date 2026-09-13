@@ -1,4 +1,4 @@
-﻿export type InvoiceLocale = "ja";
+export type InvoiceLocale = "ja";
 
 const ja = {
   appName: "会計・記帳代行版",
@@ -268,7 +268,7 @@ const ja = {
   encryptedRestorePasswordError: "パスワードが違うか、ファイルが破損しています",
   backupCreated: "バックアップを作成しました",
   backupGuideNote: "通常のバックアップは全データをJSONで書き出します（端末に保存・サーバーへは送信されません）。暗号化バックアップはパスワード付きで安全です。",
-  sampleBannerTitle: "請求書AIを試してみませんか？",
+  sampleBannerTitle: "業種AIを試してみませんか？",
   sampleBannerDesc: "サンプルデータを読み込むと、OCR→帳簿→書き出しの流れをその場で確認できます。",
   sampleBannerCta: "サンプルで体験",
   sampleActiveTitle: "サンプルデータを表示中",
@@ -399,6 +399,7 @@ const ja = {
   aiJournalApplied: "{count}件の科目を適用しました",
   customerMasterShort: "取引先マスタ",
   ocrSettingsShort: "OCR設定",
+  toolsTitle: "ツール・操作",
   validationShort: "検証",
   validationTitle: "帳票の検証",
   validationDesc: "誤読・不整合・低信頼の項目を検出します。エラーは自動確定しないでください。",

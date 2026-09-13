@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Bell, BookOpen, Building2, Check, CheckCheck, CheckCircle2, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, PackageCheck, ScanLine, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bell, BookOpen, Building2, Check, CheckCheck, CheckCircle2, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, PackageCheck, ScanLine, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, Wand2, Wrench, X } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
@@ -1859,34 +1859,34 @@ export default function InvoiceWorkspace() {
 
       {!isEmptyWorkspace && (
         <div className="invoice-stats">
-          <div className="invoice-stat">
+          <button type="button" className="invoice-stat" onClick={() => scrollToPanel(".invoice-ledger")} title={t("statsProcessed")}>
             <span className="invoice-stat-icon"><CheckCheck size={15} /></span>
             <div>
               <strong key={stats.processed} className="invoice-stat-bump">{stats.processed}</strong>
               <small>{t("statsProcessed")}</small>
             </div>
-          </div>
-          <div className="invoice-stat">
+          </button>
+          <button type="button" className="invoice-stat" onClick={() => scrollToPanel(".invoice-ledger")} title={t("statsMonthAmount")}>
             <span className="invoice-stat-icon"><Table2 size={15} /></span>
             <div>
               <strong>{stats.monthAmount.toLocaleString("ja-JP")}</strong>
               <small>{t("statsMonthAmount")}</small>
             </div>
-          </div>
-          <div className="invoice-stat">
+          </button>
+          <button type="button" className="invoice-stat" onClick={() => scrollToPanel(".invoice-ledger")} title={t("statsUnpaid")}>
             <span className="invoice-stat-icon"><AlertTriangle size={15} /></span>
             <div>
               <strong>{stats.unpaid.toLocaleString("ja-JP")}</strong>
               <small>{t("statsUnpaid")}</small>
             </div>
-          </div>
-          <div className="invoice-stat">
+          </button>
+          <button type="button" className="invoice-stat" onClick={() => scrollToPanel(".invoice-review")} title={t("statsPending")}>
             <span className="invoice-stat-icon"><Clock size={15} /></span>
             <div>
               <strong>{stats.pending}</strong>
               <small>{t("statsPending")}</small>
             </div>
-          </div>
+          </button>
         </div>
       )}
 
@@ -2029,7 +2029,9 @@ export default function InvoiceWorkspace() {
         exporting={exporting}
       />
       <ImportPanel t={t} onImportItems={importCsvItems} />
-      <div className="invoice-payment-bar">
+      <details className="invoice-tools">
+        <summary><Wrench size={14} /> {t("toolsTitle")}</summary>
+        <div className="invoice-payment-bar">
         <button type="button" className="btn-secondary" onClick={() => setReconcileOpen(true)}>
           <CircleDollarSign size={14} /> {t("reconcileTitle")}
         </button>
@@ -2078,7 +2080,8 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={enableNotifications}>
           <Bell size={14} /> {t("notifyShort")}{notificationsEnabled() ? " ✓" : ""}
         </button>
-      </div>
+        </div>
+      </details>
       {backupDue() && !backupRemindDismissed && (
         <div className="invoice-backup-remind">
           <span>{t("backupRemind")}</span>

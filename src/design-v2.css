@@ -11239,3 +11239,11 @@ input:focus, select:focus, textarea:focus {
 .ocr-progress{height:8px;background:var(--surface-2);border-radius:4px;overflow:hidden}
 .ocr-progress>div{height:100%;background:var(--accent);transition:width .2s}
 .ocr-progress-wrap span{font-size:12px;color:var(--text-muted)}
+button.invoice-stat{font:inherit;color:inherit;background:inherit;border:0;text-align:left;cursor:pointer;transition:background .15s,box-shadow .15s}
+button.invoice-stat:hover{background:var(--surface-hover);box-shadow:var(--shadow-sm)}
+button.invoice-stat:focus-visible{outline:2px solid var(--cta);outline-offset:2px}
+.invoice-tools{margin:6px 0}
+.invoice-tools>summary{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600;color:var(--text-muted);padding:7px 0;list-style:none}
+.invoice-tools>summary::-webkit-details-marker{display:none}
+.invoice-tools>summary:hover{color:var(--text)}
+.invoice-tools[open]>summary{margin-bottom:8px}
