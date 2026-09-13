@@ -77,6 +77,8 @@ async function evaluate(send, expression, awaitPromise = false) {
   return typeof raw === "string" ? JSON.parse(raw) : raw;
 }
 
+const normalize = (v) => String(v ?? "").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+
 async function main() {
   const files = readdirSync(SAMPLES_DIR).filter((f) => /\.(jpe?g|png)$/i.test(f));
   const labelsPath = join(SAMPLES_DIR, "labels.json");
@@ -84,6 +86,7 @@ async function main() {
   const entries = files.filter((f) => labels[f]);
   if (!entries.length) { console.error("no labelled images"); process.exit(1); }
   console.log(`PaddleOCR POC over ${entries.length} real documents...`);
+  const stats = { hit: 0, total: 0, fields: {} };
 
   const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--port", String(DEV_PORT), "--strictPort"], { cwd: ROOT, stdio: "ignore", windowsHide: true });
   const samplesServer = startSamplesServer();
@@ -118,16 +121,33 @@ async function main() {
           const f = new File([blob], "${file}", { type: blob.type || "image/jpeg" });
           const t0 = performance.now();
           const r = await ocrFileDetailed(f, "jpn");
-          return JSON.stringify({ text: r.text, lineCount: r.lines.length, ms: Math.round(performance.now() - t0), pageWidth: r.pageWidth, pageHeight: r.pageHeight });
+          const { extractFields } = await import("${BASE_URL}/src/lib/invoice/extractors.ts");
+          const ex = extractFields(r.lines, r.pageWidth, r.pageHeight);
+          return JSON.stringify({ text: r.text, lineCount: r.lines.length, ms: Math.round(performance.now() - t0), fields: ex.fields });
         } catch (e) { return JSON.stringify({ error: String(e && e.message || e) }); }
       })()`, true);
-      console.log(`\n===== ${file} (${res.ms || "?"} ms, ${res.lineCount || 0} lines, ${res.pageWidth||"?"}x${res.pageHeight||"?"}) =====`);
+      console.log(`\n===== ${file} (${res.ms || "?"} ms) =====`);
       if (res.error) { console.log("ERROR:", res.error); continue; }
-      console.log("--- ocrFileDetailed (accurate engine) ---");
-      console.log(res.text);
-      console.log("--- expected (key fields) ---");
-      console.log(JSON.stringify(labels[file]));
+      const exp = labels[file] || {};
+      for (const key of Object.keys(exp)) {
+        if (key === "docType") continue;
+        const e = normalize(exp[key]);
+        const a = normalize(res.fields?.[key]);
+        if (!e) continue;
+        stats.total++;
+        const ok = e === a || (a && e.includes(a)) || (a && a.includes(e));
+        if (ok) stats.hit++;
+        stats.fields[key] = stats.fields[key] || { hit: 0, total: 0 };
+        stats.fields[key].total++;
+        if (ok) stats.fields[key].hit++;
+        console.log(`${ok ? "HIT " : "MISS"} ${key}: expected="${exp[key]}" actual="${res.fields?.[key] ?? ""}"`);
+      }
     }
+    console.log("\n===== FIELD ACCURACY (real receipts, PaddleOCR) =====");
+    for (const [k, v] of Object.entries(stats.fields)) {
+      console.log(`  ${k.padEnd(20)} ${v.hit}/${v.total} = ${Math.round((v.hit / v.total) * 100)}%`);
+    }
+    console.log(`\nOVERALL: ${stats.hit}/${stats.total} = ${stats.total ? Math.round((stats.hit / stats.total) * 100) : 0}%`);
     ws.close();
   } catch (e) {
     console.error("FAILED:", e.message);
