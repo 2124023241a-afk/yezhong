@@ -18,6 +18,7 @@
     "test:e2e:tools": "node scripts/e2e-tools.mjs",
     "test:e2e:pricing": "node scripts/e2e-pricing.mjs",
     "test:e2e:create": "node scripts/e2e-create.mjs",
+    "test:e2e:boards": "node scripts/e2e-boards.mjs",
     "ocr-audit": "node scripts/ocr-load-audit.mjs",
     "ocr-accuracy": "node scripts/ocr-accuracy.mjs",
     "ui-audit:deep": "node scripts/ui-layout-deep.mjs",

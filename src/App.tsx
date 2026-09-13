@@ -2,7 +2,7 @@
 import type { JSX } from 'react';
 import {
   AlertCircle, ArrowLeft, Calculator, ChevronDown, Crown, Diff, Download, Droplets, Factory, FileCode2, FileImage, FileOutput, FileText,
-  Files, ImageDown, ImagePlus, Images, Lock, MessageSquareText, Minimize2, ScanText, Scissors, Search, Sheet, ShoppingBag, Sparkles, Stethoscope, Table2, Truck, Zap,
+  Files, ImageDown, ImagePlus, Images, Lock, MessageSquareText, Minimize2, ScanLine, ScanText, Scissors, Search, Sheet, ShoppingBag, Sparkles, Stethoscope, Table2, Truck, Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { BillingContext } from './components/BillingContext';
@@ -13,6 +13,7 @@ import { useProTrial } from './components/useProTrial';
 import { useCommandPalette } from './components/CommandPalette';
 import Home from './components/Home';
 import FeedbackModal from './components/FeedbackModal';
+import OcrSettingsModal from './components/OcrSettingsModal';
 import PricingPage from './components/PricingPage';
 import PricingModal from './components/PricingModal';
 import ConstructionWorkspace from './app/construction/ConstructionWorkspace';
@@ -166,6 +167,7 @@ function AppInner() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [ocrSettingsOpen, setOcrSettingsOpen] = useState(false);
   const [boardMenuOpen, setBoardMenuOpen] = useState(false);
   const boardMenuRef = useRef<HTMLDivElement>(null);
 
@@ -460,6 +462,7 @@ function AppInner() {
         {cmdModal}
         {cmdHint}
         <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+        {ocrSettingsOpen && <OcrSettingsModal onClose={() => setOcrSettingsOpen(false)} />}
         <PricingModal
           open={upgradeOpen}
           isPro={isPro}
@@ -527,6 +530,9 @@ function AppInner() {
                 <Download size={14} /> インストール
               </button>
             )}
+            <button className='topnav-search' onClick={() => setOcrSettingsOpen(true)} title={t("ocrSettingsShort")} aria-label={t("ocrSettingsShort")}>
+              <ScanLine size={16} />
+            </button>
             <button className='topnav-search' onClick={() => setGlobalSearchOpen(true)} title={t("globalSearchPlaceholder")} aria-label={t("globalSearchPlaceholder")}>
               <Search size={16} />
             </button>
