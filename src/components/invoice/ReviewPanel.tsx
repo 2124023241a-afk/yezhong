@@ -116,6 +116,7 @@ function ReviewPanel({
   onReplaceFile,
 }: Props) {
   const [statusFilter, setStatusFilter] = useState<"all" | InvoiceItemStatus>("all");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [batchField, setBatchField] = useState<InvoiceFieldKey | "">("");
   const [batchValue, setBatchValue] = useState("");
   const current = items[activeIndex] || null;
@@ -154,6 +155,21 @@ function ReviewPanel({
         <button className="btn-secondary" onClick={onConfirmAll} disabled={!items.some((item) => item.status === "review")}>
           <CheckCheck size={14} /> {t("confirmAll")}
         </button>
+        {selected.size > 0 && (
+          <div className="invoice-bulk-bar">
+            <span>{t("bulkSelected", { count: selected.size })}</span>
+            <button
+              className="btn-primary"
+              onClick={() => {
+                selected.forEach((id) => onConfirm(id));
+                setSelected(new Set());
+              }}
+            >
+              <CheckCheck size={14} /> {t("bulkConfirm")}
+            </button>
+            <button className="btn-secondary" onClick={() => setSelected(new Set())}>{t("bulkClear")}</button>
+          </div>
+        )}
         <span className="invoice-keyboard-hint">{t("keyboardHint")}</span>
       </div>
 
@@ -215,7 +231,25 @@ function ReviewPanel({
                   }
                 }}
               >
-                <span className="invoice-item-name" title={item.fileName}>{item.fileName}</span>
+                <span className="invoice-item-name" title={item.fileName}>
+                  <input
+                    type="checkbox"
+                    className="invoice-item-check"
+                    checked={selected.has(item.id)}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => {
+                      e.stopPropagation();
+                      setSelected((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(item.id)) next.delete(item.id);
+                        else next.add(item.id);
+                        return next;
+                      });
+                    }}
+                    aria-label={item.fileName}
+                  />
+                  {item.fileName}
+                </span>
                 <span className={"invoice-item-status status-" + item.status}>{t(STATUS_KEYS[item.status])}</span>
                 {item.status === "review" && matchScores[item.id] != null && (
                   <span className="invoice-item-match">{Math.round(matchScores[item.id] * 100)}%</span>
