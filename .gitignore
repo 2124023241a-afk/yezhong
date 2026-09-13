@@ -35,3 +35,8 @@ dist-ssr
 # Third-party real-document test samples (local evaluation only, not redistributed)
 samples/ocr/real/
 
+# PaddleOCR ONNX models (large; fetch with: node scripts/fetch-ocr-models.mjs)
+.ocr-model/
+public/ocr/paddle/
+public/ocr/paddle-mobile/
+

@@ -66,3 +66,34 @@ PDF 経由の精度評価は現状のハーネスでは不可（画像に変換�
 npm run ocr-accuracy                            # 合成 20 件 → samples/ocr/report.json
 $env:OCR_ACC_SAMPLES="samples/ocr/real"; node scripts/ocr-accuracy.mjs   # 実在 3 件
 ```
+
+## 追記: PaddleOCR（PP-OCRv5 ONNX）による高精度化 — 検証成功
+
+Tesseract の実写 0% を受け、**PaddleOCR PP-OCRv5 を onnxruntime-web で端内実行**する
+方式を検証した（データは外部送信なし）。
+
+- 実装: `src/lib/ocrPaddle.ts`（det + rec + CTC）、`scripts/ocr-paddle-poc.mjs`（検証）
+- モデル取得: `node scripts/fetch-ocr-models.mjs`（hf-mirror から mobile モデルを取得）
+  - PP-OCRv5 mobile det（4.6 MB）+ rec（15.8 MB）+ `ppocrv5_dict.txt`
+- 結果（実在領収書 Enjet/ENEOS）:
+
+| 項目 | 期待値 | PaddleOCR |
+| --- | --- | --- |
+| 日付 | 2026-01-10 | `2026年01月10日` ✓ |
+| 合計 | 3104 | `￥3,104` ✓ |
+| 内消費税 | 282 | `￥282` ✓ |
+| 登録番号 | T2120901029776 | `T2120901029776` ✓ |
+| 支払方法 | クレジット支払 | `クレジット支払` ✓ |
+| 日本語長文 | — | 「本日付与されたポイントは2〜3日」「地方消費税が含まれています」等ほぼ正しく認識 |
+
+- 処理時間: 約 14 秒/枚（server モデルの 121 秒から約 8.7 倍高速化）。
+- Tesseract が全崩壊した実写レシートで、PaddleOCR は主要フィールドを正確に読めた。
+
+### 位置づけと残課題
+
+- 本 POC は**実験的**。製品の `ocrFileDetailed` は依然 Tesseract（合成向け）。
+- 統合案: エンジン選択（高精度 PaddleOCR / 高速 Tesseract）、モデル DL 進捗 UI、失敗時の回退。
+- 残課題: ①速度最適化（WebGPU/COEP 有効化・rec バッチ化）、②mobile 用辞書の厳密確認、
+  ③PDF OCR の復旧、④20 枚規模での実写精度の定量評価。
+- モデルは容量が大きいため `.gitignore` 済み（`public/ocr/paddle-mobile/`）。
+
