@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Columns, Download, Lock, Table2, Upload } from "lucide-react";
 import { buildLedgerRows, ledgerTotals, unpaidSchedule } from "../../lib/invoice/ledger.ts";
 import type { DuplicateMatch, LedgerRow, UnpaidScheduleRow } from "../../lib/invoice/ledger";
@@ -60,12 +60,13 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
   const [category, setCategory] = useState("all");
   const [minAmount, setMinAmount] = useState("");
   const [query, setQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(200);
   const [maxAmount, setMaxAmount] = useState("");
   const [view, setView] = useState<"ledger" | "schedule">("ledger");
   const [hiddenColumns, setHiddenColumns] = useState<Set<LedgerColumnKey>>(new Set());
   const [columnMenuOpen, setColumnMenuOpen] = useState(false);
 
-  const allRows = buildLedgerRows(items, duplicateMap, templates);
+  const allRows = useMemo(() => buildLedgerRows(items, duplicateMap, templates), [items, duplicateMap, templates]);
   const months = Array.from(new Set(allRows.map((row) => row.date.slice(0, 7)).filter(Boolean))).sort().reverse();
   const categories = Array.from(new Set(allRows.map((row) => row.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ja"));
   const rows = allRows.filter((row) => {
@@ -297,7 +298,7 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
+                {rows.slice(0, visibleCount).map((row) => (
                   <tr key={row.id} className="invoice-ledger-row-click" onClick={() => onOpenItem?.(row.id)}>
                     {visibleColumns.map((column) => (
                       <td
@@ -313,6 +314,14 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
                 ))}
               </tbody>
             </table>
+            {rows.length > visibleCount && (
+              <div className="invoice-ledger-more">
+                <span>{t("ledgerShowing", { shown: visibleCount, total: rows.length })}</span>
+                <button className="btn-secondary" type="button" onClick={() => setVisibleCount((n) => n + 200)}>
+                  {t("ledgerShowMore")}
+                </button>
+              </div>
+            )}
           </div>
         )
       ) : schedule.length === 0 ? (

@@ -119,6 +119,7 @@ function ReviewPanel({
 }: Props) {
   const [statusFilter, setStatusFilter] = useState<"all" | InvoiceItemStatus>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [visibleCount, setVisibleCount] = useState(200);
   const [batchField, setBatchField] = useState<InvoiceFieldKey | "">("");
   const [batchValue, setBatchValue] = useState("");
   const current = items[activeIndex] || null;
@@ -215,7 +216,7 @@ function ReviewPanel({
           {items.length > 0 && visibleItems.length === 0 && (
             <p className="invoice-empty">{t("noFilteredItems")}</p>
           )}
-          {visibleItems.map((item) => {
+          {visibleItems.slice(0, visibleCount).map((item) => {
             const index = items.indexOf(item);
             const itemQuality = itemQualityStats(item.confidence);
             const lowQuality = itemQuality.avg > 0 && itemQuality.avg < 75;
@@ -284,6 +285,14 @@ function ReviewPanel({
               </div>
             );
           })}
+          {visibleItems.length > visibleCount && (
+            <div className="invoice-ledger-more">
+              <span>{t("ledgerShowing", { shown: visibleCount, total: visibleItems.length })}</span>
+              <button className="btn-secondary" type="button" onClick={() => setVisibleCount((n) => n + 200)}>
+                {t("ledgerShowMore")}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="invoice-detail">

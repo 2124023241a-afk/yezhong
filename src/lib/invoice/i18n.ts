@@ -407,6 +407,8 @@ const ja = {
   revert: "差し戻す",
   revertHint: "確認待ちに戻します（再確認が必要）",
   reverted: "差し戻しました",
+  ledgerShowing: "{total}件中 {shown}件を表示",
+  ledgerShowMore: "さらに表示",
   validationShort: "検証",
   validationTitle: "帳票の検証",
   validationDesc: "誤読・不整合・低信頼の項目を検出します。エラーは自動確定しないでください。",
