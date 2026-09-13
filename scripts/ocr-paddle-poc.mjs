@@ -91,7 +91,7 @@ async function main() {
   const entries = files.filter((f) => labels[f]);
   if (!entries.length) { console.error("no labelled images"); process.exit(1); }
   console.log(`PaddleOCR POC over ${entries.length} real documents...`);
-  const stats = { hit: 0, total: 0, fields: {} };
+  const stats = { hit: 0, total: 0, fields: {}, blocked: 0, warned: 0, clean: 0 };
 
   const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--port", String(DEV_PORT), "--strictPort"], { cwd: ROOT, stdio: "ignore", windowsHide: true });
   const samplesServer = startSamplesServer();
@@ -128,11 +128,14 @@ async function main() {
           const r = await ocrFileDetailed(f, "jpn");
           const { extractFields } = await import("${BASE_URL}/src/lib/invoice/extractors.ts");
           const ex = extractFields(r.lines, r.pageWidth, r.pageHeight);
-          return JSON.stringify({ text: r.text, lineCount: r.lines.length, ms: Math.round(performance.now() - t0), fields: ex.fields });
+          const { validateInvoice } = await import("${BASE_URL}/src/lib/invoice/fieldValidation.ts");
+          const vr = validateInvoice(ex.fields, ex.confidence);
+          return JSON.stringify({ text: r.text, lineCount: r.lines.length, ms: Math.round(performance.now() - t0), fields: ex.fields, vErrors: vr.errors, vWarns: vr.warns });
         } catch (e) { return JSON.stringify({ error: String(e && e.message || e) }); }
       })()`, true);
       console.log(`\n===== ${file} (${res.ms || "?"} ms) =====`);
       if (res.error) { console.log("ERROR:", res.error); continue; }
+      if ((res.vErrors || 0) > 0) stats.blocked++; else if ((res.vWarns || 0) > 0) stats.warned++; else stats.clean++;
       const exp = labels[file] || {};
       console.log(res.text || "");
       for (const key of Object.keys(exp)) {
@@ -154,6 +157,7 @@ async function main() {
       console.log(`  ${k.padEnd(20)} ${v.hit}/${v.total} = ${Math.round((v.hit / v.total) * 100)}%`);
     }
     console.log(`\nOVERALL: ${stats.hit}/${stats.total} = ${stats.total ? Math.round((stats.hit / stats.total) * 100) : 0}%`);
+    console.log(`VALIDATION GATE: error-blocked=${stats.blocked} warn=${stats.warned} clean=${stats.clean}`);
     ws.close();
   } catch (e) {
     console.error("FAILED:", e.message);
