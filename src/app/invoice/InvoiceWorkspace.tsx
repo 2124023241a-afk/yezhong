@@ -159,6 +159,7 @@ import AiReportModal from "../../components/AiReportModal";
 import { syncCustomerFromIssuer } from "../../lib/customers";
 import CustomerMasterModal from "../../components/CustomerMasterModal";
 import OcrSettingsModal from "../../components/OcrSettingsModal";
+import DocumentValidationModal from "../../components/DocumentValidationModal";
 import AiJournalAssistant from "../../components/AiJournalAssistant";
 import { cloudAiExtract, loadAiConfig, type AiConfig } from "../../lib/cloudAi";
 import { backupDue } from "../../lib/backupAll";
@@ -230,6 +231,7 @@ export default function InvoiceWorkspace() {
   const [accountMasterOpen, setAccountMasterOpen] = useState(false);
   const [customerMasterOpen, setCustomerMasterOpen] = useState(false);
   const [ocrSettingsOpen, setOcrSettingsOpen] = useState(false);
+  const [validationOpen, setValidationOpen] = useState(false);
   const [journalPreviewOpen, setJournalPreviewOpen] = useState(false);
   const [aiReportOpen, setAiReportOpen] = useState(false);
   const [aiReportPrompt, setAiReportPrompt] = useState("");
@@ -2061,6 +2063,9 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={() => setOcrSettingsOpen(true)}>
           <ScanLine size={14} /> {t("ocrSettingsShort")}
         </button>
+        <button type="button" className="btn-secondary" onClick={() => setValidationOpen(true)}>
+          <ShieldCheck size={14} /> {t("validationShort")}
+        </button>
         <button type="button" className="btn-secondary" onClick={monthlyPack}>
           <PackageCheck size={14} /> {t("monthlyPack")}
         </button>
@@ -2152,6 +2157,9 @@ export default function InvoiceWorkspace() {
       )}
       {ocrSettingsOpen && (
         <OcrSettingsModal onClose={() => setOcrSettingsOpen(false)} />
+      )}
+      {validationOpen && (
+        <DocumentValidationModal t={t} items={clientAllItems} onClose={() => setValidationOpen(false)} />
       )}
       {journalPreviewOpen && (
         <JournalPreviewModal t={t} items={clientAllItems} onClose={() => setJournalPreviewOpen(false)} />

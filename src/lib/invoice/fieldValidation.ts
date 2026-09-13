@@ -1,0 +1,120 @@
+// 帳票フィールドの検証層。「速くて正確、かつ間違えない」ための防錯機構。
+// OCRの誤読を前提に、形式・算術・信頼度で矛盾を検出し、自動確定を防ぐ。
+import type { InvoiceDetailRow, InvoiceFields } from "./types";
+
+export type ValidationLevel = "error" | "warn";
+
+export interface ValidationIssue {
+  field: string;
+  level: ValidationLevel;
+  message: string;
+}
+
+export interface ValidationReport {
+  issues: ValidationIssue[];
+  errors: number;
+  warns: number;
+  ok: boolean;
+}
+
+const CONF_MIN = 70;
+const KEY_FIELDS: { key: keyof InvoiceFields; label: string }[] = [
+  { key: "issuer", label: "取引先" },
+  { key: "issueDate", label: "発行日" },
+  { key: "total", label: "合計金額" },
+];
+
+function num(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = parseInt(String(v).replace(/[^\d-]/g, ""), 10);
+  return Number.isFinite(n) ? n : null;
+}
+
+function dateParts(s: string): { y: number; m: number; d: number } | null {
+  const m = String(s).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  if (!m) return null;
+  return { y: +m[1], m: +m[2], d: +m[3] };
+}
+
+function validDate(s: string): boolean {
+  const p = dateParts(s);
+  if (!p) return false;
+  return p.m >= 1 && p.m <= 12 && p.d >= 1 && p.d <= 31 && p.y >= 2000 && p.y <= 2100;
+}
+
+// OCR 誤読を含む帳票を「そのまま確定させない」ための検証。
+export function validateInvoice(
+  fields: InvoiceFields,
+  confidence: Partial<Record<keyof InvoiceFields, number>> = {},
+  detailRows?: InvoiceDetailRow[]
+): ValidationReport {
+  const issues: ValidationIssue[] = [];
+  const add = (field: string, level: ValidationLevel, message: string) => issues.push({ field, level, message });
+
+  // 1) 必須項目の存在
+  for (const { key, label } of KEY_FIELDS) {
+    const value = fields[key];
+    if (!value) add(String(key), "error", `${label}を読み取れませんでした。手入力を確認してください。`);
+  }
+
+  // 2) 登録番号（適格請求書発行事業者）の形式
+  const reg = fields.registrationNumber;
+  if (reg && !/^T\d{13}$/.test(String(reg).replace(/\s/g, ""))) {
+    add("registrationNumber", "error", "登録番号の形式が不正です（T+13桁）。誤読の可能性があります。");
+  }
+
+  // 3) 日付の妥当性と前後関係
+  for (const key of ["issueDate", "dueDate"] as const) {
+    const value = fields[key];
+    if (value && !validDate(String(value))) {
+      add(key, "error", "日付として解釈できません。誤読の可能性があります。");
+    }
+  }
+  if (validDate(String(fields.issueDate || "")) && validDate(String(fields.dueDate || ""))) {
+    const a = dateParts(String(fields.issueDate))!;
+    const b = dateParts(String(fields.dueDate))!;
+    const ta = a.y * 10000 + a.m * 100 + a.d;
+    const tb = b.y * 10000 + b.m * 100 + b.d;
+    if (tb < ta) add("dueDate", "warn", "支払期限が発行日より前になっています。");
+  }
+
+  // 4) 算術整合: 合計 = 小計 + 消費税
+  const subtotal = num(fields.subtotal);
+  const tax = num(fields.tax);
+  const total = num(fields.total);
+  if (subtotal !== null && tax !== null && total !== null) {
+    const expected = subtotal + tax;
+    const diff = Math.abs(expected - total);
+    if (diff > 2) {
+      add("total", "error", `合計が一致しません（小計+税=${expected.toLocaleString()} / 合計=${total.toLocaleString()}）。誤読の可能性があります。`);
+    }
+  }
+
+  // 5) 消費税率の妥当性（8% / 10%）
+  if (subtotal !== null && subtotal > 0 && tax !== null && tax > 0) {
+    const rate = tax / subtotal;
+    if (rate < 0.04 || rate > 0.15) {
+      add("tax", "warn", "消費税率が想定外です（8%または10%を確認してください）。");
+    }
+  }
+
+  // 6) 明細合計と小計の整合
+  if (detailRows && detailRows.length && subtotal !== null) {
+    const sum = detailRows.reduce((acc, row) => acc + (num(row.amount) || 0), 0);
+    if (sum > 0 && Math.abs(sum - subtotal) > 2) {
+      add("subtotal", "warn", `明細合計（${sum.toLocaleString()}）と小計が一致しません。`);
+    }
+  }
+
+  // 7) 信頼度ゲート: 低信頼の確定済みフィールドは必ず確認させる
+  for (const [key, score] of Object.entries(confidence)) {
+    const value = fields[key as keyof InvoiceFields];
+    if (value && typeof score === "number" && score > 0 && score < CONF_MIN) {
+      add(key, "warn", `認識信頼度が低い項目です（${Math.round(score)}%）。確認してください。`);
+    }
+  }
+
+  const errors = issues.filter((i) => i.level === "error").length;
+  const warns = issues.filter((i) => i.level === "warn").length;
+  return { issues, errors, warns, ok: errors === 0 };
+}
