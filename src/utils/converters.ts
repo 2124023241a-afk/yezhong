@@ -20,17 +20,12 @@ async function getMammoth() { const m = await import("mammoth"); return m.defaul
 async function getPdfLib() { return await import("pdf-lib"); }
 async function getPdfJs() {
   const m = await import("pdfjs-dist");
-  const workerModule = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
-  const workerUrl = workerModule.default as string;
-  try {
-    // Load the worker from a same-origin blob so it works even when a static
-    // server mislabels .mjs assets as application/octet-stream.
-    const res = await fetch(workerUrl);
-    const blob = new Blob([await res.arrayBuffer()], { type: "text/javascript" });
-    m.GlobalWorkerOptions.workerSrc = URL.createObjectURL(blob);
-  } catch {
-    m.GlobalWorkerOptions.workerSrc = workerUrl;
-  }
+  // Serve the worker as a plain static asset (see vite ocrAssetPlugin) so the
+  // dev server never rewrites it as a module (which injects /@vite/client and
+  // breaks the worker). Works identically in dev and production builds.
+  const base = import.meta.env.BASE_URL || "/";
+  const b = base.endsWith("/") ? base : base + "/";
+  m.GlobalWorkerOptions.workerSrc = new URL(`${b}ocr/pdf.worker.min.mjs`, window.location.href).href;
   return m;
 }
 async function getDocx() { return await import("docx"); }

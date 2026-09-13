@@ -1,4 +1,4 @@
-import { spawn, execFileSync } from "node:child_process";
+﻿import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -34,7 +34,7 @@ function startSamplesServer() {
     try {
       const data = readFileSync(target);
       const ext = name.split(".").pop() || "";
-      const types = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" };
+      const types = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", pdf: "application/pdf" };
       res.writeHead(200, { "Content-Type": types[ext] || "application/octet-stream", "Access-Control-Allow-Origin": "*" });
       res.end(data);
     } catch { res.writeHead(404); res.end(); }
@@ -80,7 +80,7 @@ async function evaluate(send, expression, awaitPromise = false) {
 const normalize = (v) => String(v ?? "").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 
 async function main() {
-  const files = readdirSync(SAMPLES_DIR).filter((f) => /\.(jpe?g|png)$/i.test(f));
+  const files = readdirSync(SAMPLES_DIR).filter((f) => /\.(jpe?g|png|pdf)$/i.test(f));
   const labelsPath = join(SAMPLES_DIR, "labels.json");
   const labels = existsSync(labelsPath) ? JSON.parse(readFileSync(labelsPath, "utf8")) : {};
   const entries = files.filter((f) => labels[f]);

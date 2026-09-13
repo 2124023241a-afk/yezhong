@@ -38,6 +38,7 @@ function ocrAssetPlugin(): Plugin {
   const root = process.cwd();
   const fileMap: [string, string][] = [
     ["node_modules/tesseract.js/dist/worker.min.js", "ocr/worker.min.js"],
+    ["node_modules/pdfjs-dist/build/pdf.worker.min.mjs", "ocr/pdf.worker.min.mjs"],
     ["node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz", "ocr/lang/eng.traineddata.gz"],
     ["node_modules/@tesseract.js-data/chi_sim/4.0.0_best_int/chi_sim.traineddata.gz", "ocr/lang/chi_sim.traineddata.gz"],
     ["node_modules/@tesseract.js-data/jpn/4.0.0_best_int/jpn.traineddata.gz", "ocr/lang/jpn.traineddata.gz"],
@@ -56,6 +57,8 @@ function ocrAssetPlugin(): Plugin {
         let source = "";
         if (pathname === "/worker.min.js") {
           source = "node_modules/tesseract.js/dist/worker.min.js";
+        } else if (pathname === "/pdf.worker.min.mjs") {
+          source = "node_modules/pdfjs-dist/build/pdf.worker.min.mjs";
         } else if (pathname.startsWith("/core/")) {
           source = "node_modules/tesseract.js-core/" + pathname.slice("/core/".length);
         } else if (pathname.startsWith("/lang/")) {
@@ -74,7 +77,7 @@ function ocrAssetPlugin(): Plugin {
         }
         const ext = path.extname(target);
         const type = ext === ".wasm" ? "application/wasm"
-          : ext === ".js" ? "text/javascript"
+          : ext === ".js" || ext === ".mjs" ? "text/javascript"
             : ext === ".gz" ? "application/gzip"
               : "application/octet-stream";
         readFile(target).then((data) => {
