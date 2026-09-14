@@ -2219,7 +2219,10 @@ export default function InvoiceWorkspace() {
         <CustomerMasterModal t={t} onClose={() => setCustomerMasterOpen(false)} />
       )}
       {ocrSettingsOpen && (
-        <OcrSettingsModal onClose={() => setOcrSettingsOpen(false)} />
+        <OcrSettingsModal
+          onClose={() => setOcrSettingsOpen(false)}
+          onOpenAiSettings={() => { setOcrSettingsOpen(false); setAiSettingsOpen(true); }}
+        />
       )}
       {validationOpen && (
         <DocumentValidationModal t={t} items={clientAllItems} onClose={() => setValidationOpen(false)} />

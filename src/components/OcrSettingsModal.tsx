@@ -1,19 +1,22 @@
 import { useState } from "react";
-import { Check, Download, Gauge, ScanLine, X } from "lucide-react";
+import { Check, Cpu, Download, Gauge, ScanLine, X } from "lucide-react";
 import { getOcrEngine, isPaddleModelReady, markPaddleModelReady, setOcrEngine, type OcrEngine } from "../lib/ocrSettings";
+import { loadAiConfig } from "../lib/cloudAi";
 import { useAppLocale } from "./useAppLocale";
 import { useToast } from "./useToast";
 
 interface Props {
   onClose: () => void;
+  onOpenAiSettings?: () => void;
 }
 
 // OCRエンジン設定。端内で完結。高精度= PaddleOCR PP-OCRv5（モデルDL要）、高速= Tesseract。
-export default function OcrSettingsModal({ onClose }: Props) {
+export default function OcrSettingsModal({ onClose, onOpenAiSettings }: Props) {
   const { t } = useAppLocale();
   const { toast } = useToast();
   const [engine, setEngineState] = useState<OcrEngine>(getOcrEngine());
   const [ready, setReady] = useState(isPaddleModelReady());
+  const [aiEnabled] = useState(() => !!loadAiConfig()?.enabled);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState("");
@@ -104,6 +107,16 @@ export default function OcrSettingsModal({ onClose }: Props) {
               )}
             </div>
           )}
+
+          <div className="ocr-cloud-ai">
+            <strong><Cpu size={13} /> {t("ocrCloudAiTitle")}</strong>
+            <p>{aiEnabled ? t("ocrCloudAiOn") : t("ocrCloudAiOff")}</p>
+            {!aiEnabled && onOpenAiSettings && (
+              <button type="button" className="btn-secondary" onClick={onOpenAiSettings}>
+                <Cpu size={13} /> {t("ocrCloudAiOpen")}
+              </button>
+            )}
+          </div>
         </div>
         <div className="cons-modal-actions">
           <button type="button" className="cons-btn ghost" onClick={onClose}>{t("ocrClose")}</button>
