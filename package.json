@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "overrides": {
+    "@xmldom/xmldom": "^0.8.15"
+  },
   "scripts": {
     "check:config": "node scripts/check-env.cjs",
     "deploy": "node scripts/deploy.mjs",
