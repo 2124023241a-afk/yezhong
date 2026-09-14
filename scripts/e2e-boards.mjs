@@ -7,8 +7,8 @@ import { join, resolve } from "node:path";
 // Verifies each workspace renders its header and primary content without errors.
 
 const ROOT = resolve(import.meta.dirname, "..");
-const DEV_PORT = 4202;
-const DEBUG_PORT = 9241;
+const DEV_PORT = 4300 + Math.floor(Math.random() * 90);
+const DEBUG_PORT = 9300 + Math.floor(Math.random() * 90);
 const BASE = `http://127.0.0.1:${DEV_PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
