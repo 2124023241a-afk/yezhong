@@ -1,10 +1,10 @@
-# 開発記録・現状（業種AI）
+﻿# 開発記録・現状（業種AI）
 
 最終更新: 2026-08-27。このファイル + `AGENTS.md` + `git log` を読めば、プロジェクトの現状と次にやるべきことが分かる。
 
 ## プロジェクト概要
 
-- 名前: **業種AI**（旧 書類AI / 請求書AI）— 業種別業務書類プラットフォーム
+- 名前: **業種AI**（旧 業種AI / 業種AI）— 業種別業務書類プラットフォーム
 - 技術: Vite + React + TS。**すべてブラウザ内処理**（OCR=tesseract wasm、PDF=pdf-lib/qpdf wasm）。`server.cjs` は `dist/` の静的配信 + license/analytics API のみ。
 - データ: IndexedDB（`ft-invoice-ai` / `ft-construction-ai` / `ft-care-ai` / `ft-logistics-ai` / `ft-retail-ai`）+ localStorage。サーバーへ送信しない（＝プライバシー売り）。
 
@@ -29,7 +29,7 @@
 4. **削除 = ソフト削除**（`deletedAt` マーク）→ ゴミ箱（`RecycleBin`）で復元/完全削除。全ボード対応。
 5. **CSV 出力**は式注入防止（`=+-@` 前置き `'`）。`csvCell` ヘルパーを使う。
 6. **IndexedDB ロード**は `sanitizeArray`/`hasStringId` でバリデーション（壊れたデータで落ちない）。
-7. **トップナビ**: ホーム/作成/業種（全ボード統一ドロップダウン）/プラン。請求書AI 単独リンクは廃止（全ボード対等）。
+7. **トップナビ**: ホーム/作成/業種（全ボード統一ドロップダウン）/プラン。業種AI 単独リンクは廃止（全ボード対等）。
 8. ブランド: ロゴ「業」、会計ボード「会」。SEO/manifest は「業種AI」。
 
 ## 検証コマンド（AGENTS.md 参照、全部 green を維持）

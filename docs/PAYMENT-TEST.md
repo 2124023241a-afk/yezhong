@@ -1,4 +1,4 @@
-# 書類AI Payment Test
+﻿# 業種AI Payment Test
 
 Status: TODO - requires a Creem account, test API key, test products, and the
 four checkout links in `.env`.

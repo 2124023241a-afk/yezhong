@@ -1,4 +1,4 @@
-# 書類AI（InvoiceAI）Phase 2 开发与验收说明
+﻿# 業種AI（InvoiceAI）Phase 2 开发与验收说明
 
 本文档记录 Phase 2 的实现范围、数据模型、导出格式、匿名元数据接口和验收方式。
 
@@ -153,13 +153,13 @@ create index invoice_metadata_install_id_idx on public.invoice_metadata (install
 - 批量处理“暂停/再開”已修复：`togglePause` 现在会正确切换暂停与恢复状态。
 - `server.cjs` 的 License 分流已补齐 `invoice_pro / invoice_tokens`，与
   Vercel/Netlify/Vite dev 保持一致。
-- 請求書AI 数据迁移到 IndexedDB（库 `ft-invoice-ai`，store `kv`），首次加载时
+- 業種AI 数据迁移到 IndexedDB（库 `ft-invoice-ai`，store `kv`），首次加载时
   自动从旧 localStorage 迁移；IndexedDB 不可用时回退 localStorage。
   迁移函数在 `src/lib/invoice/localDbAsync.ts`。
 - 全局 i18n 框架位于 `src/lib/i18n.ts`，Provider 在
   `src/components/AppLocaleProvider.tsx`，hook 在
   `src/components/useAppLocale.ts`。语言选择会持久化到 `ft-app-locale`，
-  并同步到請求書AI 工作区与法律页面。
+  并同步到業種AI 工作区与法律页面。
 
 ## P1 功能增量（2026-08-11 自动完善）
 
@@ -170,6 +170,6 @@ create index invoice_metadata_install_id_idx on public.invoice_metadata (install
 - 多客户权益：免费与 `invoice_tokens` 用户只能保留 1 个客户；`invoice_pro`、
   Pro 试用或通用 Pro 解锁多客户。
 - 全数据清除：`clearInvoiceDatabase()` 清空 IndexedDB `kv` store，同时移除
-  localStorage 中的請求書AI 数据键，然后刷新页面重建默认客户。
+  localStorage 中的業種AI 数据键，然后刷新页面重建默认客户。
 - 国税厅 CSV 照合：`src/lib/invoice/registrationLookup.ts` 提供
   `parseRegistrationList` 与 `matchRegistrationNumbers`，纯本地解析，不发送文件。

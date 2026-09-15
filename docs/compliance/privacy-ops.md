@@ -1,4 +1,4 @@
-# 書類AI Privacy Operations（日本市場向け）
+﻿# 業種AI Privacy Operations（日本市場向け）
 
 Last updated: 2026-08-14
 

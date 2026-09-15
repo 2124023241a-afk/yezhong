@@ -1,4 +1,4 @@
-# 書類AI Architecture
+﻿# 業種AI Architecture
 
 This document describes the repository layout, the request path for server-side
 features, and how to migrate the project to another hosting platform.
@@ -168,7 +168,7 @@ Only rows that pass validation are imported, so preview and result stay in sync.
 ## InvoiceCreator ↔ workspace interop
 
 `InvoiceCreator` loads workspace clients from IndexedDB
-(`loadInvoiceClientsAsync`) and shows a "請求書AIの顧客から選択" selector, so a
+(`loadInvoiceClientsAsync`) and shows a "業種AIの顧客から選択" selector, so a
 client managed in the invoice workspace can be reused when creating documents.
 
 ## Migration checklist

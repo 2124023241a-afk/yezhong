@@ -1,4 +1,4 @@
-# 書類AI 30 天上线计划（旧版：欧美市场）
+﻿# 業種AI 30 天上线计划（旧版：欧美市场）
 
 > 日本市场请以 [JAPANESE-LAUNCH-CHECKLIST.md](JAPANESE-LAUNCH-CHECKLIST.md)
 > 和 [REMAINING-EXTERNAL-TASKS.md](REMAINING-EXTERNAL-TASKS.md) 为准。

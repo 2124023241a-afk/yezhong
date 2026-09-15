@@ -1,4 +1,4 @@
-# Creem Backend Setup Checklist
+﻿# Creem Backend Setup Checklist
 
 Status: TODO - requires a real Creem account and a real deployed domain.
 
@@ -22,10 +22,10 @@ same values the app displays on the pricing page（日元）。
 
 | App plan | Creem product name | Billing type | Price | Billing period | License keys |
 | --- | --- | --- | --- | --- | --- |
-| Pro Monthly | 書類AI Pro 月額 | Recurring | ¥980 | Every month | Enabled |
-| Pro Annual | 書類AI Pro 年額 | Recurring | ¥9,800 | Every year | Enabled |
-| 50 Conversions | 書類AI 50回パック | One-time | ¥1,980 | - | Enabled |
-| Lifetime | 書類AI Lifetime | One-time | ¥9,800 | - | Enabled |
+| Pro Monthly | 業種AI Pro 月額 | Recurring | ¥980 | Every month | Enabled |
+| Pro Annual | 業種AI Pro 年額 | Recurring | ¥9,800 | Every year | Enabled |
+| 50 Conversions | 業種AI 50回パック | One-time | ¥1,980 | - | Enabled |
+| Lifetime | 業種AI Lifetime | One-time | ¥9,800 | - | Enabled |
 
 For every product:
 

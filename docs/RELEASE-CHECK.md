@@ -1,4 +1,4 @@
-# 書類AI Pre-Launch Validation
+﻿# 業種AI Pre-Launch Validation
 
 Last checked: 2026-08-17
 
@@ -200,7 +200,7 @@ Commands and results below were produced from the production build served by
 
 ## 2026-08-19 experience and visual pass
 
-- The homepage now has a clear CTA hierarchy: 請求書AI stays the solid primary
+- The homepage now has a clear CTA hierarchy: 業種AI stays the solid primary
   action while 作成 becomes an outlined secondary action, so the first viewport
   reads as a work launchpad instead of two competing buttons.
 - A global `:focus-visible` ring was added for buttons, inputs, selects,
@@ -260,7 +260,7 @@ Commands and results below were produced from the production build served by
 
 - Language switching is live again: `AppLocaleProvider` reads `ft-app-locale`
   instead of pinning `ja`, and the topnav exposes 日本語 / English / 中文.
-- The 請求書AI workspace now follows the global locale instead of hardcoding `ja`.
+- The 業種AI workspace now follows the global locale instead of hardcoding `ja`.
 - Invoice uploads enforce the plan file-size limit (20MB free / 200MB paid) on
   drop, paste, and camera paths; replacing a file clears stale OCR fields.
 - New pure upload helpers live in `src/lib/invoice/upload.ts` and are covered by
@@ -308,7 +308,7 @@ Commands and results below were produced from the production build served by
 
 ## 2026-08-14 OCR first-load pass
 
-- OCR now loads language packs on demand: the OCR tool and 請求書AI default to
+- OCR now loads language packs on demand: the OCR tool and 業種AI default to
   `jpn` only, and the OCR tool exposes 日本語 / English / 中文 selection so extra
   language data is downloaded only when selected.
 - New pure helpers in `src/lib/ocr.ts` are covered by `npm test` (18 tests pass).
@@ -493,12 +493,12 @@ files uploaded to `#/tool/compress` produce two compressed result rows and a
 Pro-gated ZIP action; two PNG files uploaded to `#/tool/imgconvert` produce two
 converted preview tiles and the same ZIP action.
 
-書類AI（`#/invoice`）Phase 1 smoke test: a generated Japanese invoice PNG is
+業種AI（`#/invoice`）Phase 1 smoke test: a generated Japanese invoice PNG is
 uploaded, OCR runs with `jpn+eng+chi_sim`, and the workspace lands in review
 with document type, issuer, invoice number, dates, amounts, and registration
 number extracted. Template save and the export buttons are also verified.
 
-書類AI Phase 2 smoke test (2026-08-11, headless Edge CDP against the built app):
+業種AI Phase 2 smoke test (2026-08-11, headless Edge CDP against the built app):
 client creation and editing via the UI, metadata consent default OFF and
 on/off toggle, A/B client isolation (documents and registration statistics stay
 per client), registration-number format badge, freee / Money Forward CSV export

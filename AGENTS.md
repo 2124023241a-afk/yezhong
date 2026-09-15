@@ -1,4 +1,4 @@
-# AGENTS.md
+﻿# AGENTS.md
 
 This project is a client-side tooling web app (Vite + React + TypeScript). File
 processing happens in the browser; `server.cjs` only serves static `dist/` and
@@ -14,7 +14,7 @@ the small license/analytics APIs.
    `/api/analytics`, `/api/shared-files`), the Vite dev server exposes them via
    the plugins in `vite.config.ts`. `server.cjs` is not required for dev.
 
-## The 4173 production server (启动書類AI.cmd / node server.cjs)
+## The 4173 production server (起動_業種AI.cmd / node server.cjs)
 
 `server.cjs` serves ONLY the prebuilt `dist/` directory. If you edit `src/`
 and want the change on `http://127.0.0.1:4173`, you MUST run `npm run build`
