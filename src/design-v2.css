@@ -11349,3 +11349,55 @@ body::after {
   border-radius: 50%;
   background: radial-gradient(circle, rgba(28, 28, 28, 0.07), rgba(28, 28, 28, 0.02) 68%, transparent 72%);
 }
+
+/* ============================================================
+   Level 4: 静かな動き（和のモーション）
+   ============================================================ */
+:root {
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --ease-wa: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+/* ボタン: 統一した静かな反応 + 押下感 */
+button:not(:disabled) {
+  transition: background var(--motion-fast) var(--ease-wa),
+    border-color var(--motion-fast) var(--ease-wa),
+    color var(--motion-fast) var(--ease-wa),
+    box-shadow var(--motion-fast) var(--ease-wa),
+    transform var(--motion-fast) var(--ease-wa);
+}
+button:not(:disabled):active {
+  transform: translateY(1px) scale(0.995);
+}
+/* カード・行: 影ではなく罫線色で静かに反応（和） */
+.cons-log-card, .cons-project-card, .cust-row, .invoice-item-row,
+.invoice-stat, .invoice-ledger-row-click {
+  transition: background var(--motion-base) var(--ease-wa),
+    border-color var(--motion-base) var(--ease-wa);
+}
+/* ステータス確定時に「印を押した」ような出現 */
+@keyframes stamp-in {
+  0% { transform: scale(1.28); opacity: 0; }
+  60% { transform: scale(0.97); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.invoice-item-status.status-confirmed {
+  animation: stamp-in 240ms var(--ease-wa);
+}
+/* パネルの静かな出現 */
+.invoice-stats {
+  animation: panel-in var(--motion-base) var(--ease-wa);
+}
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+/* アクセシビリティ: 動きを望まない環境では無効化 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
