@@ -136,7 +136,8 @@ function stretchContrast(canvas: HTMLCanvasElement): void {
   const lo = percentile(2);
   const hi = percentile(98);
   const range = hi - lo;
-  if (range < 12) return;
+  // 低コントラスト画像のみ対象（A/B で全画像適用は逆効果と判明したため、閾値を厳格化）。
+  if (range < 12 || range > 28) return;
   const scale = 255 / range;
   // LUT（ルックアップテーブル）で乗算・クランプを削減し高速化。
   const lut = new Uint8Array(256);
