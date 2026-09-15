@@ -1,4 +1,4 @@
-# Logs
+﻿# Logs
 logs
 *.log
 npm-debug.log*
@@ -40,5 +40,6 @@ samples/ocr/real-doc/
 .ocr-model/
 public/ocr/paddle/
 public/ocr/paddle-mobile/
+public/ocr/paddle-v6/
 public/ocr/ort/
 

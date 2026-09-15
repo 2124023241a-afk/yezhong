@@ -1,29 +1,24 @@
-import { mkdirSync, existsSync, writeFileSync, copyFileSync } from "node:fs";
+import { mkdirSync, existsSync, writeFileSync, readFileSync, copyFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-// Downloads the PP-OCRv5 mobile ONNX models (detection + recognition) used by
-// src/lib/ocrPaddle.ts. Model files are large and are NOT committed to git;
-// run this once before dev/build/deploy.
+// Downloads the PP-OCRv6 small ONNX models (detection + recognition) used by
+// src/lib/ocrPaddle.ts. v6 small outperforms v5_server while staying compact,
+// and notably improves dot-matrix (thermal receipt) recognition.
+// Model files are large and are NOT committed to git.
 //
-// Source: hf-mirror.com (HuggingFace mirror; the primary host may be blocked).
-// License: Apache-2.0 (PaddlePaddle PP-OCRv5).
+// Source: PaddlePaddle/PP-OCRv6_*_onnx via hf-mirror.com (primary HF may be blocked).
+// License: Apache-2.0 (PaddlePaddle).
+// Run: node scripts/fetch-ocr-models.mjs
 
 const ROOT = resolve(import.meta.dirname, "..");
-const DEST = join(ROOT, "public", "ocr", "paddle-mobile");
+const DEST = join(ROOT, "public", "ocr", "paddle-v6");
 const ORT_DEST = join(ROOT, "public", "ocr", "ort");
 const MIRROR = process.env.OCR_MODEL_MIRROR || "https://hf-mirror.com";
-const DICT_SRC = "https://hf-mirror.com/monkt/paddleocr-onnx/resolve/main/languages/chinese/dict.txt";
 
 const FILES = [
-  {
-    url: `${MIRROR}/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/main/inference.onnx`,
-    out: "det.onnx",
-  },
-  {
-    url: `${MIRROR}/PaddlePaddle/PP-OCRv5_mobile_rec_onnx/resolve/main/inference.onnx`,
-    out: "rec.onnx",
-  },
-  { url: DICT_SRC, out: "dict.txt" },
+  { url: `${MIRROR}/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/main/inference.onnx`, out: "det.onnx" },
+  { url: `${MIRROR}/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.onnx`, out: "rec.onnx" },
+  { url: `${MIRROR}/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.yml`, out: "rec_inference.yml" },
 ];
 
 async function download(url, out) {
@@ -40,10 +35,35 @@ async function download(url, out) {
   console.log(`  saved ${out} (${(buf.length / 1024 / 1024).toFixed(1)} MB)`);
 }
 
+// Extracts the character dictionary from the rec inference.yml into dict.txt
+// (the OCR pipeline expects one character per line).
+function extractDict() {
+  const ymlPath = join(DEST, "rec_inference.yml");
+  const dictPath = join(DEST, "dict.txt");
+  if (!existsSync(ymlPath)) return;
+  const lines = readFileSync(ymlPath, "utf8").split(/\r?\n/);
+  const start = lines.findIndex((l) => l.trim() === "character_dict:");
+  if (start < 0) throw new Error("character_dict not found in inference.yml");
+  const chars = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const m = lines[i].match(/^\s+-\s+(.*)$/);
+    if (!m) continue;
+    let v = m[1].trim();
+    if (v.startsWith("'") && v.endsWith("'")) v = v.slice(1, -1).replace(/''/g, "'");
+    else if (v.startsWith('"') && v.endsWith('"')) {
+      try { v = JSON.parse(v); } catch { v = v.slice(1, -1); }
+    }
+    chars.push(v);
+  }
+  writeFileSync(dictPath, chars.join("\n"), "utf8");
+  console.log(`dict.txt extracted (${chars.length} chars)`);
+}
+
 async function main() {
   mkdirSync(DEST, { recursive: true });
   for (const f of FILES) await download(f.url, f.out);
-  console.log(`PaddleOCR models ready in ${DEST}`);
+  extractDict();
+  console.log(`PaddleOCR v6 models ready in ${DEST}`);
 
   // Copy the ONNX Runtime Web wasm runtime from node_modules (not committed).
   mkdirSync(ORT_DEST, { recursive: true });

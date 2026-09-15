@@ -28,7 +28,7 @@ let progressCb: ((m: { status: string; progress: number }) => void) | null = nul
 function modelUrl(name: string): string {
   const base = import.meta.env.BASE_URL || "/";
   const b = base.endsWith("/") ? base : base + "/";
-  const dir = import.meta.env.VITE_OCR_PADDLE_DIR || "ocr/paddle-mobile";
+  const dir = import.meta.env.VITE_OCR_PADDLE_DIR || "ocr/paddle-v6";
   return new URL(`${b}${dir}/${name}`, window.location.href).href;
 }
 
