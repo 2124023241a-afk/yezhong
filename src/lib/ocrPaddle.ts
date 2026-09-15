@@ -138,10 +138,16 @@ function stretchContrast(canvas: HTMLCanvasElement): void {
   const range = hi - lo;
   if (range < 12) return;
   const scale = 255 / range;
+  // LUT（ルックアップテーブル）で乗算・クランプを削減し高速化。
+  const lut = new Uint8Array(256);
+  for (let v = 0; v < 256; v++) {
+    const out = Math.round((v - lo) * scale);
+    lut[v] = out < 0 ? 0 : out > 255 ? 255 : out;
+  }
   for (let i = 0; i < px.length; i += 4) {
-    px[i] = Math.max(0, Math.min(255, Math.round((px[i] - lo) * scale)));
-    px[i + 1] = Math.max(0, Math.min(255, Math.round((px[i + 1] - lo) * scale)));
-    px[i + 2] = Math.max(0, Math.min(255, Math.round((px[i + 2] - lo) * scale)));
+    px[i] = lut[px[i]];
+    px[i + 1] = lut[px[i + 1]];
+    px[i + 2] = lut[px[i + 2]];
   }
   ctx.putImageData(img, 0, 0);
 }
@@ -295,7 +301,9 @@ async function recognize(canvas: HTMLCanvasElement, box: Box): Promise<PaddleLin
 export async function runPaddleOcr(dataUrl: string, onProgress?: (m: { status: string; progress: number }) => void): Promise<PaddleResult> {
   await initPaddleOcr(onProgress);
   const canvas = await loadCanvas(dataUrl);
-  stretchContrast(canvas);
+  // A/B 評価の結果、一括適用は平均精度を下げた（個別画像では改善）。
+  // 既定は無効。実験時のみ VITE_OCR_PREPROCESS=on で有効化。
+  if (import.meta.env.VITE_OCR_PREPROCESS === "on") stretchContrast(canvas);
   const { tensor, w, h, scale } = detPreprocess(canvas);
   const detOut = await detSession!.run({ [detSession!.inputNames[0]]: tensor });
   const probTensor = detOut[detSession!.outputNames[0]];

@@ -88,7 +88,9 @@ async function main() {
   const files = readdirSync(SAMPLES_DIR).filter((f) => /\.(jpe?g|png|pdf)$/i.test(f));
   const labelsPath = join(SAMPLES_DIR, "labels.json");
   const labels = existsSync(labelsPath) ? JSON.parse(readFileSync(labelsPath, "utf8")) : {};
-  const entries = files.filter((f) => labels[f]);
+  const limit = Number(process.env.PADDLE_POC_LIMIT || 0);
+  let entries = files.filter((f) => labels[f]);
+  if (limit > 0) entries = entries.slice(0, limit);
   if (!entries.length) { console.error("no labelled images"); process.exit(1); }
   console.log(`PaddleOCR POC over ${entries.length} real documents...`);
   const stats = { hit: 0, total: 0, fields: {}, blocked: 0, warned: 0, clean: 0 };
