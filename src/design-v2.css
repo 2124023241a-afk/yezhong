@@ -11401,3 +11401,36 @@ button:not(:disabled):active {
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================
+   A4+A1: 表と数字の精錬（帳票の見やすさ）
+   ============================================================ */
+/* 表ヘッダー: 生成り + 墨罫（和の帳票） */
+.invoice-ledger-table thead th,
+.invoice-journal-table thead th {
+  background: #f4f2ec;
+  color: var(--accent-strong, #42614b);
+  border-bottom: 1px solid var(--border-strong, #c9c4b8);
+  font-weight: 700;
+}
+/* 数値セル: 桁揃え + 明朝（金額の格） */
+.invoice-ledger-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif JP", "Noto Serif CJK JP", "MS PMincho", serif;
+}
+/* 全テーブルで数字の桁揃え */
+.invoice-ledger-table td,
+.invoice-journal-table td {
+  font-variant-numeric: tabular-nums;
+}
+/* 交互行をより淡い生成りに（zebra の上書き） */
+.invoice-ledger-table tbody tr:nth-child(even),
+.invoice-journal-table tbody tr:nth-child(even) {
+  background: #faf8f4;
+}
+/* 行ホバー: 罫線ではなく背景で静かに（和） */
+.invoice-ledger-table tbody tr:hover,
+.invoice-journal-table tbody tr:hover {
+  background: #f1eee7;
+}
