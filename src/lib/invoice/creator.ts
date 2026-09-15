@@ -92,16 +92,11 @@ export function rowAmounts(row: InvoiceDraftRow): DraftAmounts {
 }
 
 export function draftTotals(draft: InvoiceDraft): DraftAmounts {
-  return draft.rows.reduce(
-    (sum, row) => {
-      const amounts = rowAmounts(row);
-      sum.subtotal += amounts.subtotal;
-      sum.tax += amounts.tax;
-      sum.total += amounts.total;
-      return sum;
-    },
-    { subtotal: 0, tax: 0, total: 0 }
-  );
+  // 適格請求書: 消費税は「税率ごとに合計してから1回だけ端数処理」が原則。
+  const breakdown = draftTaxBreakdown(draft);
+  const subtotal = breakdown.reduce((sum, bucket) => sum + bucket.subtotal, 0);
+  const tax = breakdown.reduce((sum, bucket) => sum + bucket.tax, 0);
+  return { subtotal, tax, total: subtotal + tax };
 }
 
 export interface TaxBucket {
@@ -113,12 +108,17 @@ export interface TaxBucket {
 export function draftTaxBreakdown(draft: InvoiceDraft): TaxBucket[] {
   const buckets = new Map<number, TaxBucket>();
   for (const row of draft.rows) {
-    const amounts = rowAmounts(row);
+    const quantity = Math.max(0, Number(row.quantity) || 0);
+    const unitPrice = Math.max(0, Number(row.unitPrice) || 0);
+    const subtotal = Math.round(quantity * unitPrice);
     const rate = Math.max(0, Number(row.taxRate) || 0);
     const bucket = buckets.get(rate) || { rate, subtotal: 0, tax: 0 };
-    bucket.subtotal += amounts.subtotal;
-    bucket.tax += amounts.tax;
+    bucket.subtotal += subtotal;
     buckets.set(rate, bucket);
+  }
+  // 税率ごとに1回だけ端数処理（切捨て。切捨て/四捨五入/切上げは事業者選択制）
+  for (const bucket of buckets.values()) {
+    bucket.tax = Math.floor((bucket.subtotal * bucket.rate) / 100);
   }
   return [...buckets.values()].sort((a, b) => b.rate - a.rate);
 }

@@ -183,6 +183,7 @@ function buildHtml(draft: InvoiceDraft): string {
       </table>
     </div>
     ${draft.rows.some((row) => row.taxRate === 8) ? `<p style="font-size:11px;color:#6b7280;margin-top:6px">※は軽減税率（8%）の対象商品です。</p>` : ""}
+    ${draft.docType === "receipt" && totals.total >= 50000 ? `<p style="font-size:11px;color:#6b7280;margin-top:6px">※本領収書を紙で交付する場合、印紙税（200円〜）が必要です。電子交付（PDF等）の場合は不要です。</p>` : ""}
     ${draft.notes ? `<p style="font-size:12px;color:#374151;margin-top:16px">備考: ${esc(draft.notes)}</p>` : ""}
     ${draft.paymentTerm && draft.paymentTerm !== "custom" && PAYMENT_TERM_LABELS[draft.paymentTerm as keyof typeof PAYMENT_TERM_LABELS] ? `<p style="font-size:12px;color:#374151">支払条件: ${esc(PAYMENT_TERM_LABELS[draft.paymentTerm as keyof typeof PAYMENT_TERM_LABELS])}</p>` : ""}
     ${draft.paymentMethod ? `<p style="font-size:12px;color:#374151">支払方法: ${esc(draft.paymentMethod)}</p>` : ""}
