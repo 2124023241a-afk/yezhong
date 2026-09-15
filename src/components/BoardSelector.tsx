@@ -1,4 +1,4 @@
-import { ArrowRight, Calculator, Factory, ShoppingBag, Stethoscope, Truck, type LucideIcon } from "lucide-react";
+﻿import { ArrowRight, Calculator, Factory, ShoppingBag, Stethoscope, Truck, type LucideIcon } from "lucide-react";
 import { BOARDS, isBoardOpen, type BoardConfig } from "../config/boards";
 import { useAppLocale } from "./useAppLocale";
 
@@ -35,7 +35,7 @@ export default function BoardSelector({ onOpenBoard }: Props) {
               className={"board-card" + (open ? " active" : " planned")}
               onClick={() => onOpenBoard(board)}
             >
-              <span className="board-icon"><Icon size={18} /></span>
+              <span className="board-icon"><Icon size={16} /></span>
               <span className="board-body">
                 <strong>{board.name}</strong>
                 <small>{board.tagline}</small>

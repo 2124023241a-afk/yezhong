@@ -579,7 +579,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           <span><ImageIcon size={14} /> {photos.filter((p) => !p.deletedAt).length} {t("consCountPhotos")}</span>
           <span><ClipboardList size={14} /> {logs.filter((l) => !l.deletedAt).length} {t("consCountLogs")}</span>
           <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
-            <Trash2 size={13} /> {recycleItems.length}
+            <Trash2 size={14} /> {recycleItems.length}
           </button>
         </div>
       </div>
@@ -592,12 +592,12 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           <h2>{t("consProjects")} <small className="care-month">{filteredProjects.length}</small></h2>
           <div className="cons-list-actions">
             {pushSelected.size > 0 && (
-              <button className="cons-btn primary" onClick={sendSelectedToLedger}><Send size={13} /> {t("consSendLedger")} ({pushSelected.size})</button>
+              <button className="cons-btn primary" onClick={sendSelectedToLedger}><Send size={14} /> {t("consSendLedger")} ({pushSelected.size})</button>
             )}
-            <button className="cons-btn ghost" onClick={exportConstructionMonthly}><Download size={13} /> {t("consMonthly")}</button>
-            <button className="cons-btn ghost" onClick={() => csvInputRef.current?.click()}><Upload size={13} /> {t("consCsvImport")}</button>
+            <button className="cons-btn ghost" onClick={exportConstructionMonthly}><Download size={14} /> {t("consMonthly")}</button>
+            <button className="cons-btn ghost" onClick={() => csvInputRef.current?.click()}><Upload size={14} /> {t("consCsvImport")}</button>
             <input ref={csvInputRef} type="file" accept=".csv,.txt,text/csv" hidden onChange={(e) => void importProjectsCsv(e.target.files?.[0])} />
-            <button className="btn-primary" onClick={openNewProject}><Plus size={15} /> {t("consNewProject")}</button>
+            <button className="btn-primary" onClick={openNewProject}><Plus size={14} /> {t("consNewProject")}</button>
           </div>
         </div>
 
@@ -618,7 +618,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           <div className="cons-empty">
             <Factory size={28} />
             <p>{t("consEmptyProjects")}</p>
-            <button className="btn-primary" onClick={openNewProject}><Plus size={15} /> {t("consNewProject")}</button>
+            <button className="btn-primary" onClick={openNewProject}><Plus size={14} /> {t("consNewProject")}</button>
           </div>
         ) : (
           <div className="cons-project-grid">
@@ -632,7 +632,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                   onClick={(e) => { e.stopPropagation(); setPushSelected((prev) => { const n = new Set(prev); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; }); }}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setPushSelected((prev) => { const n = new Set(prev); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; }); } }}
                 >
-                  {pushSelected.has(p.id) ? <Check size={11} /> : null}
+                  {pushSelected.has(p.id) ? <Check size={12} /> : null}
                 </span>
                 <div className="cons-project-card-head">
                   <strong>{p.name}</strong>
@@ -721,7 +721,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           <span><ImageIcon size={14} /> {photos.filter((p) => !p.deletedAt).length} {t("consCountPhotos")}</span>
           <span><ClipboardList size={14} /> {logs.filter((l) => !l.deletedAt).length} {t("consCountLogs")}</span>
           <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
-            <Trash2 size={13} /> {recycleItems.length}
+            <Trash2 size={14} /> {recycleItems.length}
           </button>
         </div>
       </div>
@@ -732,7 +732,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
 
       <div className="cons-detail">
         <button type="button" className="cons-back" onClick={() => setSelectedId(null)}>
-          <ArrowLeft size={13} /> {t("consBack")}
+          <ArrowLeft size={14} /> {t("consBack")}
         </button>
 
         <div className="cons-project-info">
@@ -742,13 +742,13 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               <p><Wrench size={12} /> {selected.site || "—"} <span className="dot" /> <Building2 size={12} /> {selected.client || "—"}</p>
             </div>
             <div className="cons-project-actions">
-              <button type="button" className="cons-btn primary" onClick={openCreator}><FileText size={13} /> {t("consCreateInvoice")}</button>
-              <button type="button" className="cons-btn ghost" onClick={openEstimator}><FileText size={13} /> {t("consCreateQuotation")}</button>
+              <button type="button" className="cons-btn primary" onClick={openCreator}><FileText size={14} /> {t("consCreateInvoice")}</button>
+              <button type="button" className="cons-btn ghost" onClick={openEstimator}><FileText size={14} /> {t("consCreateQuotation")}</button>
               {selected.amount ? (
-                <button type="button" className="cons-btn primary" onClick={sendToLedger}><Send size={13} /> {t("consSendLedger")}</button>
+                <button type="button" className="cons-btn primary" onClick={sendToLedger}><Send size={14} /> {t("consSendLedger")}</button>
               ) : null}
-              <button type="button" className="cons-btn ghost" onClick={openEditProject}><Pencil size={13} /> {t("consEdit")}</button>
-              <button type="button" className="cons-btn ghost danger" onClick={deleteProject}><Trash2 size={13} /> {t("consDelete")}</button>
+              <button type="button" className="cons-btn ghost" onClick={openEditProject}><Pencil size={14} /> {t("consEdit")}</button>
+              <button type="button" className="cons-btn ghost danger" onClick={deleteProject}><Trash2 size={14} /> {t("consDelete")}</button>
             </div>
           </div>
           <div className="cons-project-info-row">
@@ -812,7 +812,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             <div className="cons-section-head">
               <h3>{t("consPhotos")}</h3>
               <div className="cons-section-actions">
-                <button type="button" className="cons-btn ghost" onClick={printLedger}><Printer size={13} /> {t("consPrint")}</button>
+                <button type="button" className="cons-btn ghost" onClick={printLedger}><Printer size={14} /> {t("consPrint")}</button>
                 <button type="button" className="btn-primary" onClick={() => setPhotoModal(true)}><Camera size={14} /> {t("consAddPhoto")}</button>
               </div>
             </div>
@@ -860,7 +860,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             <div className="cons-section-head">
               <h3>{t("consLogs")}</h3>
               <div className="cons-section-actions">
-                <button type="button" className="cons-btn ghost" onClick={exportLogsCsv}><Download size={13} /> {t("consExportCsv")}</button>
+                <button type="button" className="cons-btn ghost" onClick={exportLogsCsv}><Download size={14} /> {t("consExportCsv")}</button>
                 <button type="button" className="btn-primary" onClick={openNewLog}><Plus size={14} /> {t("consAddLog")}</button>
               </div>
             </div>
@@ -888,7 +888,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                       </div>
                     </div>
                     <button type="button" className="cons-photo-delete" onClick={() => deleteLog(l.id)} title={t("consDelete")}>
-                      <Trash2 size={13} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
                 ))}
@@ -930,7 +930,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                     <Check size={12} /> {p.done ? t("consDone") : t("consPending")}
                   </button>
                   <button type="button" className="cons-photo-delete" onClick={() => deletePhase(p.id)} title={t("consDelete")}>
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}
@@ -966,7 +966,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                     {i.note && <div className="cons-log-meta"><span>{i.note}</span></div>}
                   </div>
                   <button type="button" className="cons-photo-delete" onClick={() => deleteInspection(i.id)} title={t("consDelete")}>
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}
@@ -1059,7 +1059,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                   disabled={busy}
                   onClick={() => cameraRef.current?.click()}
                 >
-                  <Camera size={15} /> {t("consCapture")}
+                  <Camera size={14} /> {t("consCapture")}
                 </button>
                 <button
                   type="button"
@@ -1067,7 +1067,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                   disabled={busy}
                   onClick={() => fileRef.current?.click()}
                 >
-                  <ImageIcon size={15} /> {t("consPickImage")}
+                  <ImageIcon size={14} /> {t("consPickImage")}
                 </button>
                 <input
                   ref={cameraRef}

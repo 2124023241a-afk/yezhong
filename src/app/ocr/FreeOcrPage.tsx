@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+﻿import { useRef, useState } from "react";
 import { ArrowRight, Camera, LoaderCircle, ScanText, Upload } from "lucide-react";
 import { ocrBoardDocument, type BoardOcrResult } from "../../lib/boardOcr";
 import { useAppLocale } from "../../components/useAppLocale";
@@ -46,11 +46,11 @@ export default function FreeOcrPage() {
 
       <div className="free-ocr-body">
         <div className="free-ocr-upload" onClick={() => fileRef.current?.click()}>
-          {busy ? <LoaderCircle size={26} className="spin" /> : <Upload size={26} />}
+          {busy ? <LoaderCircle size={24} className="spin" /> : <Upload size={24} />}
           <strong>{busy ? t("freeOcrBusy") : t("freeOcrDrop")}</strong>
           <small>{t("freeOcrSupported")}</small>
           <button type="button" className="cons-capture-btn" onClick={(e) => { e.stopPropagation(); camRef.current?.click(); }}>
-            <Camera size={15} /> {t("freeOcrCapture")}
+            <Camera size={14} /> {t("freeOcrCapture")}
           </button>
           <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void handle(e.target.files)} />
           <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={(e) => void handle(e.target.files)} />

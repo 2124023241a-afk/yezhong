@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import {
   Bed,
   Building2,
@@ -56,10 +56,10 @@ export default function IndustryPacks({ onCreateDoc }: Props) {
           aria-expanded={isExpanded}
           aria-controls={`industry-body-${pack.id}`}
         >
-          <span className="industry-pack-icon"><Icon size={17} /></span>
+          <span className="industry-pack-icon"><Icon size={16} /></span>
           <span className="industry-pack-name">{l.label}</span>
           <span className="industry-pack-status">{pack.status === "ready" ? t("moduleActive") : t("modulePlanned")}</span>
-          <ChevronDown size={15} className="industry-pack-chevron" />
+          <ChevronDown size={14} className="industry-pack-chevron" />
         </button>
         <div id={`industry-body-${pack.id}`} className="industry-pack-collapse">
           <div className="industry-pack-body">
@@ -82,10 +82,10 @@ export default function IndustryPacks({ onCreateDoc }: Props) {
               </div>
             </div>
             <div className="industry-pack-block">
-              <h4><ShieldCheck size={13} /> {t("industryCompliance")}</h4>
+              <h4><ShieldCheck size={14} /> {t("industryCompliance")}</h4>
               <ul className="industry-pack-compliance">
                 {l.compliance.map((item) => (
-                  <li key={item}><CheckCircle2 size={13} /> {item}</li>
+                  <li key={item}><CheckCircle2 size={14} /> {item}</li>
                 ))}
               </ul>
             </div>

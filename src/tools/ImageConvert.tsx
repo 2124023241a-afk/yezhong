@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Crown, Download, FolderArchive } from "lucide-react";
 import { useToast } from "../components/useToast";
 import { useBilling } from "../components/BillingContext";
@@ -148,7 +148,7 @@ export default function ImageConvert() {
                 <img src={r.dataUrl} alt={r.name} loading="lazy" />
                 <figcaption>
                   <span className="tile-name" title={r.name}>{r.name}</span>
-                  <button onClick={() => downloadOne(r)}><Download size={13} /> ダウンロード</button>
+                  <button onClick={() => downloadOne(r)}><Download size={14} /> ダウンロード</button>
                 </figcaption>
               </figure>
             ))}

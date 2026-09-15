@@ -9,7 +9,7 @@ export default function PrivacyPage() {
   return (
     <div className="privacy-page">
       <section className="privacy-hero">
-        <span className="privacy-kicker"><ShieldCheck size={15} /> プライバシー宣言</span>
+        <span className="privacy-kicker"><ShieldCheck size={14} /> プライバシー宣言</span>
         <h2>私たちは、あなたの書類を<br />一度もサーバーに送信しません。</h2>
         <p>
           業種AIの変換・OCR・保存はすべてブラウザ内で完結します。請求書、領収書、経理データは
@@ -19,7 +19,7 @@ export default function PrivacyPage() {
 
       <section className="privacy-grid">
         <div className="privacy-card">
-          <span className="privacy-card-icon"><MonitorCheck size={18} /></span>
+          <span className="privacy-card-icon"><MonitorCheck size={16} /></span>
           <h3>端末内で完結する仕組み</h3>
           <p>
             アップロードは存在しません。ファイルはブラウザのメモリ上で直接処理され、
@@ -28,7 +28,7 @@ export default function PrivacyPage() {
           </p>
         </div>
         <div className="privacy-card">
-          <span className="privacy-card-icon"><Lock size={18} /></span>
+          <span className="privacy-card-icon"><Lock size={16} /></span>
           <h3>暗号化バックアップ</h3>
           <p>
             端末を変える場合は、AES-256-GCM + PBKDF2（10万回ストレッチ）で暗号化した
@@ -37,7 +37,7 @@ export default function PrivacyPage() {
           </p>
         </div>
         <div className="privacy-card">
-          <span className="privacy-card-icon"><RefreshCw size={18} /></span>
+          <span className="privacy-card-icon"><RefreshCw size={16} /></span>
           <h3>学習に使われない</h3>
           <p>
             あなたの書類データはモデル学習・分析に使用されません。「越用越准」の版式学習も
@@ -63,10 +63,10 @@ export default function PrivacyPage() {
         <h3>通信の透明性</h3>
         <p>業種AIが行うネットワーク通信は、次のものだけです。</p>
         <ul>
-          <li><ShieldCheck size={13} /> OCRエンジンと言語データの読み込み（このサイト自身の配信サーバーから）</li>
-          <li><ShieldCheck size={13} /> ライセンスキーの有効性確認（/api/license）</li>
-          <li><ShieldCheck size={13} /> 支払いページ（Creemのホスト型チェックアウト。カード情報はCreemが直接処理）</li>
-          <li><ShieldCheck size={13} /> 任意の改善メタデータ（設定をオンにした場合のみ。版式特徴と修正フィールド名のみで、書類内容は含まれません）</li>
+          <li><ShieldCheck size={14} /> OCRエンジンと言語データの読み込み（このサイト自身の配信サーバーから）</li>
+          <li><ShieldCheck size={14} /> ライセンスキーの有効性確認（/api/license）</li>
+          <li><ShieldCheck size={14} /> 支払いページ（Creemのホスト型チェックアウト。カード情報はCreemが直接処理）</li>
+          <li><ShieldCheck size={14} /> 任意の改善メタデータ（設定をオンにした場合のみ。版式特徴と修正フィールド名のみで、書類内容は含まれません）</li>
         </ul>
         <p className="privacy-transparency-note">
           書類の内容・画像・変換結果・抽出テキストがサーバーに送信されることは、

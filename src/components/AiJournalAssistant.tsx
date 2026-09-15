@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+﻿import { useMemo, useState } from "react";
 import { Check, RotateCcw, X } from "lucide-react";
 import type { InvoiceItem } from "../lib/invoice/types";
 import { suggestForItem } from "../lib/invoice/aiSuggest";
@@ -110,7 +110,7 @@ export default function AiJournalAssistant({ t, items, onApply, onClose }: Props
           })}
         </div>
         <div className="cons-modal-actions">
-          <button className="cons-btn ghost" onClick={() => void confirmAll()}><Check size={13} /> {t("aiJournalConfirmAll")}</button>
+          <button className="cons-btn ghost" onClick={() => void confirmAll()}><Check size={14} /> {t("aiJournalConfirmAll")}</button>
           <button className="cons-btn ghost" onClick={onClose}>{t("aiJournalClose")}</button>
         </div>
       </div>

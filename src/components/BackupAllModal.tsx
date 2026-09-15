@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+﻿import { useRef, useState } from "react";
 import { DatabaseBackup, Download, Upload, X } from "lucide-react";
 import { backupAllEncrypted, restoreAllFromEncrypted } from "../lib/backupAll";
 import { useAppLocale } from "./useAppLocale";
@@ -72,10 +72,10 @@ export default function BackupAllModal({ onClose, onRestored }: Props) {
           </label>
           <div className="cons-capture-actions">
             <button type="button" className="cons-capture-btn" disabled={busy} onClick={() => void doBackup()}>
-              <Download size={15} /> {t("backupAllExport")}
+              <Download size={14} /> {t("backupAllExport")}
             </button>
             <button type="button" className="cons-capture-btn" disabled={busy} onClick={() => restoreRef.current?.click()}>
-              <Upload size={15} /> {t("backupAllRestore")}
+              <Upload size={14} /> {t("backupAllRestore")}
             </button>
             <input ref={restoreRef} type="file" accept=".json,application/json" hidden onChange={(e) => void doRestore(e.target.files?.[0])} />
           </div>

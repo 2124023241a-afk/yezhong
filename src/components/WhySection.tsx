@@ -1,4 +1,4 @@
-import { KeyRound, Layers, ShieldCheck, Wallet } from "lucide-react";
+﻿import { KeyRound, Layers, ShieldCheck, Wallet } from "lucide-react";
 import { useAppLocale } from "./useAppLocale";
 
 // なぜ業種AIか: 他社にない選ばれる理由（選択理由の明示）。
@@ -37,7 +37,7 @@ export default function WhySection() {
       <div className="why-grid">
         {items.map((it) => (
           <div key={it.title} className="why-card">
-            <span className="why-icon"><it.icon size={18} /></span>
+            <span className="why-icon"><it.icon size={16} /></span>
             <h3>{it.title}</h3>
             <p>{it.desc}</p>
           </div>

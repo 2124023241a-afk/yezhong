@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Cpu, Trash2, X } from "lucide-react";
 import { clearAiConfig, loadAiConfig, saveAiConfig } from "../lib/cloudAi";
 import { useAppLocale } from "./useAppLocale";
@@ -66,7 +66,7 @@ export default function AiSettingsModal({ onClose, onSaved }: Props) {
         </div>
         <div className="cons-modal-actions">
           {saved && (
-            <button className="cons-btn ghost danger" onClick={clear}><Trash2 size={13} /> {t("aiClear")}</button>
+            <button className="cons-btn ghost danger" onClick={clear}><Trash2 size={14} /> {t("aiClear")}</button>
           )}
           <button className="cons-btn ghost" onClick={onClose}>{t("aiCancel")}</button>
           <button className="btn-primary" onClick={save}>{t("aiSave")}</button>

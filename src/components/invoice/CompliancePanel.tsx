@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+﻿import { memo, useState } from "react";
 import { Archive, Building2, CheckCircle2, Database, Download, Lock, Plus, ShieldCheck, Tag, Trash2, Upload, Wand2 } from "lucide-react";
 import type { InvoiceItem } from "../../lib/invoice/types";
 import type { CorrectionLogEntry } from "../../lib/invoice/localDb";
@@ -84,7 +84,7 @@ function CompliancePanel({
     <section className="invoice-compliance">
       <div className="invoice-compliance-grid">
         <div className="invoice-compliance-block">
-          <h3><Archive size={15} /> {t("complianceTitle")}</h3>
+          <h3><Archive size={14} /> {t("complianceTitle")}</h3>
           <p className="invoice-compliance-note">{t("complianceSummary")}</p>
           <div className="invoice-check-list">
             <details>
@@ -110,7 +110,7 @@ function CompliancePanel({
         </div>
 
         <div className="invoice-compliance-block">
-          <h3><CheckCircle2 size={15} /> {t("registrationNumber")}</h3>
+          <h3><CheckCircle2 size={14} /> {t("registrationNumber")}</h3>
           <div className="invoice-reg-stats">
             <span className="invoice-reg-valid">{t("registrationValid")}: {validCount}</span>
             <span className="invoice-reg-invalid">{t("registrationInvalid")}: {invalidCount}</span>
@@ -142,7 +142,7 @@ function CompliancePanel({
         </div>
 
         <div className="invoice-compliance-block">
-          <h3><Database size={15} /> {t("metadataTitle")}</h3>
+          <h3><Database size={14} /> {t("metadataTitle")}</h3>
           <p className="invoice-compliance-note">{t("metadataDescription")}</p>
           <label className="invoice-meta-switch">
             <input
@@ -155,17 +155,17 @@ function CompliancePanel({
           <div className="invoice-meta-actions">
             <span>{t("metadataShared", { count: metadataSentCount })}</span>
             <button className="btn-secondary" onClick={onDeleteMetadataData} disabled={!metadataSentCount && !metadataConsent}>
-              <Trash2 size={13} /> {t("metadataDelete")}
+              <Trash2 size={14} /> {t("metadataDelete")}
             </button>
           </div>
           <details className="invoice-data-manage">
-            <summary><Database size={13} /> {t("dataManage")}</summary>
+            <summary><Database size={14} /> {t("dataManage")}</summary>
             <div className="invoice-backup-actions">
               <button className="btn-secondary" onClick={onBackupData}>
-                <Download size={13} /> {t("backupData")}
+                <Download size={14} /> {t("backupData")}
               </button>
               <label className="btn-secondary invoice-restore-label">
-                <Upload size={13} /> {t("restoreData")}
+                <Upload size={14} /> {t("restoreData")}
                 <input
                   type="file"
                   accept="application/json,.json"
@@ -177,10 +177,10 @@ function CompliancePanel({
                 />
               </label>
               <button className="btn-secondary" onClick={onEncryptedBackup}>
-                <Lock size={13} /> {t("encryptedBackup")}
+                <Lock size={14} /> {t("encryptedBackup")}
               </button>
               <label className="btn-secondary invoice-restore-label">
-                <Lock size={13} /> {t("encryptedRestore")}
+                <Lock size={14} /> {t("encryptedRestore")}
                 <input
                   type="file"
                   accept="application/json,.json"
@@ -193,7 +193,7 @@ function CompliancePanel({
               </label>
             </div>
             <p className="invoice-compliance-note">{t("backupGuideNote")}</p>
-            <h4 className="invoice-corrections-title"><ShieldCheck size={13} /> {t("corrections")}</h4>
+            <h4 className="invoice-corrections-title"><ShieldCheck size={14} /> {t("corrections")}</h4>
             <div className="invoice-corrections">
               {corrections.length === 0 && <p>{t("noCorrections")}</p>}
               {corrections.slice(0, 8).map((entry) => {
@@ -210,19 +210,19 @@ function CompliancePanel({
               })}
             </div>
             <button className="btn-secondary" onClick={onClearCorrections} disabled={!corrections.length}>
-              <Trash2 size={13} /> {t("clearData")}
+              <Trash2 size={14} /> {t("clearData")}
             </button>
             <button className="btn-secondary invoice-danger-button" onClick={onClearAllData}>
-              <Trash2 size={13} /> {t("clearAllData")}
+              <Trash2 size={14} /> {t("clearAllData")}
             </button>
           </details>
         </div>
 
         <div className="invoice-compliance-block invoice-issuer-master-block">
-          <h3><Building2 size={15} /> {t("issuerMaster")}</h3>
+          <h3><Building2 size={14} /> {t("issuerMaster")}</h3>
           <p className="invoice-compliance-note">{t("issuerMasterHint")}</p>
           <button className="btn-secondary" onClick={onApplyIssuerMaster} disabled={!issuerMaster.length}>
-            <Wand2 size={13} /> {t("applyIssuerMasterAll")}
+            <Wand2 size={14} /> {t("applyIssuerMasterAll")}
           </button>
           {issuerMaster.length === 0 ? (
             <p className="invoice-compliance-note">{t("issuerMasterEmpty")}</p>
@@ -238,7 +238,7 @@ function CompliancePanel({
                     title={t("deleted")}
                     aria-label={t("deleted")}
                   >
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}
@@ -247,7 +247,7 @@ function CompliancePanel({
         </div>
 
         <div className="invoice-compliance-block invoice-issuer-master-block">
-          <h3><Tag size={15} /> {t("categoryMaster")}</h3>
+          <h3><Tag size={14} /> {t("categoryMaster")}</h3>
           <p className="invoice-compliance-note">{t("categoryMasterHint")}</p>
           <div className="invoice-category-add">
             <input
@@ -272,7 +272,7 @@ function CompliancePanel({
               }}
               disabled={!categoryInput.trim()}
             >
-              <Plus size={13} /> {t("addCategory")}
+              <Plus size={14} /> {t("addCategory")}
             </button>
           </div>
           {customCategories.length === 0 ? (
@@ -288,7 +288,7 @@ function CompliancePanel({
                     title={t("deleted")}
                     aria-label={t("deleted")}
                   >
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}

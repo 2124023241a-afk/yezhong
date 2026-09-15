@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Check, Sparkles, X } from "lucide-react";
 import type { BoardId } from "../config/boards";
 import { useAppLocale } from "./useAppLocale";
@@ -33,9 +33,9 @@ export default function OnboardStrip({ boardId, title, steps }: Props) {
   return (
     <div className="onboard-strip">
       <div className="onboard-head">
-        <Sparkles size={15} className="onboard-icon" />
+        <Sparkles size={14} className="onboard-icon" />
         <strong>{title}</strong>
-        <button type="button" className="cons-photo-delete" onClick={dismiss} title={t("onboardClose")}><X size={13} /></button>
+        <button type="button" className="cons-photo-delete" onClick={dismiss} title={t("onboardClose")}><X size={14} /></button>
       </div>
       <div className="onboard-steps">
         {steps.map((s, i) => (

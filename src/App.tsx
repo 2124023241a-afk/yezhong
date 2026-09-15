@@ -528,7 +528,7 @@ function AppInner() {
                           if (route) navigate(route);
                         }}
                       >
-                        <span className="board-menu-icon"><Icon size={15} /></span>
+                        <span className="board-menu-icon"><Icon size={14} /></span>
                         <span className="board-menu-name">{b.name}</span>
                         {b.status === "beta" ? <em>β</em> : isBoardOpen(b) ? null : <em className="muted">{t("boardPlanned")}</em>}
                       </button>
@@ -541,7 +541,7 @@ function AppInner() {
           </nav>
           <div className='topnav-actions'>
             <span className='topnav-plan' title={isPro || isTrial ? t("proActiveDevice") : isTokenUser ? t("tokenPackActive") : t("freeLeftToday", { done: remaining, limit })}>
-              {isPro || isTrial ? <><Crown size={13} /> Pro</> : isTokenUser ? <><Zap size={13} /> {tokenBalance}</> : <><Zap size={13} /> {remaining}/{limit}</>}
+              {isPro || isTrial ? <><Crown size={14} /> Pro</> : isTokenUser ? <><Zap size={14} /> {tokenBalance}</> : <><Zap size={14} /> {remaining}/{limit}</>}
             </span>
             {installPrompt && (
               <button className='topnav-install' onClick={installApp} title="アプリをインストール">
@@ -555,7 +555,7 @@ function AppInner() {
               <Search size={16} />
             </button>
             <button className='topnav-feedback' onClick={() => setFeedbackOpen(true)} title="フィードバック" aria-label="フィードバック">
-              <MessageSquareText size={15} />
+              <MessageSquareText size={14} />
             </button>
           </div>
         </header>
@@ -620,12 +620,12 @@ function AppInner() {
               />
             ) : active === 'create' ? (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={14} /> {t("backHome")}</button>
                 <InvoiceCreator />
               </div>
             ) : active === 'pricing' ? (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={14} /> {t("backHome")}</button>
                 <PricingPage
                   isPro={isPro}
                   isTrial={isTrial}
@@ -644,44 +644,44 @@ function AppInner() {
               </div>
             ) : active === 'invoice' ? (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={14} /> {t("backHome")}</button>
                 <InvoiceWorkspace />
               </div>
             ) : active === 'construction' ? (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={14} /> {t("backHome")}</button>
                 <ConstructionWorkspace onOpenCreator={() => navigate('create')} />
               </div>
             ) : active === 'care' ? (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={14} /> {t("backHome")}</button>
                 <CareWorkspace onOpenCreator={() => navigate('create')} />
               </div>
             ) : active === 'logistics' ? (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={14} /> {t("backHome")}</button>
                 <LogisticsWorkspace onOpenCreator={() => navigate('create')} />
               </div>
             ) : active === 'retail' ? (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={14} /> {t("backHome")}</button>
                 <RetailWorkspace />
               </div>
             ) : active === 'ocr-free' ? (
               <FreeOcrPage />
             ) : active === 'legal' ? (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={14} /> {t("backHome")}</button>
                 <LegalPage />
               </div>
             ) : active === 'privacy' ? (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={14} /> {t("backHome")}</button>
                 <PrivacyPage />
               </div>
             ) : (
               <div>
-                <button className='back-btn' onClick={goHome}><ArrowLeft size={13} /> {t("backHome")}</button>
+                <button className='back-btn' onClick={goHome}><ArrowLeft size={14} /> {t("backHome")}</button>
                 {activeTool && (activeIsProTool && !canOpenProTool ? (
                   <div className="tool-page pro-gate">
                     <h2>{activeTool.name}</h2>

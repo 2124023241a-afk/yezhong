@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Server, Trash2, Upload, X } from "lucide-react";
 import {
   API_EXPORT_BOARDS, clearApiSyncConfig, healthApiSync, loadApiSyncConfig, pushApiSync, saveApiSyncConfig,
@@ -80,14 +80,14 @@ export default function ApiSyncModal({ onClose }: Props) {
           </label>
           <div className="cons-capture-actions">
             <button type="button" className="cons-capture-btn" disabled={busy} onClick={() => void connect()}>
-              <Server size={15} /> {t("apiSyncConnect")}
+              <Server size={14} /> {t("apiSyncConnect")}
             </button>
             <button type="button" className="cons-capture-btn" disabled={busy || !saved} onClick={() => void push()}>
-              <Upload size={15} /> {t("apiSyncPush")}
+              <Upload size={14} /> {t("apiSyncPush")}
             </button>
             {saved && (
               <button type="button" className="cons-capture-btn" disabled={busy} onClick={clearCfg}>
-                <Trash2 size={15} /> {t("apiSyncClear")}
+                <Trash2 size={14} /> {t("apiSyncClear")}
               </button>
             )}
           </div>

@@ -1,4 +1,4 @@
-import { memo, useEffect, useState  } from "react";
+﻿import { memo, useEffect, useState  } from "react";
 import { Building2, Plus, Save, Trash2 } from "lucide-react";
 import type {
   InvoiceAccountingSoftware,
@@ -78,7 +78,7 @@ function ClientPanel({
   return (
     <section className="invoice-client">
       <div className="invoice-client-head">
-        <h3><Building2 size={15} /> {t("clients")}</h3>
+        <h3><Building2 size={14} /> {t("clients")}</h3>
         <button className="btn-secondary" disabled={!multiClientAllowed} onClick={() => { setDraft(EMPTY_DRAFT); setCreating(true); }}>
           <Plus size={14} /> {t("newClient")}
         </button>

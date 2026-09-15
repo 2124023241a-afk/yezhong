@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+﻿import { useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileUp, Import, RefreshCw, Upload, XCircle } from "lucide-react";
 import type { InvoiceT } from "./InvoiceHeader";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
@@ -119,7 +119,7 @@ export default function ImportPanel({ t, onImportItems }: Props) {
             <ul className="invoice-import-issues">
               {result.issues.map((issue, index) => (
                 <li key={index} className={`issue-${issue.severity}`}>
-                  {issue.severity === "error" ? <XCircle size={13} /> : <AlertTriangle size={13} />}
+                  {issue.severity === "error" ? <XCircle size={14} /> : <AlertTriangle size={14} />}
                   <span>{issue.row > 0 ? t("importRowLabel", { row: issue.row }) : ""}</span>
                   {issue.field ? <strong>{issue.field}:</strong> : null}
                   {issue.message}
@@ -145,7 +145,7 @@ export default function ImportPanel({ t, onImportItems }: Props) {
         </div>
       )}
 
-      <p className="invoice-export-note"><FileUp size={13} /> {t("importHint")}</p>
+      <p className="invoice-export-note"><FileUp size={14} /> {t("importHint")}</p>
     </section>
   );
 }

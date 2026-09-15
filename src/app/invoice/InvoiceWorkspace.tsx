@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Bell, BookOpen, Building2, Check, CheckCheck, CheckCircle2, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, PackageCheck, ScanLine, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, Wand2, Wrench, X } from "lucide-react";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
@@ -1909,28 +1909,28 @@ export default function InvoiceWorkspace() {
       {!isEmptyWorkspace && (
         <div className="invoice-stats">
           <button type="button" className="invoice-stat" onClick={() => scrollToPanel(".invoice-ledger")} title={t("statsProcessed")}>
-            <span className="invoice-stat-icon"><CheckCheck size={15} /></span>
+            <span className="invoice-stat-icon"><CheckCheck size={14} /></span>
             <div>
               <strong key={stats.processed} className="invoice-stat-bump">{stats.processed}</strong>
               <small>{t("statsProcessed")}</small>
             </div>
           </button>
           <button type="button" className="invoice-stat" onClick={() => scrollToPanel(".invoice-ledger")} title={t("statsMonthAmount")}>
-            <span className="invoice-stat-icon"><Table2 size={15} /></span>
+            <span className="invoice-stat-icon"><Table2 size={14} /></span>
             <div>
               <strong>{stats.monthAmount.toLocaleString("ja-JP")}</strong>
               <small>{t("statsMonthAmount")}</small>
             </div>
           </button>
           <button type="button" className="invoice-stat" onClick={() => scrollToPanel(".invoice-ledger")} title={t("statsUnpaid")}>
-            <span className="invoice-stat-icon"><AlertTriangle size={15} /></span>
+            <span className="invoice-stat-icon"><AlertTriangle size={14} /></span>
             <div>
               <strong>{stats.unpaid.toLocaleString("ja-JP")}</strong>
               <small>{t("statsUnpaid")}</small>
             </div>
           </button>
           <button type="button" className="invoice-stat" onClick={() => scrollToPanel(".invoice-review")} title={t("statsPending")}>
-            <span className="invoice-stat-icon"><Clock size={15} /></span>
+            <span className="invoice-stat-icon"><Clock size={14} /></span>
             <div>
               <strong>{stats.pending}</strong>
               <small>{t("statsPending")}</small>
@@ -1965,7 +1965,7 @@ export default function InvoiceWorkspace() {
 
       {isEmptyWorkspace && (
         <div className="invoice-sample-banner">
-          <span className="invoice-sample-icon"><Sparkles size={15} /></span>
+          <span className="invoice-sample-icon"><Sparkles size={14} /></span>
           <div>
             <strong>{t("sampleBannerTitle")}</strong>
             <p>{t("sampleBannerDesc")}</p>
@@ -1975,7 +1975,7 @@ export default function InvoiceWorkspace() {
       )}
       {isSampleData && (
         <div className="invoice-sample-banner is-sample">
-          <span className="invoice-sample-icon"><Sparkles size={15} /></span>
+          <span className="invoice-sample-icon"><Sparkles size={14} /></span>
           <div>
             <strong>{t("sampleActiveTitle")}</strong>
             <p>{t("sampleActiveDesc")}</p>
@@ -2139,7 +2139,7 @@ export default function InvoiceWorkspace() {
         <div className="invoice-backup-remind">
           <span>{t("backupRemind")}</span>
           <button type="button" className="cons-btn ghost" onClick={() => setBackupAllOpen(true)}>{t("backupRemindCta")}</button>
-          <button type="button" className="cons-photo-delete" onClick={() => setBackupRemindDismissed(true)}><X size={13} /></button>
+          <button type="button" className="cons-photo-delete" onClick={() => setBackupRemindDismissed(true)}><X size={14} /></button>
         </div>
       )}
       <LedgerPanel

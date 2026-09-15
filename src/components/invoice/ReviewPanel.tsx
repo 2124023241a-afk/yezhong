@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+﻿import { memo, useMemo, useState } from "react";
 import { AlertCircle, AlertTriangle, Check, CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, FileUp, Plus, RotateCcw, RotateCw, Table2, Trash2 } from "lucide-react";
 import { requiredFieldKeys } from "../../lib/invoice/extractors";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
@@ -355,12 +355,12 @@ function ReviewPanel({
               {currentValidation && (
                 <div className={"invoice-validation" + (currentValidation.ok ? " ok" : " ng")}>
                   {currentValidation.ok ? (
-                    <span className="invoice-validation-ok"><CheckCircle2 size={13} /> {t("validationPassed")}</span>
+                    <span className="invoice-validation-ok"><CheckCircle2 size={14} /> {t("validationPassed")}</span>
                   ) : (
                     <ul>
                       {currentValidation.issues.slice(0, 4).map((issue, idx) => (
                         <li key={idx} className={issue.level}>
-                          {issue.level === "error" ? <AlertCircle size={11} /> : <AlertTriangle size={11} />} {issue.message}
+                          {issue.level === "error" ? <AlertCircle size={12} /> : <AlertTriangle size={12} />} {issue.message}
                         </li>
                       ))}
                     </ul>
@@ -386,7 +386,7 @@ function ReviewPanel({
                   )}
                   {current.status === "error" && (
                     <label className="invoice-replace-file">
-                      <FileUp size={13} />
+                      <FileUp size={14} />
                       {t("replaceFile")}
                       <input
                         type="file"
@@ -478,7 +478,7 @@ function ReviewPanel({
                 <div className="invoice-detail-rows-head">
                   <h4><Table2 size={14} /> {t("detailRows")}</h4>
                   <button className="btn-secondary" onClick={() => onDetailRowAdd(current.id)}>
-                    <Plus size={13} /> {t("detailAddRow")}
+                    <Plus size={14} /> {t("detailAddRow")}
                   </button>
                 </div>
                 {current.detailRows && current.detailRows.length > 0 ? (
@@ -533,7 +533,7 @@ function ReviewPanel({
                           aria-label={t("detailRemoveRow")}
                           title={t("detailRemoveRow")}
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={14} />
                         </button>
                       </div>
                     ))}
@@ -545,7 +545,7 @@ function ReviewPanel({
                     if (!sum || !total || Math.abs(sum - total) <= 1 || Math.abs(sum - total) / total <= 0.01) return null;
                     return (
                       <p className="invoice-detail-sum-mismatch">
-                        <AlertTriangle size={13} />
+                        <AlertTriangle size={14} />
                         {t("detailSumMismatch", { sum: sum.toLocaleString("ja-JP"), total: total.toLocaleString("ja-JP") })}
                       </p>
                     );

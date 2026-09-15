@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+﻿import { useRef, useState } from "react";
 import { Check, Download, Plug, Upload, X } from "lucide-react";
 import type { InvoiceItem } from "../../lib/invoice/types";
 import { autoReconcile, buildReconcileCsv, parseBankCsv, type BankRow, type ReconcileMatch } from "../../lib/invoice/payment";
@@ -95,10 +95,10 @@ export default function PaymentReconcile({ t, items, onApply, onClose }: Props) 
         <div className="cons-form">
           <div className="cons-capture-actions">
             <button type="button" className="cons-capture-btn" disabled={busy} onClick={() => inputRef.current?.click()}>
-              <Upload size={15} /> {t("reconcileUpload")}
+              <Upload size={14} /> {t("reconcileUpload")}
             </button>
             <button type="button" className="cons-capture-btn" disabled={busy} onClick={() => void fetchFromApi()}>
-              <Plug size={15} /> {t("paymentBankFetch")}
+              <Plug size={14} /> {t("paymentBankFetch")}
             </button>
             <input ref={inputRef} type="file" accept=".csv,.txt,text/csv" hidden onChange={(e) => void handleFile(e.target.files?.[0])} />
           </div>
@@ -107,7 +107,7 @@ export default function PaymentReconcile({ t, items, onApply, onClose }: Props) 
           {!busy && (matched.length > 0 || unmatched.length > 0) && (
             <div className="reconcile-result">
               <div className="reconcile-summary">
-                <span className="ok"><Check size={13} /> {t("reconcileMatched")}: {matched.length}</span>
+                <span className="ok"><Check size={14} /> {t("reconcileMatched")}: {matched.length}</span>
                 <span className="pending">{t("reconcileUnmatched")}: {unmatched.length}</span>
               </div>
               {matched.length > 0 && (
@@ -134,7 +134,7 @@ export default function PaymentReconcile({ t, items, onApply, onClose }: Props) 
             <button className="btn-primary" onClick={apply}><Check size={14} /> {t("reconcileApply")}</button>
           )}
           {applied && (
-            <button className="cons-btn ghost" onClick={download}><Download size={13} /> {t("reconcileExport")}</button>
+            <button className="cons-btn ghost" onClick={download}><Download size={14} /> {t("reconcileExport")}</button>
           )}
           <button className="cons-btn ghost" onClick={onClose}>{t("reconcileClose")}</button>
         </div>

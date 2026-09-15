@@ -48,7 +48,7 @@ export default function LicenseManager({ compact = false, collapsible = false }:
           </div>
           <div className="license-actions">
             <button className="btn-secondary" type="button" onClick={handleRemove} disabled={licenseBusy}>
-              <LogOut size={13} /> {licenseBusy ? t("removing") : t("removeLicense")}
+              <LogOut size={14} /> {licenseBusy ? t("removing") : t("removeLicense")}
             </button>
           </div>
         </div>
@@ -62,11 +62,11 @@ export default function LicenseManager({ compact = false, collapsible = false }:
           <div className="license-actions">
             {CUSTOMER_PORTAL_URL && (
               <a className="license-portal-link" href={CUSTOMER_PORTAL_URL} target="_blank" rel="noreferrer">
-                <ExternalLink size={13} /> {t("manageSubscription")}
+                <ExternalLink size={14} /> {t("manageSubscription")}
               </a>
             )}
             <button className="btn-secondary" type="button" onClick={handleRemove} disabled={licenseBusy}>
-              <LogOut size={13} /> {licenseBusy ? t("removing") : t("removeLicense")}
+              <LogOut size={14} /> {licenseBusy ? t("removing") : t("removeLicense")}
             </button>
           </div>
         </div>
@@ -79,7 +79,7 @@ export default function LicenseManager({ compact = false, collapsible = false }:
           </div>
           <div className="license-actions">
             <button className="btn-secondary" type="button" onClick={handleRemove} disabled={licenseBusy}>
-              <LogOut size={13} /> {licenseBusy ? t("removing") : t("removeLicense")}
+              <LogOut size={14} /> {licenseBusy ? t("removing") : t("removeLicense")}
             </button>
           </div>
         </div>
@@ -87,15 +87,15 @@ export default function LicenseManager({ compact = false, collapsible = false }:
         <div className="license-entry">
           {isTrial && (
             <div className="license-trial-note">
-              <Sparkles size={13} />
+              <Sparkles size={14} />
               {trialEndsAt ? t("trialNote", { date: new Date(trialEndsAt).toLocaleDateString("ja-JP") }) : t("trialNoteSoon")}
             </div>
           )}
           {collapsible && !open ? (
             <button type="button" className="license-toggle" onClick={() => setOpen(true)}>
-              <KeyRound size={13} />
+              <KeyRound size={14} />
               <span>{t("licenseToggle")}</span>
-              <ChevronDown size={13} />
+              <ChevronDown size={14} />
             </button>
           ) : (
             <form className="license-form" onSubmit={submit}>

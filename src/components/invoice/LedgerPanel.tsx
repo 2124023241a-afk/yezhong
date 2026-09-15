@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+﻿import { memo, useMemo, useState } from "react";
 import { Columns, Download, Lock, Table2, Upload } from "lucide-react";
 import { buildLedgerRows, ledgerTotals, unpaidSchedule } from "../../lib/invoice/ledger.ts";
 import type { DuplicateMatch, LedgerRow, UnpaidScheduleRow } from "../../lib/invoice/ledger";
@@ -164,7 +164,7 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
   return (
     <section className="invoice-ledger">
       <div className="invoice-ledger-head">
-        <h3><Table2 size={15} /> {t("ledger")}</h3>
+        <h3><Table2 size={14} /> {t("ledger")}</h3>
         <span className="invoice-ledger-total">
           {t("ledgerTotal", { count: totals.count, total: totals.total.toLocaleString("ja-JP") })}
           {totals.unpaidTotal > 0 ? ` ・ ${t("ledgerUnpaidTotal", { total: totals.unpaidTotal.toLocaleString("ja-JP") })}` : ""}
@@ -195,18 +195,18 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
             onClick={() => onToggleLockMonth(clientId, month)}
             title={t("monthLockTip")}
           >
-            <Lock size={13} />
+            <Lock size={14} />
             {(lockedMonths[clientId] || []).includes(month) ? t("unlockMonth") : t("lockMonth")}
           </button>
         )}
         {month !== "all" && (lockedMonths[clientId || ""] || []).includes(month) && (
           <button className="btn-secondary" onClick={() => onExportMonthlyClose(month)} title={t("monthlyCloseExportTip")}>
-            <Download size={13} /> {t("monthlyCloseExport")}
+            <Download size={14} /> {t("monthlyCloseExport")}
           </button>
         )}
         {month !== "all" && (lockedMonths[clientId || ""] || []).includes(month) && (
           <button className="btn-secondary" onClick={() => onExportMonthlyClosePdf(month)} title={t("monthlyClosePdfTip")}>
-            <Download size={13} /> {t("monthlyClosePdf")}
+            <Download size={14} /> {t("monthlyClosePdf")}
           </button>
         )}
         <select value={status} onChange={(e) => setStatus(e.target.value as "all" | "review" | "confirmed")} aria-label={t("allStatus")}>
@@ -284,7 +284,7 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
               type="button"
               onClick={() => document.querySelector(".invoice-upload")?.scrollIntoView({ behavior: "smooth", block: "start" })}
             >
-              <Upload size={13} /> {t("selectFiles")}
+              <Upload size={14} /> {t("selectFiles")}
             </button>
           </div>
         ) : (
@@ -332,7 +332,7 @@ function LedgerPanel({ t, items, templates, duplicateMap, clientId, lockedMonths
             type="button"
             onClick={() => document.querySelector(".invoice-upload")?.scrollIntoView({ behavior: "smooth", block: "start" })}
           >
-            <Upload size={13} /> {t("selectFiles")}
+            <Upload size={14} /> {t("selectFiles")}
           </button>
         </div>
       ) : (

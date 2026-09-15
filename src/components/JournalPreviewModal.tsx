@@ -83,7 +83,7 @@ export default function JournalPreviewModal({ t, items, onClose }: Props) {
           )}
         </div>
         <div className="cons-modal-actions">
-          <button className="cons-btn ghost" onClick={() => void exportCsv()}><Download size={13} /> {exported ? t("journalExported") : t("journalExport")}</button>
+          <button className="cons-btn ghost" onClick={() => void exportCsv()}><Download size={14} /> {exported ? t("journalExported") : t("journalExport")}</button>
           <button className="cons-btn ghost" onClick={onClose}>{t("journalClose")}</button>
         </div>
       </div>

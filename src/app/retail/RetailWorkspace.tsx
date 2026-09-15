@@ -337,7 +337,7 @@ export default function RetailWorkspace() {
           <span><Calendar size={14} /> {monthCount} {t("retailCountThisMonth")}</span>
           <span><Banknote size={14} /> {yen(monthTotal)}</span>
           <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
-            <Trash2 size={13} /> {recycleItems.length}
+            <Trash2 size={14} /> {recycleItems.length}
           </button>
         </div>
       </div>
@@ -377,8 +377,8 @@ export default function RetailWorkspace() {
           <div className="cons-section-head">
             <h3>{t("retailList")}</h3>
             <div className="cons-section-actions">
-              <button type="button" className="cons-btn ghost" onClick={exportListCsv}><Download size={13} /> {t("retailExportCsv")}</button>
-              <button type="button" className="cons-btn ghost" onClick={() => csvInputRef.current?.click()}><Upload size={13} /> {t("retailCsvImport")}</button>
+              <button type="button" className="cons-btn ghost" onClick={exportListCsv}><Download size={14} /> {t("retailExportCsv")}</button>
+              <button type="button" className="cons-btn ghost" onClick={() => csvInputRef.current?.click()}><Upload size={14} /> {t("retailCsvImport")}</button>
               <input ref={csvInputRef} type="file" accept=".csv,.txt,text/csv" hidden onChange={(e) => void importExpensesCsv(e.target.files?.[0])} />
               <button type="button" className="btn-primary" onClick={openNew}><Plus size={14} /> {t("retailAddExpense")}</button>
             </div>
@@ -412,7 +412,7 @@ export default function RetailWorkspace() {
                       </div>
                     </div>
                     <button type="button" className="cons-photo-delete" onClick={() => deleteExpense(e.id)} title={t("retailDelete")}>
-                      <Trash2 size={13} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
                 );
@@ -428,7 +428,7 @@ export default function RetailWorkspace() {
           <div className="cons-section-head">
             <h3>{t("retailSales")} ({monthRevenues.length})</h3>
             <div className="cons-section-actions">
-              <button type="button" className="cons-btn ghost" onClick={exportRevenuesCsv}><Download size={13} /> {t("retailExportCsv")}</button>
+              <button type="button" className="cons-btn ghost" onClick={exportRevenuesCsv}><Download size={14} /> {t("retailExportCsv")}</button>
               <button type="button" className="btn-primary" onClick={() => setSalesModal(true)}><Plus size={14} /> {t("retailAddSale")}</button>
             </div>
           </div>
@@ -448,7 +448,7 @@ export default function RetailWorkspace() {
                     {r.note && <div className="cons-log-meta"><span>{r.note}</span></div>}
                   </div>
                   <button type="button" className="cons-photo-delete" onClick={() => deleteRevenue(r.id)} title={t("retailDelete")}>
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}
@@ -462,14 +462,14 @@ export default function RetailWorkspace() {
           <div className="cons-section-head">
             <h3>{t("retailSummary")} <small className="care-month">{month}</small></h3>
             <div className="cons-section-actions">
-              <button type="button" className="cons-btn ghost" onClick={exportSummaryCsv}><Download size={13} /> {t("retailExportCsv")}</button>
-              <button type="button" className="cons-btn ghost" onClick={sendMonthToLedger} disabled={!monthCount}><Send size={13} /> {t("retailSendLedger")}</button>
+              <button type="button" className="cons-btn ghost" onClick={exportSummaryCsv}><Download size={14} /> {t("retailExportCsv")}</button>
+              <button type="button" className="cons-btn ghost" onClick={sendMonthToLedger} disabled={!monthCount}><Send size={14} /> {t("retailSendLedger")}</button>
             </div>
           </div>
 
           <div className="care-check-summary">
-            <span className="ok"><Banknote size={13} /> {t("retailSales")}: {yen(monthRevenueTotal)}</span>
-            <span className="ok"><Receipt size={13} /> {t("retailExpenses")}: {yen(monthTotal)}</span>
+            <span className="ok"><Banknote size={14} /> {t("retailSales")}: {yen(monthRevenueTotal)}</span>
+            <span className="ok"><Receipt size={14} /> {t("retailExpenses")}: {yen(monthTotal)}</span>
             <span className={monthRevenueTotal - monthTotal >= 0 ? "ok" : "ng"}>{t("retailBalance")}: {yen(monthRevenueTotal - monthTotal)}</span>
           </div>
 
@@ -502,7 +502,7 @@ export default function RetailWorkspace() {
                       <strong>{r.label}</strong>
                       <em>{pct}%</em>
                     </div>
-                    <div className="retail-summary-val"><Banknote size={13} /> {yen(r.total)}</div>
+                    <div className="retail-summary-val"><Banknote size={14} /> {yen(r.total)}</div>
                     <small>{r.count} {t("retailCountExpenses")}</small>
                     <div className="retail-bar"><i style={{ width: pct + "%", background: CATEGORY_COLORS[r.category] }} /></div>
                   </div>

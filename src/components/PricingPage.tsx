@@ -144,7 +144,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
       <div className="pricing-hero">
         {checkoutSuccess && (
           <div className="checkout-success">
-            <CheckCircle2 size={17} />
+            <CheckCircle2 size={16} />
             <div>
               <strong>{t("checkoutSuccessTitle")}</strong>
               <span>{t("checkoutSuccessDesc")}</span>
@@ -153,15 +153,15 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         )}
         <div className="pricing-hero-inner">
           <div className="pricing-hero-copy">
-            <span className="pricing-kicker"><Crown size={15} /> {t("pricingKicker")}</span>
+            <span className="pricing-kicker"><Crown size={14} /> {t("pricingKicker")}</span>
             <h2>{t("pricingHeadline")}</h2>
             <p>{t("pricingDesc")}</p>
             <div className="pricing-hero-points">
-              <span><ShieldCheck size={13} /> {t("localProcessing")}</span>
-              <span><Globe size={13} /> {t("localPointUpload")}</span>
-              <span><Table2 size={13} /> {t("localPointNoSend")}</span>
+              <span><ShieldCheck size={14} /> {t("localProcessing")}</span>
+              <span><Globe size={14} /> {t("localPointUpload")}</span>
+              <span><Table2 size={14} /> {t("localPointNoSend")}</span>
             </div>
-            <p className="pricing-roi"><Clock size={13} /> {t("roiCallout")}</p>
+            <p className="pricing-roi"><Clock size={14} /> {t("roiCallout")}</p>
             <button className="cons-btn ghost proposal-btn" onClick={() => setProposalOpen(true)}>
               <FileText size={14} /> {t("proposalTitle")}
             </button>
@@ -170,17 +170,17 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
             <div className="pricing-status-card">
               {isPro ? (
                 <div className="pricing-status-line ok">
-                  <CheckCircle2 size={15} />
+                  <CheckCircle2 size={14} />
                   <strong>{t("proActiveDevice")}</strong>
                 </div>
               ) : isTrial ? (
                 <div className="pricing-status-line">
-                  <Sparkles size={15} />
+                  <Sparkles size={14} />
                   <strong>{dateLabel ? t("trialUntilDate", { date: dateLabel }) : t("proTrialActive")}</strong>
                 </div>
               ) : isTokenUser ? (
                 <div className="pricing-status-line">
-                  <Zap size={15} />
+                  <Zap size={14} />
                   <strong>{tokenBalance > 0 ? t("tokenLeft", { count: tokenBalance }) : t("tokenPackUsedUp")}</strong>
                 </div>
               ) : (
@@ -196,7 +196,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
               )}
               {!isPro && (
                 <div className="pricing-trial-cta">
-                  <span className="pricing-trial-text"><Sparkles size={13} /> {t("trialBanner")}</span>
+                  <span className="pricing-trial-text"><Sparkles size={14} /> {t("trialBanner")}</span>
                   {DEMO_PRO_ENABLED && (
                     <button className="btn-primary" onClick={onActivatePro}>{t("demoActivate")}</button>
                   )}
@@ -215,9 +215,9 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
             <p>{t("complianceDesc")}</p>
           </div>
           <div className="pricing-compliance-points">
-            <span><ShieldCheck size={13} /> {t("compliancePoint1")}</span>
-            <span><CheckCircle2 size={13} /> {t("compliancePoint2")}</span>
-            <span><Globe size={13} /> {t("compliancePoint3")}</span>
+            <span><ShieldCheck size={14} /> {t("compliancePoint1")}</span>
+            <span><CheckCircle2 size={14} /> {t("compliancePoint2")}</span>
+            <span><Globe size={14} /> {t("compliancePoint3")}</span>
           </div>
         </div>
       </section>
@@ -252,7 +252,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
           <h4>{t("taxProFeaturesTitle")}</h4>
           <ul>
             {t("taxProFeatures").split(/[、,]/).filter(Boolean).map((feature) => (
-              <li key={feature}><Check size={13} /> {feature}</li>
+              <li key={feature}><Check size={14} /> {feature}</li>
             ))}
           </ul>
         </div>
@@ -285,7 +285,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
             return (
               <div key={board.id} className={"board-price-card" + (open ? " active" : " planned")}>
                 <div className="board-price-head">
-                  <span className="board-price-icon"><Icon size={17} /></span>
+                  <span className="board-price-icon"><Icon size={16} /></span>
                   <strong>{board.name}</strong>
                   <em className={open ? "avail" : ""}>
                     {board.status === "beta" ? t("boardBeta") : open ? t("boardAvailable") : t("boardPlanned")}
@@ -319,14 +319,14 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
                   }}
                 >
                   {open ? (board.id === "accounting" ? t("boardInquiryCta") : t("boardOpenCta")) : t("boardPlannedCta")}
-                  {open && <ArrowRight size={13} />}
+                  {open && <ArrowRight size={14} />}
                 </button>
               </div>
             );
           })}
         </div>
         <div className="board-discounts">
-          <Boxes size={15} />
+          <Boxes size={14} />
           <strong>{t("boardsDiscountTitle")}</strong>
           {BOARD_DISCOUNTS.map((d) => (
             <span key={d.minBoards}>{d.label}</span>
@@ -380,7 +380,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
             <div key={feature} className="compare-row">
               <span>{feature}</span>
               <span>{free}</span>
-              <span><Check size={13} /> {pro}</span>
+              <span><Check size={14} /> {pro}</span>
             </div>
           ))}
         </div>

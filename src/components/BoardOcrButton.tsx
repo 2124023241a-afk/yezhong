@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+﻿import { useRef, useState } from "react";
 import { Camera, LoaderCircle } from "lucide-react";
 import { ocrBoardDocument, type BoardOcrResult } from "../lib/boardOcr";
 import { useAppLocale } from "./useAppLocale";
@@ -43,7 +43,7 @@ export default function BoardOcrButton({ label, onResult, onError }: Props) {
         disabled={busy}
         onClick={() => inputRef.current?.click()}
       >
-        {busy ? <LoaderCircle size={15} className="spin" /> : <Camera size={15} />}
+        {busy ? <LoaderCircle size={14} className="spin" /> : <Camera size={14} />}
         {busy ? t("ocrBoardBusy") : label}
       </button>
       <input

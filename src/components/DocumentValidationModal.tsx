@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+﻿import { useMemo } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, X } from "lucide-react";
 import { validateInvoice } from "../lib/invoice/fieldValidation";
 import type { InvoiceItem } from "../lib/invoice/types";
@@ -53,7 +53,7 @@ export default function DocumentValidationModal({ t, items, onClose }: Props) {
                   <ul className="ai-journal-reasons">
                     {report.issues.map((issue, idx) => (
                       <li key={idx} style={{ color: issue.level === "error" ? "var(--danger)" : "var(--warn)" }}>
-                        {issue.level === "error" ? <AlertCircle size={11} /> : <AlertTriangle size={11} />} {issue.message}
+                        {issue.level === "error" ? <AlertCircle size={12} /> : <AlertTriangle size={12} />} {issue.message}
                       </li>
                     ))}
                   </ul>

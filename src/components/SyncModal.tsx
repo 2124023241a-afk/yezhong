@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { CloudUpload, CloudDownload, Plug, Trash2, X } from "lucide-react";
 import {
   clearWebdavConfig, listBackups, loadWebdavConfig, pullBackup, pushBackup, saveWebdavConfig, testWebdav,
@@ -119,11 +119,11 @@ export default function SyncModal({ onClose, onRestored }: Props) {
           </div>
           <div className="cons-capture-actions">
             <button type="button" className="cons-capture-btn" disabled={busy} onClick={() => void connect()}>
-              <Plug size={15} /> {t("syncConnect")}
+              <Plug size={14} /> {t("syncConnect")}
             </button>
             {saved && (
               <button type="button" className="cons-capture-btn" disabled={busy} onClick={clearCfg}>
-                <Trash2 size={15} /> {t("syncClear")}
+                <Trash2 size={14} /> {t("syncClear")}
               </button>
             )}
           </div>
@@ -133,10 +133,10 @@ export default function SyncModal({ onClose, onRestored }: Props) {
           </label>
           <div className="cons-capture-actions">
             <button type="button" className="cons-capture-btn" disabled={busy || !saved} onClick={() => void doPush()}>
-              <CloudUpload size={15} /> {t("syncPush")}
+              <CloudUpload size={14} /> {t("syncPush")}
             </button>
             <button type="button" className="cons-capture-btn" disabled={busy || !saved} onClick={() => void refreshList()}>
-              <CloudDownload size={15} /> {t("syncList")}
+              <CloudDownload size={14} /> {t("syncList")}
             </button>
           </div>
 

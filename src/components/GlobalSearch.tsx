@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, Factory, Search, ShoppingBag, Stethoscope, Truck, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { loadProjectsAsync } from "../lib/construction/storage";
@@ -124,7 +124,7 @@ export default function GlobalSearch({ open, onClose }: Props) {
     <div className="cons-modal-backdrop gs-backdrop" onClick={onClose}>
       <div className="gs-panel" onClick={(e) => e.stopPropagation()}>
         <div className="gs-head">
-          <Search size={15} className="gs-head-icon" />
+          <Search size={14} className="gs-head-icon" />
           <input
             ref={inputRef}
             value={q}

@@ -42,7 +42,7 @@ export function useCommandPalette(tools: ToolItem[], onSelect: (id: string) =>vo
         <div className="cmd-list">
           {filtered2.map((t, i) =>(
             <button key={t.id} className={"cmd-item" + (i === idx ? " active" : "")} onClick={() =>{ onSelect(t.id); setOpen(false); }}>
-              <span className="cmd-icon"><t.icon size={15} /></span>{t.name} {t.desc && <span style={{fontSize:11,color:'var(--text-muted)',marginLeft:8,flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{t.desc}</span>} <span className="cmd-badge">{t.section}</span>
+              <span className="cmd-icon"><t.icon size={14} /></span>{t.name} {t.desc && <span style={{fontSize:11,color:'var(--text-muted)',marginLeft:8,flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{t.desc}</span>} <span className="cmd-badge">{t.section}</span>
             </button>
           ))}
         </div>

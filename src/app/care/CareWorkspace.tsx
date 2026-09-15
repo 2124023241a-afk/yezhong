@@ -331,10 +331,10 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
           <span><ClipboardList size={14} /> {records.filter((r) => !r.deletedAt).length} {t("careCountRecords")}</span>
           <span><HeartPulse size={14} /> {checkTotals.ok + checkTotals.ng}/{monthChecks.length} {t("careCountChecks")}</span>
           <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
-            <Trash2 size={13} /> {recycleItems.length}
+            <Trash2 size={14} /> {recycleItems.length}
           </button>
           <button type="button" className="cons-btn ghost" onClick={exportRecordsMonthly} title={t("careMonthly")}>
-            <Download size={13} /> {t("careMonthly")}
+            <Download size={14} /> {t("careMonthly")}
           </button>
         </div>
       </div>
@@ -380,7 +380,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
                 <div key={c.id} className="cons-project-card" role="button" tabIndex={0} onClick={() => { setSelectedClientId(c.id); setTab("records"); }} onKeyDown={(e) => { if (e.key === "Enter") { setSelectedClientId(c.id); setTab("records"); } }}>
                   <div className="cons-project-card-head">
                     <strong>{c.name}</strong>
-                    <span><ArrowLeft size={15} style={{ transform: "rotate(180deg)" }} /></span>
+                    <span><ArrowLeft size={14} style={{ transform: "rotate(180deg)" }} /></span>
                   </div>
                   <div className="cons-project-card-meta">
                     <span><HeartPulse size={12} /> {SERVICE_LABELS[fallbackEnum(c.serviceType, CARE_SERVICE_TYPES.map((s) => s.id), "other" as CareServiceType)]}</span>
@@ -394,7 +394,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
                     {latestRecordOf(c.id) && <span className="care-latest"><Calendar size={12} /> {latestRecordOf(c.id)}</span>}
                   </div>
                   <button type="button" className="care-card-delete" title={t("careDelete")} onClick={(e) => { e.stopPropagation(); deleteClient(c.id); }}>
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}
@@ -411,8 +411,8 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
             <div className="cons-section-actions">
               {selectedClient && (
                 <>
-                  <button type="button" className="cons-btn ghost" onClick={openFeeInvoice}><FileText size={13} /> {t("careCreateInvoice")}</button>
-                  <button type="button" className="cons-btn ghost" onClick={exportRecordsCsv}><Download size={13} /> {t("careExportCsv")}</button>
+                  <button type="button" className="cons-btn ghost" onClick={openFeeInvoice}><FileText size={14} /> {t("careCreateInvoice")}</button>
+                  <button type="button" className="cons-btn ghost" onClick={exportRecordsCsv}><Download size={14} /> {t("careExportCsv")}</button>
                   <button type="button" className="btn-primary" onClick={openNewRecord}><Plus size={14} /> {t("careAddRecord")}</button>
                 </>
               )}
@@ -456,7 +456,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
                     </div>
                   </div>
                   <button type="button" className="cons-photo-delete" onClick={() => deleteRecord(r.id)} title={t("careDelete")}>
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}
@@ -471,7 +471,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
           <div className="cons-section-head">
             <h3>{t("careChecks")} <small className="care-month">{checkMonth}</small></h3>
             <div className="cons-section-actions">
-              <button type="button" className="cons-btn ghost" onClick={exportChecksCsv}><Download size={13} /> {t("careExportCsv")}</button>
+              <button type="button" className="cons-btn ghost" onClick={exportChecksCsv}><Download size={14} /> {t("careExportCsv")}</button>
               <button
                 type="button"
                 className="cons-btn ghost"
@@ -480,7 +480,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
                   toast("success", t("careMarkAllDone"));
                 }}
               >
-                <Check size={13} /> {t("careMarkAll")}
+                <Check size={14} /> {t("careMarkAll")}
               </button>
             </div>
           </div>
@@ -491,9 +491,9 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
           </div>
 
           <div className="care-check-summary">
-            <span className="ok"><Check size={13} /> {checkTotals.ok}</span>
-            <span className="ng"><XCircle size={13} /> {checkTotals.ng}</span>
-            <span className="pending"><Clock size={13} /> {checkTotals.pending}</span>
+            <span className="ok"><Check size={14} /> {checkTotals.ok}</span>
+            <span className="ng"><XCircle size={14} /> {checkTotals.ng}</span>
+            <span className="pending"><Clock size={14} /> {checkTotals.pending}</span>
             <em>{Math.round((checkTotals.ok / Math.max(1, monthChecks.length)) * 100)}% {t("careCheckProgress")}</em>
           </div>
 
@@ -501,7 +501,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
 
           {detectedBonus.length > 0 && (
             <div className="care-detect">
-              <h4><Sparkles size={13} /> {t("careDetectedBonus")}</h4>
+              <h4><Sparkles size={14} /> {t("careDetectedBonus")}</h4>
               <div className="care-detect-list">
                 {detectedBonus.map((d) => (
                   <button
@@ -543,7 +543,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
                         className={status === s ? "on " + s : ""}
                         onClick={() => setCheckStatus(item.id, s)}
                       >
-                        {s === "ok" ? <Check size={11} /> : s === "ng" ? <XCircle size={11} /> : <Clock size={11} />}
+                        {s === "ok" ? <Check size={12} /> : s === "ng" ? <XCircle size={12} /> : <Clock size={12} />}
                         {STATUS_LABELS[s]}
                       </button>
                     ))}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Building2, Download, FileUp, RefreshCw, ShieldCheck, Trash2, Upload, Users, X,
 } from "lucide-react";
@@ -167,7 +167,7 @@ export default function SharedFiles() {
         </div>
         {configured && (
           <button className="shared-files-edit" onClick={() => setEditing((prev) => !prev)}>
-            <Building2 size={13} /> {t("shareEditIdentity")}
+            <Building2 size={14} /> {t("shareEditIdentity")}
           </button>
         )}
       </div>
@@ -229,10 +229,10 @@ export default function SharedFiles() {
                 </span>
                 <span className="shared-files-actions">
                   <button className="shared-files-refresh" onClick={load} disabled={busy}>
-                    <RefreshCw size={13} className={busy ? "spin" : ""} /> {t("shareRefresh")}
+                    <RefreshCw size={14} className={busy ? "spin" : ""} /> {t("shareRefresh")}
                   </button>
                   <button className="shared-files-upload" onClick={() => fileRef.current?.click()} disabled={uploading}>
-                    {uploading ? <Upload size={13} className="spin" /> : <FileUp size={13} />} {t("shareUpload")}
+                    {uploading ? <Upload size={14} className="spin" /> : <FileUp size={14} />} {t("shareUpload")}
                   </button>
                 </span>
               </div>
@@ -244,8 +244,8 @@ export default function SharedFiles() {
               />
               {error && <p className="shared-files-error">{error}</p>}
               {message && <p className="shared-files-ok">{message}</p>}
-              <p className="shared-files-note"><ShieldCheck size={13} /> {t("shareAuditNote")}</p>
-              <p className="shared-files-note"><ShieldCheck size={13} /> {t("shareDataResidency")}</p>
+              <p className="shared-files-note"><ShieldCheck size={14} /> {t("shareAuditNote")}</p>
+              <p className="shared-files-note"><ShieldCheck size={14} /> {t("shareDataResidency")}</p>
               {files.length === 0 ? (
                 <p className="shared-files-empty">{t("shareEmpty")}</p>
               ) : (

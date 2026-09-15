@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+﻿import { memo, useState } from "react";
 import { BookMarked, FileUp, Save, Trash2 } from "lucide-react";
 import type { InvoiceClient, InvoiceItem, InvoiceTemplate } from "../../lib/invoice/types";
 import type { TemplateMatchReason } from "../../lib/invoice/extractors";
@@ -31,7 +31,7 @@ function TemplatePanel({ t, templates, clients, currentItem, matchScores, matchR
   return (
     <section className="invoice-templates">
       <div className="invoice-template-head">
-        <h3><BookMarked size={15} /> {t("templates")}</h3>
+        <h3><BookMarked size={14} /> {t("templates")}</h3>
         <span>{t("fileCount", { count: templates.length })}</span>
       </div>
       <div className="invoice-template-save">
@@ -97,7 +97,7 @@ function TemplatePanel({ t, templates, clients, currentItem, matchScores, matchR
               title={t("deleted")}
               aria-label={t("deleted")}
             >
-              <Trash2 size={13} />
+              <Trash2 size={14} />
             </button>
           </div>
         ))}
@@ -112,7 +112,7 @@ function TemplatePanel({ t, templates, clients, currentItem, matchScores, matchR
               type="button"
               onClick={() => document.querySelector(".invoice-review")?.scrollIntoView({ behavior: "smooth", block: "start" })}
             >
-              <FileUp size={13} /> {t("goReview")}
+              <FileUp size={14} /> {t("goReview")}
             </button>
           </div>
         )}

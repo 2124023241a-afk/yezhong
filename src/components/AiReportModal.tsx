@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { Copy, Cpu, LoaderCircle, X } from "lucide-react";
 import { cloudAiText, loadAiConfig } from "../lib/cloudAi";
 import { useAppLocale } from "./useAppLocale";
@@ -62,7 +62,7 @@ export default function AiReportModal({ prompt, onClose }: Props) {
         </div>
         <div className="ai-report-body">
           {busy ? (
-            <div className="cons-empty small"><LoaderCircle size={22} className="spin" /><p>{t("aiReportBusy")}</p></div>
+            <div className="cons-empty small"><LoaderCircle size={24} className="spin" /><p>{t("aiReportBusy")}</p></div>
           ) : error ? (
             <p className="ai-report-error">{error}</p>
           ) : (
@@ -71,7 +71,7 @@ export default function AiReportModal({ prompt, onClose }: Props) {
         </div>
         <div className="cons-modal-actions">
           {!busy && !error && (
-            <button className="cons-btn ghost" onClick={() => void copy()}><Copy size={13} /> {t("aiReportCopy")}</button>
+            <button className="cons-btn ghost" onClick={() => void copy()}><Copy size={14} /> {t("aiReportCopy")}</button>
           )}
           <button className="cons-btn ghost" onClick={onClose}>{t("aiReportClose")}</button>
         </div>

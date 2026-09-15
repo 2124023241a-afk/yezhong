@@ -27,19 +27,19 @@ export default function InvoiceHeader({ t, clientName, planLabel, quotaLabel }: 
       </div>
       <div className="invoice-header-meta" aria-label={t("clients")}>
         <span className="invoice-meta-chip" title={board.name}>
-          <Calculator size={13} />
+          <Calculator size={14} />
           <span>{board.name}</span>
         </span>
         <span className="invoice-meta-chip" title={t("clients")}>
-          <Building2 size={13} />
+          <Building2 size={14} />
           <span>{clientName}</span>
         </span>
         <span className="invoice-meta-chip" title={t("upgrade")}>
-          <Crown size={13} />
+          <Crown size={14} />
           <span>{planLabel}</span>
         </span>
         <span className="invoice-meta-chip" title={t("freeQuota")}>
-          <Zap size={13} />
+          <Zap size={14} />
           <span>{quotaLabel}</span>
         </span>
       </div>

@@ -388,7 +388,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
           <span><Route size={14} /> {monthDistance.toLocaleString("ja-JP")}km</span>
           <span><Banknote size={14} /> {yen(monthTotal)}</span>
           <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
-            <Trash2 size={13} /> {recycleItems.length}
+            <Trash2 size={14} /> {recycleItems.length}
           </button>
         </div>
       </div>
@@ -424,8 +424,8 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
           <div className="cons-section-head">
             <h3>{t("logTrips")}</h3>
             <div className="cons-section-actions">
-              <button type="button" className="cons-btn ghost" onClick={exportTripsCsv}><Download size={13} /> {t("logExportCsv")}</button>
-              <button type="button" className="cons-btn ghost" onClick={() => csvInputRef.current?.click()}><Upload size={13} /> {t("logCsvImport")}</button>
+              <button type="button" className="cons-btn ghost" onClick={exportTripsCsv}><Download size={14} /> {t("logExportCsv")}</button>
+              <button type="button" className="cons-btn ghost" onClick={() => csvInputRef.current?.click()}><Upload size={14} /> {t("logCsvImport")}</button>
               <input ref={csvInputRef} type="file" accept=".csv,.txt,text/csv" hidden onChange={(e) => void importTripsCsv(e.target.files?.[0])} />
               <button type="button" className="btn-primary" onClick={openTrip}><Plus size={14} /> {t("logAddTrip")}</button>
             </div>
@@ -446,7 +446,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
                   </div>
                   <div className="cons-log-body">
                     <p className="cons-log-work">
-                      <span className="log-from">{tr.from || "—"}</span> <ArrowLeft size={11} className="log-arrow" /> <span className="log-to">{tr.to || "—"}</span>
+                      <span className="log-from">{tr.from || "—"}</span> <ArrowLeft size={12} className="log-arrow" /> <span className="log-to">{tr.to || "—"}</span>
                     </p>
                     <div className="cons-log-meta">
                       <span><UserRound size={12} /> {tr.driver || "—"}</span>
@@ -459,7 +459,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
                     </div>
                   </div>
                   <button type="button" className="cons-photo-delete" onClick={() => deleteTrip(tr.id)} title={t("logDelete")}>
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}
@@ -499,7 +499,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
                     <span><Wrench size={12} /> {vehicleDistance(v.id)}km</span>
                   </div>
                   <button type="button" className="care-card-delete" onClick={() => deleteVehicle(v.id)} title={t("logDelete")}>
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))}
@@ -514,7 +514,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
           <div className="cons-section-head">
             <h3>{t("logSummary")} <small className="care-month">{summaryMonth}</small></h3>
             <div className="cons-section-actions">
-              <button type="button" className="cons-btn ghost" onClick={exportSummaryCsv}><Download size={13} /> {t("logExportCsv")}</button>
+              <button type="button" className="cons-btn ghost" onClick={exportSummaryCsv}><Download size={14} /> {t("logExportCsv")}</button>
             </div>
           </div>
           <div className="care-client-select">
@@ -523,9 +523,9 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
           </div>
 
           <div className="care-check-summary">
-            <span className="ok"><Route size={13} /> {monthDistance.toLocaleString("ja-JP")}km</span>
-            <span className="ok"><Banknote size={13} /> {yen(monthTotal)}</span>
-            <span className="pending"><Users size={13} /> {summaryRows.length} {t("logCountClients")}</span>
+            <span className="ok"><Route size={14} /> {monthDistance.toLocaleString("ja-JP")}km</span>
+            <span className="ok"><Banknote size={14} /> {yen(monthTotal)}</span>
+            <span className="pending"><Users size={14} /> {summaryRows.length} {t("logCountClients")}</span>
           </div>
 
           {driverRows.length > 0 && (

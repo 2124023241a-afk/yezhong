@@ -1,4 +1,4 @@
-import { ArchiveRestore, Trash2, X } from "lucide-react";
+﻿import { ArchiveRestore, Trash2, X } from "lucide-react";
 import { useAppLocale } from "./useAppLocale";
 
 export interface RecycleEntry {
@@ -39,10 +39,10 @@ export default function RecycleBin({ items, onRestore, onPurge, onClose }: Props
                   {it.sub && <div className="cons-log-meta"><span>{it.sub}</span></div>}
                 </div>
                 <button type="button" className="cons-btn ghost" onClick={() => onRestore(it.id)} title={t("recycleRestore")}>
-                  <ArchiveRestore size={13} /> {t("recycleRestore")}
+                  <ArchiveRestore size={14} /> {t("recycleRestore")}
                 </button>
                 <button type="button" className="cons-btn ghost danger" onClick={() => onPurge(it.id)} title={t("recyclePurge")}>
-                  <Trash2 size={13} /> {t("recyclePurge")}
+                  <Trash2 size={14} /> {t("recyclePurge")}
                 </button>
               </div>
             ))}

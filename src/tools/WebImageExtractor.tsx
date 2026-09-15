@@ -169,19 +169,19 @@ export default function WebImageExtractor() {
 
       <div className="tool-actions">
         <button onClick={extractFromTab} disabled={busy || !isExtension}>
-          <Globe size={15} /> {busy ? "処理中..." : "現在のページから抽出"}
+          <Globe size={14} /> {busy ? "処理中..." : "現在のページから抽出"}
         </button>
         <button className="btn-secondary" onClick={() => setHtmlMode(!htmlMode)}>
-          <Code2 size={15} /> HTMLを貼り付け
+          <Code2 size={14} /> HTMLを貼り付け
         </button>
         {images.length > 0 && (
           hasZip ? (
             <button className="btn-secondary" onClick={downloadAll} disabled={busy}>
-              <FolderArchive size={15} /> すべてZIPでダウンロード
+              <FolderArchive size={14} /> すべてZIPでダウンロード
             </button>
           ) : (
             <button className="btn-secondary" onClick={openUpgrade}>
-              <Crown size={15} /> ZIP一括ダウンロードはPro
+              <Crown size={14} /> ZIP一括ダウンロードはPro
             </button>
           )
         )}
@@ -202,7 +202,7 @@ export default function WebImageExtractor() {
             rows={8}
           />
           <button onClick={parseHtml} disabled={busy || !htmlText.trim()}>
-            <ImageDown size={15} /> HTMLから画像を解析
+            <ImageDown size={14} /> HTMLから画像を解析
           </button>
         </div>
       )}
@@ -226,7 +226,7 @@ export default function WebImageExtractor() {
                     {img.width && img.height ? `${img.width} x ${img.height}` : "サイズ不明"}
                   </span>
                   <button onClick={() => downloadOne(img)}>
-                    <Download size={13} /> ダウンロード
+                    <Download size={14} /> ダウンロード
                   </button>
                 </figcaption>
               </figure>

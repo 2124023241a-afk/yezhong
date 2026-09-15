@@ -1,4 +1,4 @@
-import { ArrowRight, Camera, Layers, Plus, ScanText, Share2, ShieldCheck } from "lucide-react";
+﻿import { ArrowRight, Camera, Layers, Plus, ScanText, Share2, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAppLocale } from "./useAppLocale";
 import { useToast } from "./useToast";
@@ -174,7 +174,7 @@ export default function Home({
             <p>{quotaHint}</p>
             {!isUnlimited && (
               <button className="home-status-cta" onClick={onUpgrade}>
-                {t("plans")} <ArrowRight size={13} />
+                {t("plans")} <ArrowRight size={14} />
               </button>
             )}
           </div>
@@ -195,7 +195,7 @@ export default function Home({
           <strong>{t("privacyBannerTitle")}</strong>
           <small>{t("privacyBannerDesc")}</small>
         </span>
-        <span className="home-privacy-cta">{t("privacyBannerCta")} <ArrowRight size={13} /></span>
+        <span className="home-privacy-cta">{t("privacyBannerCta")} <ArrowRight size={14} /></span>
       </button>
 
       {recent.length > 0 && (
@@ -207,9 +207,9 @@ export default function Home({
           <div className="home-recent-list">
             {recent.map((tool) => (
               <button key={tool.id} className="recent-chip" onClick={() => onSelect(tool.id)}>
-                <span className="catalog-icon"><tool.icon size={15} /></span>
+                <span className="catalog-icon"><tool.icon size={14} /></span>
                 <span className="recent-name">{tool.name}</span>
-                <ArrowRight size={13} className="recent-arrow" />
+                <ArrowRight size={14} className="recent-arrow" />
               </button>
             ))}
           </div>
@@ -252,7 +252,7 @@ export default function Home({
             <b>{t("goProUnlimited")}</b>
             <small>{t("unlimitedFeatures")}</small>
           </span>
-          <ArrowRight size={15} />
+          <ArrowRight size={14} />
         </button>
       )}
     </div>

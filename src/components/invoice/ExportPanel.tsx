@@ -1,4 +1,4 @@
-import { memo } from "react";
+﻿import { memo } from "react";
 import { Archive, Crown, Download, FileSpreadsheet, FileText, Table2 } from "lucide-react";
 import type {
   InvoiceAccountingSoftware,
@@ -129,7 +129,7 @@ function ExportPanel({
           </div>
         </div>
         <details className="invoice-freee-guide">
-          <summary><FileText size={13} /> {t("freeeGuideTitle")}</summary>
+          <summary><FileText size={14} /> {t("freeeGuideTitle")}</summary>
           <ol>
             <li>{t("freeeGuideStep1")}</li>
             <li>{t("freeeGuideStep2")}</li>

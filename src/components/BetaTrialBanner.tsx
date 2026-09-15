@@ -1,4 +1,4 @@
-import { Sparkles, ArrowRight, Lock, CheckCircle2 } from "lucide-react";
+﻿import { Sparkles, ArrowRight, Lock, CheckCircle2 } from "lucide-react";
 import type { BoardId } from "../config/boards";
 import { BOARD_TRIAL_LIMIT, boardById, trialFull, trialNearLimit } from "../config/boards";
 import { isBoardSubscribed } from "../lib/subscriptions";
@@ -25,7 +25,7 @@ export default function BetaTrialBanner({ boardId, count }: Props) {
   if (isBoardSubscribed(boardId)) {
     return (
       <div className="beta-banner subscribed">
-        <span className="beta-banner-badge"><CheckCircle2 size={13} /> {t("betaSubscribed")}</span>
+        <span className="beta-banner-badge"><CheckCircle2 size={14} /> {t("betaSubscribed")}</span>
         <span className="beta-banner-text">{t("betaSubscribedText", { price: board.priceMonthly })}</span>
       </div>
     );
@@ -36,7 +36,7 @@ export default function BetaTrialBanner({ boardId, count }: Props) {
 
   return (
     <div className={"beta-banner" + (full ? " full" : near ? " near-limit" : "")}>
-      <span className="beta-banner-badge"><Sparkles size={13} /> {t("betaTrialBadge")}</span>
+      <span className="beta-banner-badge"><Sparkles size={14} /> {t("betaTrialBadge")}</span>
       <span className="beta-banner-text">
         {full
           ? t("betaTrialFull", { limit: BOARD_TRIAL_LIMIT })

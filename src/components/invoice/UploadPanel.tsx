@@ -1,4 +1,4 @@
-import { memo, useRef  } from "react";
+﻿import { memo, useRef  } from "react";
 import { Camera, ClipboardPaste, Crown, Pause, Play, Trash2, Upload } from "lucide-react";
 import FileDropZone from "../FileDropZone";
 import type { InvoiceBatch } from "../../lib/invoice/types";
@@ -84,11 +84,11 @@ function UploadPanel({
             trackEvent("invoice_files_selected", { source: "paste", count: files.length });
           }
         }}>
-          <ClipboardPaste size={15} />
+          <ClipboardPaste size={14} />
           <span>{t("pasteHint")}</span>
         </div>
         <label className="invoice-camera">
-          <Camera size={15} />
+          <Camera size={14} />
           <span>{t("cameraCapture")}</span>
           <input
             type="file"
@@ -167,7 +167,7 @@ function UploadPanel({
           )}
           <div className="invoice-quota">
             <span>{quotaLabel}</span>
-            <button className="btn-secondary" onClick={onUpgrade}><Crown size={13} /> {t("upgrade")}</button>
+            <button className="btn-secondary" onClick={onUpgrade}><Crown size={14} /> {t("upgrade")}</button>
             <button className="btn-demo" onClick={onDemo}>{t("useDemo")}</button>
           </div>
         </div>

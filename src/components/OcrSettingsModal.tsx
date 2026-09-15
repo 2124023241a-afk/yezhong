@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Check, Cpu, Download, Gauge, ScanLine, X } from "lucide-react";
 import { getOcrEngine, isPaddleModelReady, markPaddleModelReady, setOcrEngine, type OcrEngine } from "../lib/ocrSettings";
 import { loadAiConfig } from "../lib/cloudAi";
@@ -68,7 +68,7 @@ export default function OcrSettingsModal({ onClose, onOpenAiSettings }: Props) {
             className={"ocr-engine-card" + (engine === "fast" ? " active" : "")}
             onClick={() => choose("fast")}
           >
-            <Gauge size={18} />
+            <Gauge size={16} />
             <span className="ocr-engine-body">
               <strong>{t("ocrEngineFast")}</strong>
               <small>{t("ocrEngineFastDesc")}</small>
@@ -82,7 +82,7 @@ export default function OcrSettingsModal({ onClose, onOpenAiSettings }: Props) {
             onClick={() => choose("accurate")}
             disabled={!ready && !busy}
           >
-            <ScanLine size={18} />
+            <ScanLine size={16} />
             <span className="ocr-engine-body">
               <strong>{t("ocrEngineAccurate")}</strong>
               <small>{t("ocrEngineAccurateDesc")}</small>
@@ -91,7 +91,7 @@ export default function OcrSettingsModal({ onClose, onOpenAiSettings }: Props) {
           </button>
 
           {ready ? (
-            <p className="ocr-model-ok"><Check size={13} /> {t("ocrModelReadyShort")}</p>
+            <p className="ocr-model-ok"><Check size={14} /> {t("ocrModelReadyShort")}</p>
           ) : (
             <div className="ocr-download">
               <p className="ai-privacy-note">{t("ocrModelNote")}</p>
@@ -109,11 +109,11 @@ export default function OcrSettingsModal({ onClose, onOpenAiSettings }: Props) {
           )}
 
           <div className="ocr-cloud-ai">
-            <strong><Cpu size={13} /> {t("ocrCloudAiTitle")}</strong>
+            <strong><Cpu size={14} /> {t("ocrCloudAiTitle")}</strong>
             <p>{aiEnabled ? t("ocrCloudAiOn") : t("ocrCloudAiOff")}</p>
             {!aiEnabled && onOpenAiSettings && (
               <button type="button" className="btn-secondary" onClick={onOpenAiSettings}>
-                <Cpu size={13} /> {t("ocrCloudAiOpen")}
+                <Cpu size={14} /> {t("ocrCloudAiOpen")}
               </button>
             )}
           </div>

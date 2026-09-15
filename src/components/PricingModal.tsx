@@ -60,7 +60,7 @@ export default function PricingModal({ open, isPro, isTrial, isTokenUser, tokenB
               <div className="plan-price"><span>{plan.price}</span><small>{plan.period}</small></div>
               <ul className="plan-features">
                 {plan.features.slice(0, 4).map((f) => (
-                  <li key={f}><Check size={13} /> {f}</li>
+                  <li key={f}><Check size={14} /> {f}</li>
                 ))}
               </ul>
               <button

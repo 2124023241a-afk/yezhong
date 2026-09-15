@@ -31,9 +31,9 @@ export default function FeedbackModal({ open, onClose }: Props) {
   return (
     <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="フィードバック" onClick={onClose}>
       <div className="pricing-modal feedback-modal" onClick={(e) => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose} title="閉じる" aria-label="閉じる"><X size={15} /></button>
+        <button className="modal-close" onClick={onClose} title="閉じる" aria-label="閉じる"><X size={14} /></button>
         <div className="modal-head">
-          <MessageSquareText size={18} />
+          <MessageSquareText size={16} />
           <h3>フィードバックを送る</h3>
           <p>改善に役立てます。具体的な操作内容や問題点をお知らせください。</p>
         </div>
