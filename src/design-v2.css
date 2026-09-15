@@ -23,14 +23,14 @@
   --ok: #4c7e54;
   --warn: #a66a17;
   --danger: #ca3202;
-  --stamp: #ca3202;
-  --stamp-soft: rgba(202, 50, 2, 0.1);
-  --stamp-line: rgba(202, 50, 2, 0.4);
-  --cta: #ca3202;
-  --cta-hover: #a92801;
-  --cta-soft: rgba(202, 50, 2, 0.1);
-  --cta-line: rgba(202, 50, 2, 0.34);
-  --cta-glow: rgba(202, 50, 2, 0.16);
+  --stamp: #9d2b20;
+  --stamp-soft: rgba(157, 43, 32, 0.1);
+  --stamp-line: rgba(157, 43, 32, 0.4);
+  --cta: #9d2b20;
+  --cta-hover: #7d2119;
+  --cta-soft: rgba(157, 43, 32, 0.1);
+  --cta-line: rgba(157, 43, 32, 0.34);
+  --cta-glow: rgba(157, 43, 32, 0.16);
   --radius: 8px;
   --radius-sm: 6px;
   --radius-xs: 4px;
@@ -11291,4 +11291,28 @@ h1, h2, h3, h4 {
   .main {
     padding: 20px 18px 56px;
   }
+}
+
+/* ============================================================
+   Level 2: 角印ロゴ・罫線（和のディテール）
+   ============================================================ */
+.logo-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 3px;
+  background: var(--cta);
+  color: #fff;
+  font-weight: 700;
+  font-size: 17px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.24);
+  flex-shrink: 0;
+}
+.invoice-brand-mark {
+  border-radius: 3px;
+}
+.topnav {
+  border-bottom: 3px double color-mix(in srgb, var(--border-strong) 75%, transparent);
 }
