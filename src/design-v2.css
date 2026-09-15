@@ -11266,3 +11266,29 @@ button.invoice-stat:focus-visible{outline:2px solid var(--cta);outline-offset:2p
 .invoice-validation li{display:flex;align-items:flex-start;gap:5px;line-height:1.45}
 .invoice-validation li.error{color:var(--danger)}
 .invoice-validation li.warn{color:var(--warn)}
+
+/* ============================================================
+   Level 1: 和のタイポグラフィと余白（明朝体アクセント）
+   明朝体は OS 内蔵フォント名のみ参照。外部フォントのダウンロード・
+   同梱・再配布は行わない（著作権リスクなし）。
+   ============================================================ */
+h1, h2, h3, h4 {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif JP", "Noto Serif CJK JP", "MS PMincho", "Hiragino Mincho Pro", serif;
+  letter-spacing: 0.015em;
+}
+/* 金額・件数などの主要数値も明朝で格を出す */
+.invoice-stat strong,
+.cons-header-stats strong {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif JP", "Noto Serif CJK JP", "MS PMincho", serif;
+  font-feature-settings: "palt" 0;
+  letter-spacing: 0.01em;
+}
+/* 余白（間）を広げる */
+.main {
+  padding: 30px 40px 72px;
+}
+@media (max-width: 900px) {
+  .main {
+    padding: 20px 18px 56px;
+  }
+}
