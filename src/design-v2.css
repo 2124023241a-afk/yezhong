@@ -55,7 +55,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP", "Segoe UI", sans-serif;
-  font-size: 14.5px;
+  font-size: 14px;
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -378,7 +378,7 @@ button:not(.home-quick-action):not(.topnav-link):not(.catalog-row):not(.home-inv
   background: var(--cta);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px var(--cta-glow);
   color: #fff;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
   cursor: pointer;
@@ -834,7 +834,7 @@ button.home-status-cta:hover {
 .why-head p {
   margin: 0;
   color: var(--text-muted);
-  font-size: 13.5px;
+  font-size: 13px;
 }
 .why-grid {
   display: grid;
@@ -863,7 +863,7 @@ button.home-status-cta:hover {
 }
 .why-card h3 {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
 }
 .why-card p {
@@ -884,7 +884,7 @@ button.home-status-cta:hover {
   justify-content: space-between;
   padding-bottom: 8px;
   border-bottom: 2px solid var(--text);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -967,7 +967,7 @@ button.catalog-row:hover {
 }
 
 .catalog-body b {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.5;
 }
@@ -1030,7 +1030,7 @@ button.home-upgrade:hover {
 }
 
 .home-upgrade b {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -1069,7 +1069,7 @@ button.home-upgrade:hover {
   margin: 0 0 16px;
   max-width: 64ch;
   color: var(--text-muted);
-  font-size: 14.5px;
+  font-size: 14px;
   line-height: 1.75;
 }
 
@@ -1506,7 +1506,7 @@ button.home-upgrade:hover {
 
 .invoice-sample-banner strong {
   display: block;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text);
 }
@@ -1704,7 +1704,7 @@ button.home-upgrade:hover {
   gap: 8px;
   margin: 0;
   color: var(--text);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.5;
 }
@@ -2392,7 +2392,7 @@ button.home-upgrade:hover {
 
 .invoice-empty-state strong {
   margin: 2px 0 0;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -2712,7 +2712,7 @@ button.home-upgrade:hover {
   gap: 8px;
   margin: 0;
   color: var(--text);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.5;
 }
@@ -3483,7 +3483,7 @@ button.home-upgrade:hover {
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .create-client-row {
@@ -4085,7 +4085,7 @@ button.home-upgrade:hover {
 .plan-features li {
   display: flex;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.55;
 }
 
@@ -4133,7 +4133,7 @@ button.home-upgrade:hover {
 
 .pricing-tax h3 {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -4204,7 +4204,7 @@ button.home-upgrade:hover {
 
 .pricing-modules h3 {
   margin: 0 0 8px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -4257,7 +4257,7 @@ button.home-upgrade:hover {
 
 .module-card-head h4 {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -4316,7 +4316,7 @@ button.home-upgrade:hover {
 .pricing-compare h3,
 .pricing-faq h3 {
   margin: 0 0 8px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -4568,7 +4568,7 @@ button.home-upgrade:hover {
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.7;
   resize: vertical;
 }
@@ -4609,7 +4609,7 @@ button.home-upgrade:hover {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.5;
   text-align: left;
   cursor: pointer;
@@ -5151,7 +5151,7 @@ button.home-upgrade:hover {
 
 .pricing-compliance-copy h3 {
   margin: 0 0 6px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -5223,7 +5223,7 @@ button.home-upgrade:hover {
 }
 
 .plan-features li {
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -5800,7 +5800,7 @@ textarea:focus-visible,
   color: var(--text) !important;
   cursor: pointer;
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 13px;
   text-align: left;
 }
 
@@ -5831,7 +5831,7 @@ textarea:focus-visible,
   display: inline-flex;
   flex-shrink: 0;
   max-width: 100%;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
@@ -6384,7 +6384,7 @@ textarea:focus-visible,
   max-width: 560px;
   margin: 0 auto 14px;
   color: var(--text-muted);
-  font-size: 14.5px;
+  font-size: 14px;
   line-height: 1.7;
 }
 .pricing-hero-points {
@@ -6514,7 +6514,7 @@ textarea:focus-visible,
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.55;
   color: var(--text);
 }
@@ -6663,7 +6663,7 @@ textarea:focus-visible,
 }
 .module-card-head h4 {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
 }
 .module-card-head span {
@@ -7046,7 +7046,7 @@ textarea:focus-visible,
 }
 .board-body em {
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--accent-strong);
 }
@@ -7447,7 +7447,7 @@ textarea:focus-visible,
   gap: 8px;
 }
 .cons-project-card-head strong {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
 }
 .cons-project-card-head svg {
@@ -7601,7 +7601,7 @@ textarea:focus-visible,
   align-items: center;
   padding: 2px 9px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
 }
 .cons-ins-result.ok {
@@ -7670,7 +7670,7 @@ textarea:focus-visible,
   gap: 5px;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   vertical-align: middle;
 }
@@ -7707,7 +7707,7 @@ textarea:focus-visible,
   transition: width 0.3s ease;
 }
 .cons-progress small {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--text-muted);
 }
@@ -7902,7 +7902,7 @@ textarea:focus-visible,
   flex-wrap: wrap;
 }
 .cons-photo-tags span {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
@@ -7935,7 +7935,7 @@ textarea:focus-visible,
   padding-right: 14px;
 }
 .cons-log-date strong {
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--accent-strong);
 }
 .cons-log-date span {
@@ -8045,7 +8045,7 @@ textarea:focus-visible,
 }
 .cons-modal-head h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
 }
 .cons-modal-close {
@@ -8246,7 +8246,7 @@ textarea:focus-visible,
 }
 .log-driver-block h4 {
   margin: 0 0 10px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
 }
 .log-driver-block {
@@ -8308,7 +8308,7 @@ textarea:focus-visible,
 }
 .retail-trend h4 {
   margin: 0 0 10px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
 }
 .retail-trend-bars {
@@ -8504,7 +8504,7 @@ textarea:focus-visible,
 }
 .onboard-head strong {
   flex: 1;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--accent-strong);
 }
@@ -8821,7 +8821,7 @@ textarea:focus-visible,
 }
 .board-menu-item em {
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--cta);
 }
@@ -8978,7 +8978,7 @@ textarea:focus-visible,
   flex-shrink: 0;
 }
 .retail-summary-head strong {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   flex: 1;
 }
@@ -9019,7 +9019,7 @@ textarea:focus-visible,
 }
 .retail-pay-breakdown h4 {
   margin: 0 0 8px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -9440,7 +9440,7 @@ textarea:focus-visible,
 .privacy-commitment p {
   margin: 0 0 12px;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 2;
 }
 .privacy-updated {
@@ -10572,7 +10572,7 @@ button {
     font-size: 12.5px !important;
   }
   .home-eyebrow {
-    font-size: 10.5px;
+    font-size: 11px;
   }
   .home-head-copy h1 {
     font-size: 1.5rem;
