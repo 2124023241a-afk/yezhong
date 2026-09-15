@@ -31,7 +31,7 @@
   --cta-soft: rgba(157, 43, 32, 0.1);
   --cta-line: rgba(157, 43, 32, 0.34);
   --cta-glow: rgba(157, 43, 32, 0.16);
-  --radius: 8px;
+  --radius: 10px;
   --radius-sm: 6px;
   --radius-xs: 4px;
   --inner-hi: rgba(255, 255, 255, 0.72);
@@ -843,7 +843,7 @@ button.home-status-cta:hover {
 }
 .why-card {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   padding: 16px 18px;
@@ -1493,7 +1493,7 @@ button.home-upgrade:hover {
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--accent-strong);
   flex-shrink: 0;
@@ -2374,7 +2374,7 @@ button.home-upgrade:hover {
   gap: 10px;
   padding: 44px 24px;
   border: 1px dashed var(--border-strong);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   text-align: center;
 }
@@ -5604,7 +5604,7 @@ button.home-quick-action.secondary svg:last-child {
 
 .home-status-card {
   padding: 18px 20px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   border: 1px solid rgba(60, 48, 30, 0.08);
 }
 
@@ -5619,7 +5619,7 @@ button.home-quick-action.secondary svg:last-child {
 }
 
 .catalog-row {
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 button.catalog-row:hover {
@@ -5629,7 +5629,7 @@ button.catalog-row:hover {
 
 .recent-chip,
 .catalog-icon {
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 /* shared surfaces - soft paper cards */
@@ -5638,7 +5638,7 @@ button.catalog-row:hover {
 }
 
 .drop-zone {
-  border-radius: 12px;
+  border-radius: var(--radius);
 }
 
 .drop-icon-wrap {
@@ -5662,7 +5662,7 @@ button.catalog-row:hover {
 
 /* refined buttons */
 button:not(.home-quick-action):not(.topnav-link):not(.catalog-row):not(.home-invoice-cta button):not(.home-upgrade):not(.nav-item):not(.tool-card):not(.featured-card):not(.invoice-entry-card):not(.invoice-item-row):not(.sidebar-toggle):not(.topnav-feedback):not(.theme-toggle) {
-  border-radius: 8px;
+  border-radius: var(--radius);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(60, 48, 30, 0.05);
   letter-spacing: 0.02em;
 }
@@ -5680,7 +5680,7 @@ input[type="password"],
 input[type="number"],
 select,
 textarea {
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: #fffdf9;
 }
 
@@ -5739,7 +5739,7 @@ textarea:focus-visible,
   margin: 22px 0 6px;
   padding: 18px 20px;
   border: 1px solid rgba(60, 48, 30, 0.07);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 1px 2px rgba(60, 48, 30, 0.03), 0 18px 44px rgba(60, 48, 30, 0.05);
 }
@@ -5815,7 +5815,7 @@ textarea:focus-visible,
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--stamp-soft);
   color: var(--stamp);
   flex-shrink: 0;
@@ -5990,7 +5990,7 @@ textarea:focus-visible,
   margin: 22px 0 26px;
   padding: 18px 20px;
   border: 1px solid rgba(60, 48, 30, 0.07);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 1px 2px rgba(60, 48, 30, 0.03), 0 18px 44px rgba(60, 48, 30, 0.05);
 }
@@ -6017,7 +6017,7 @@ textarea:focus-visible,
   flex-shrink: 0;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
@@ -6043,7 +6043,7 @@ textarea:focus-visible,
   min-height: 32px;
   padding: 4px 12px;
   border: 1px solid var(--accent-line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-size: 12.5px;
@@ -6085,7 +6085,7 @@ textarea:focus-visible,
   min-height: 40px;
   padding: 8px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: #fffdf9;
   color: var(--text);
   font-size: 14px;
@@ -6111,7 +6111,7 @@ textarea:focus-visible,
   min-height: 38px;
   padding: 6px 16px;
   border: 1px solid var(--accent-strong);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--accent-strong);
   color: #fff;
   font-size: 13px;
@@ -6131,7 +6131,7 @@ textarea:focus-visible,
   min-height: 38px;
   padding: 6px 14px;
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text-muted);
   font-size: 13px;
@@ -6178,7 +6178,7 @@ textarea:focus-visible,
   min-height: 34px;
   padding: 5px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font-size: 12.5px;
@@ -6214,7 +6214,7 @@ textarea:focus-visible,
   margin: 14px 0 0;
   padding: 14px 16px;
   border: 1px dashed var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface-2);
   color: var(--text-muted);
   font-size: 12.5px;
@@ -6304,7 +6304,7 @@ textarea:focus-visible,
   margin: 0;
   padding: 12px 14px;
   border: 1px dashed var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface-2);
   color: var(--text-muted);
   font-size: 12.5px;
@@ -6437,7 +6437,7 @@ textarea:focus-visible,
   height: 100%;
   padding: 24px 22px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   text-align: left;
@@ -6545,7 +6545,7 @@ textarea:focus-visible,
   grid-column: 1 / -1;
   margin: 4px 0 0;
   padding: 20px 24px;
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: linear-gradient(135deg, var(--surface-2), var(--surface));
   border: 1px solid var(--border);
 }
@@ -6575,7 +6575,7 @@ textarea:focus-visible,
   gap: 20px;
   flex-wrap: wrap;
   padding: 22px 24px;
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: linear-gradient(135deg, var(--surface-2), var(--surface));
   border: 1px solid var(--border);
 }
@@ -6657,7 +6657,7 @@ textarea:focus-visible,
 .module-card {
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -6692,7 +6692,7 @@ textarea:focus-visible,
   max-width: 640px;
   margin: 0 auto;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 .compare-row {
@@ -6711,7 +6711,7 @@ textarea:focus-visible,
 .pricing-faq {
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .pricing-faq p {
@@ -6764,7 +6764,7 @@ textarea:focus-visible,
 
 .plan-card {
   padding: 26px 24px;
-  border-radius: 14px;
+  border-radius: var(--radius);
   transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
 }
 .plan-card.secondary {
@@ -7002,7 +7002,7 @@ textarea:focus-visible,
   gap: 12px;
   padding: 14px 16px;
   border: 1px solid var(--border) !important;
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface) !important;
   color: var(--text) !important;
   box-shadow: var(--shadow-sm) !important;
@@ -7091,7 +7091,7 @@ textarea:focus-visible,
   gap: 10px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -7112,7 +7112,7 @@ textarea:focus-visible,
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--accent-strong);
   flex-shrink: 0;
@@ -7183,7 +7183,7 @@ textarea:focus-visible,
   gap: 8px;
   padding: 12px 14px;
   border: 1px dashed var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   font-size: 12.5px;
 }
@@ -7226,7 +7226,7 @@ textarea:focus-visible,
   margin: 0 auto 16px;
   padding: 10px 14px;
   border: 1px solid var(--accent);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   font-size: 12.5px;
 }
@@ -7256,7 +7256,7 @@ textarea:focus-visible,
   gap: 5px;
   padding: 6px 12px;
   border: 1px solid var(--accent);
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--accent);
   color: #fff;
   font-size: 12px;
@@ -7336,7 +7336,7 @@ textarea:focus-visible,
   justify-content: center;
   width: 42px;
   height: 42px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--accent-strong);
   flex-shrink: 0;
@@ -7428,7 +7428,7 @@ textarea:focus-visible,
   gap: 8px;
   padding: 15px 16px;
   border: 1px solid var(--border) !important;
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface) !important;
   box-shadow: var(--shadow-sm) !important;
   color: var(--text) !important;
@@ -7506,7 +7506,7 @@ textarea:focus-visible,
 }
 .cons-project-info {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   padding: 16px 18px;
   box-shadow: var(--shadow-sm);
@@ -7549,7 +7549,7 @@ textarea:focus-visible,
   align-items: center;
   gap: 5px;
   padding: 7px 12px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -7750,7 +7750,7 @@ textarea:focus-visible,
   gap: 10px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -7827,7 +7827,7 @@ textarea:focus-visible,
 }
 .cons-photo-card {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   overflow: hidden;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
@@ -7922,7 +7922,7 @@ textarea:focus-visible,
   gap: 14px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -7996,7 +7996,7 @@ textarea:focus-visible,
 .cons-form textarea {
   padding: 9px 11px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font-size: 13px;
@@ -8055,7 +8055,7 @@ textarea:focus-visible,
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--border-soft);
   color: var(--text-muted);
   cursor: pointer;
@@ -8101,7 +8101,7 @@ textarea:focus-visible,
   width: 26px;
   height: 26px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--border-soft);
   color: var(--text-muted);
   cursor: pointer;
@@ -8124,7 +8124,7 @@ textarea:focus-visible,
   margin-bottom: 14px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -8137,7 +8137,7 @@ textarea:focus-visible,
 .care-client-select input[type="month"] {
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font-size: 13px;
@@ -8200,7 +8200,7 @@ textarea:focus-visible,
   margin: 0 0 14px;
   padding: 12px 14px;
   border: 1px solid var(--accent-line);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
 }
 .care-detect h4 {
@@ -8262,7 +8262,7 @@ textarea:focus-visible,
   flex-wrap: wrap;
   padding: 12px 16px;
   border: 1px solid var(--accent-line);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   margin-bottom: 14px;
 }
@@ -8318,7 +8318,7 @@ textarea:focus-visible,
   height: 140px;
   padding: 8px 10px 0;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .retail-trend-col {
@@ -8494,7 +8494,7 @@ textarea:focus-visible,
   margin: 0 auto 14px;
   padding: 12px 16px;
   border: 1px solid var(--accent-line);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
 }
 .onboard-head {
@@ -8601,7 +8601,7 @@ textarea:focus-visible,
   color: var(--text-muted);
   padding: 8px 10px;
   border: 1px dashed var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface-2);
 }
 
@@ -8686,7 +8686,7 @@ textarea:focus-visible,
 }
 .free-ocr-field {
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   padding: 12px 14px;
   display: flex;
@@ -8778,7 +8778,7 @@ textarea:focus-visible,
   padding: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   z-index: 60;
   display: flex;
@@ -8811,7 +8811,7 @@ textarea:focus-visible,
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--accent-strong);
   flex-shrink: 0;
@@ -8830,7 +8830,7 @@ textarea:focus-visible,
 }
 .care-check-table {
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   overflow: hidden;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
@@ -8870,7 +8870,7 @@ textarea:focus-visible,
   gap: 4px;
   padding: 4px 9px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text-muted);
   font-size: 11px;
@@ -8897,7 +8897,7 @@ textarea:focus-visible,
   width: 100%;
   padding: 6px 9px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font-size: 12px;
@@ -8930,7 +8930,7 @@ textarea:focus-visible,
   gap: 5px;
   padding: 6px 11px;
   border: 1px solid var(--accent);
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--accent);
   color: #fff;
   font-size: 11.5px;
@@ -8958,7 +8958,7 @@ textarea:focus-visible,
 }
 .retail-summary-card {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   padding: 14px 16px;
   box-shadow: var(--shadow-sm);
@@ -9073,7 +9073,7 @@ textarea:focus-visible,
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -9084,7 +9084,7 @@ textarea:focus-visible,
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
@@ -9118,7 +9118,7 @@ textarea:focus-visible,
   margin-bottom: 4px;
   padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .invoice-help summary {
@@ -9215,7 +9215,7 @@ textarea:focus-visible,
   margin: 0 auto 18px;
   padding: 14px 18px;
   border: 1px solid var(--accent-line) !important;
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--accent-soft) !important;
   color: var(--on-accent-soft) !important;
   box-shadow: none !important;
@@ -9308,7 +9308,7 @@ textarea:focus-visible,
 .privacy-card {
   padding: 18px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -9340,7 +9340,7 @@ textarea:focus-visible,
 .privacy-commitment {
   padding: 20px 22px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .privacy-flow h3,
@@ -9606,7 +9606,7 @@ textarea:focus-visible,
   margin-top: 14px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .invoice-detail-rows-head {
@@ -9681,7 +9681,7 @@ textarea:focus-visible,
   gap: 6px;
   margin: 8px 0 0;
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--cta-soft);
   border: 1px solid var(--cta-line);
   color: var(--cta);
@@ -9860,7 +9860,7 @@ textarea:focus-visible,
   grid-column: 1 / -1;
   padding: 18px 22px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: linear-gradient(135deg, var(--surface-2), var(--surface));
 }
 .pricing-ecosystem h3 {
@@ -9934,7 +9934,7 @@ textarea:focus-visible,
   align-items: stretch;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
@@ -10870,12 +10870,12 @@ button.topnav-link.active::after {
 .board-card {
   padding: 18px 20px;
   gap: 14px;
-  border-radius: 14px;
+  border-radius: var(--radius);
 }
 .board-icon {
   width: 46px;
   height: 46px;
-  border-radius: 12px;
+  border-radius: var(--radius);
 }
 .board-icon svg {
   width: 20px;
@@ -11017,7 +11017,7 @@ button.topnav-search:hover {
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--accent-strong);
   flex-shrink: 0;
