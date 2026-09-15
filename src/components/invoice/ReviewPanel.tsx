@@ -1,7 +1,8 @@
-import { memo, useState } from "react";
-import { AlertTriangle, Check, CheckCheck, ChevronLeft, ChevronRight, FileUp, Plus, RotateCcw, RotateCw, Table2, Trash2 } from "lucide-react";
+import { memo, useMemo, useState } from "react";
+import { AlertCircle, AlertTriangle, Check, CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, FileUp, Plus, RotateCcw, RotateCw, Table2, Trash2 } from "lucide-react";
 import { requiredFieldKeys } from "../../lib/invoice/extractors";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
+import { validateInvoice } from "../../lib/invoice/fieldValidation";
 import { itemQualityStats } from "../../lib/invoice/ledger";
 import type { DuplicateMatch } from "../../lib/invoice/ledger";
 import { FIELD_LABELS } from "../../lib/invoice/fieldLabels";
@@ -125,6 +126,10 @@ function ReviewPanel({
   const current = items[activeIndex] || null;
   const currentQuality = current ? itemQualityStats(current.confidence) : { avg: 0, lowCount: 0 };
   const currentLowQuality = currentQuality.avg > 0 && currentQuality.avg < 75;
+  const currentValidation = useMemo(
+    () => (current ? validateInvoice(current.fields, current.confidence) : null),
+    [current]
+  );
   const required = current ? requiredFieldKeys(current.fields.docType) : [];
   const visibleFields = current
     ? fieldsFor(current.fields.docType).filter((def) => !lowOnly || (current.confidence[def.key] ?? 0) < threshold)
@@ -347,6 +352,21 @@ function ReviewPanel({
                 </div>
               </div>
 
+              {currentValidation && (
+                <div className={"invoice-validation" + (currentValidation.ok ? " ok" : " ng")}>
+                  {currentValidation.ok ? (
+                    <span className="invoice-validation-ok"><CheckCircle2 size={13} /> {t("validationPassed")}</span>
+                  ) : (
+                    <ul>
+                      {currentValidation.issues.slice(0, 4).map((issue, idx) => (
+                        <li key={idx} className={issue.level}>
+                          {issue.level === "error" ? <AlertCircle size={11} /> : <AlertTriangle size={11} />} {issue.message}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               <div className="invoice-detail-grid">
                 <div className="invoice-preview">
                   {current.fileType === "pdf" && current.previewDataUrl ? (

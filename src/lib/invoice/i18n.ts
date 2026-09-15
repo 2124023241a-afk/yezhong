@@ -416,6 +416,7 @@ const ja = {
   validationTitle: "帳票の検証",
   validationDesc: "誤読・不整合・低信頼の項目を検出します。エラーは自動確定しないでください。",
   validationAllOk: "問題は見つかりませんでした。",
+  validationPassed: "検証済み・問題ありません",
   validationClose: "閉じる",
   custTitle: "取引先マスタ",
   custNote: "取引先の住所・連絡先をまとめて管理。OCRで抽出された取引先名も自動で登録されます。",

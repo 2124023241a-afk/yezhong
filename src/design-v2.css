@@ -11258,3 +11258,11 @@ button.invoice-stat:focus-visible{outline:2px solid var(--cta);outline-offset:2p
 .ocr-cloud-ai{border:1px dashed var(--border-strong);border-radius:8px;padding:9px 11px;font-size:12px;margin-top:4px}
 .ocr-cloud-ai strong{display:flex;align-items:center;gap:5px;font-size:12.5px}
 .ocr-cloud-ai p{margin:4px 0 8px;color:var(--text-muted);line-height:1.5}
+.invoice-validation{margin:6px 0 0;border-radius:8px;padding:7px 10px;font-size:12px}
+.invoice-validation.ok{background:rgba(76,126,84,0.09);border:1px solid rgba(76,126,84,0.3)}
+.invoice-validation.ng{background:rgba(202,50,2,0.06);border:1px solid rgba(202,50,2,0.25)}
+.invoice-validation-ok{display:flex;align-items:center;gap:6px;color:var(--ok);font-weight:600}
+.invoice-validation ul{margin:0;padding-left:14px;display:flex;flex-direction:column;gap:3px}
+.invoice-validation li{display:flex;align-items:flex-start;gap:5px;line-height:1.45}
+.invoice-validation li.error{color:var(--danger)}
+.invoice-validation li.warn{color:var(--warn)}
