@@ -24,7 +24,7 @@ export const OFFICE_MODULES: OfficeModule[] = [
     id: "invoice",
     name: "請求書・領収書AI",
     description: "OCRで請求書・領収書をデータ化し、会計ソフトへ書き出し。",
-    includedIn: "請求書AI Pro",
+    includedIn: "業種AI Pro",
     features: ["日本語OCR・版式テンプレート", "freee・弥生・Money Forward CSV", "登録番号チェック・電子帳簿パック"],
     status: "active",
     plan: "invoice_pro",

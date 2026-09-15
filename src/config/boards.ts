@@ -53,7 +53,7 @@ export const BOARDS: BoardConfig[] = [
     id: "construction",
     name: "建設業版",
     tagline: "工事の見積・請求・労務書類を端末内で",
-    desc: "中小建設業者向け。見積書・請求書の作成、工事台帳、労務関連書類の整理を端末内で完結。請求書AI・帳票作成をそのまま活用。",
+    desc: "中小建設業者向け。見積書・請求書の作成、工事台帳、労務関連書類の整理を端末内で完結。業種AI・帳票作成をそのまま活用。",
     status: "beta",
     docTypes: ["見積書", "請求書", "納品書", "労務関係書類"],
     exports: ["CSV", "Excel"],

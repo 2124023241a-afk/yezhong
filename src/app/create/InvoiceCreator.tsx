@@ -667,7 +667,7 @@ draft: {
       clientName: client.name,
       clientAddress: "",
     });
-    toast("success", "請求書AIの顧客を適用しました");
+    toast("success", "業種AIの顧客を適用しました");
   };
 
   const saveClientEntry = () => {
@@ -1078,7 +1078,7 @@ draft: {
             </div>
             {workspaceClients.length > 0 && (
               <label className="create-field">
-                <span>請求書AIの顧客から選択</span>
+                <span>業種AIの顧客から選択</span>
                 <select
                   value=""
                   onChange={(e) => {
@@ -1087,9 +1087,9 @@ draft: {
                       e.target.value = "";
                     }
                   }}
-                  aria-label="請求書AIの顧客から選択"
+                  aria-label="業種AIの顧客から選択"
                 >
-                  <option value="">請求書AIの顧客を選択</option>
+                  <option value="">業種AIの顧客を選択</option>
                   {workspaceClients.map((client) => (
                     <option key={client.id} value={client.id}>{client.name}</option>
                   ))}

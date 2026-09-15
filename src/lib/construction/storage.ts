@@ -1,5 +1,5 @@
-// 建設業ボード専用の IndexedDB ストレージ（端内完結）。
-// 共通エンジン（請求書AI等）とは別 DB にすることで、ボード単位で
+﻿// 建設業ボード専用の IndexedDB ストレージ（端内完結）。
+// 共通エンジン（業種AI等）とは別 DB にすることで、ボード単位で
 // データを分離して管理できる（プラットフォームのボード分離設計）。
 
 import type { ConstructionInspection, ConstructionLog, ConstructionPhase, ConstructionPhoto, ConstructionProject } from "./types";

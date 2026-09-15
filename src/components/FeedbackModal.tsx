@@ -42,7 +42,7 @@ export default function FeedbackModal({ open, onClose }: Props) {
           value={body}
           onChange={(e) => setBody(e.target.value)}
           aria-label="フィードバック内容"
-          placeholder="例: 請求書AIで領収書の金額が正しく読み取れなかった"
+          placeholder="例: 業種AIで領収書の金額が正しく読み取れなかった"
           rows={6}
         />
         <button className="modal-demo" onClick={submit}>
