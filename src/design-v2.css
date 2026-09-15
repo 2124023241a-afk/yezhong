@@ -11478,3 +11478,24 @@ html {
   line-height: 1.65;
 }
 /* P3: 字重は 400/600/700 の3段階（800 は廃止済） */
+
+/* ============================================================
+   B2: 和風チャート（月次推移）— CSS 生成・著作物なし
+   ============================================================ */
+.retail-trend-bars {
+  background: linear-gradient(180deg, #faf8f4 0%, #f4f2ec 100%);
+  border-bottom: 2px solid var(--border-strong);
+  border-radius: var(--radius) var(--radius) 2px 2px;
+}
+.retail-trend-bar i {
+  background: linear-gradient(180deg, #7ba883 0%, #4c6b52 100%);
+  border-radius: 2px 2px 0 0;
+}
+.retail-trend-val {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif JP", "MS PMincho", serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.retail-trend-col small {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif JP", "MS PMincho", serif;
+}
