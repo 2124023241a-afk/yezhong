@@ -103,6 +103,49 @@ function loadCanvas(dataUrl: string): Promise<HTMLCanvasElement> {
   });
 }
 
+// コントラスト正規化（2%/98% パーセンタイル伸張）。
+// 薄い感熱文字・低コントラスト写真の前処理。RGB は維持（Paddle は RGB 入力）。
+// すでに高コントラストな画像には何もしない。
+function stretchContrast(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  if (w * h > 20_000_000) return;
+  let img: ImageData;
+  try {
+    img = ctx.getImageData(0, 0, w, h);
+  } catch {
+    return;
+  }
+  const px = img.data;
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < px.length; i += 4) {
+    hist[(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) & 0xff]++;
+  }
+  const total = px.length / 4;
+  const percentile = (p: number): number => {
+    const target = (total * p) / 100;
+    let acc = 0;
+    for (let v = 0; v < 256; v++) {
+      acc += hist[v];
+      if (acc >= target) return v;
+    }
+    return 255;
+  };
+  const lo = percentile(2);
+  const hi = percentile(98);
+  const range = hi - lo;
+  if (range < 12) return;
+  const scale = 255 / range;
+  for (let i = 0; i < px.length; i += 4) {
+    px[i] = Math.max(0, Math.min(255, Math.round((px[i] - lo) * scale)));
+    px[i + 1] = Math.max(0, Math.min(255, Math.round((px[i + 1] - lo) * scale)));
+    px[i + 2] = Math.max(0, Math.min(255, Math.round((px[i + 2] - lo) * scale)));
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
 // --- detection ---
 function detPreprocess(canvas: HTMLCanvasElement) {
   const scale = Math.min(1, DET_LIMIT / Math.max(canvas.width, canvas.height));
@@ -252,6 +295,7 @@ async function recognize(canvas: HTMLCanvasElement, box: Box): Promise<PaddleLin
 export async function runPaddleOcr(dataUrl: string, onProgress?: (m: { status: string; progress: number }) => void): Promise<PaddleResult> {
   await initPaddleOcr(onProgress);
   const canvas = await loadCanvas(dataUrl);
+  stretchContrast(canvas);
   const { tensor, w, h, scale } = detPreprocess(canvas);
   const detOut = await detSession!.run({ [detSession!.inputNames[0]]: tensor });
   const probTensor = detOut[detSession!.outputNames[0]];
