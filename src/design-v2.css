@@ -11328,7 +11328,7 @@ body::after {
   inset: 0;
   z-index: 4;
   pointer-events: none;
-  opacity: 0.4;
+  opacity: 0.22;
   background-image: radial-gradient(rgba(77, 60, 18, 0.05) 1px, transparent 1.2px);
   background-size: 4px 4px;
 }
