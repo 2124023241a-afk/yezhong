@@ -166,6 +166,7 @@ import { backupDue } from "../../lib/backupAll";
 import { stampItems, exportAuditCsv, verifyAuditIntegrity } from "../../lib/invoice/auditTrail";
 import { recordFieldValue } from "../../lib/invoice/fieldLearning";
 import { buildAuditReportHtml } from "../../lib/invoice/auditReport";
+import { recordUsage, loadUsageStats, estimateHoursSaved, currentMonthStats } from "../../lib/invoice/usageStats";
 import { markNotified, notificationsEnabled, notify, requestNotifications, shouldNotify } from "../../lib/notifier";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
@@ -983,6 +984,7 @@ export default function InvoiceWorkspace() {
       });
     }
     if (confirmed) learnLayout(confirmed);
+    recordUsage("processed");
     celebrateMilestone(nextItems.filter((item) => item.status === "confirmed").length);
   }, [celebrateMilestone, itemLocked, items, learnLayout, syncBatchStatuses, t, toast]);
 
@@ -1194,6 +1196,8 @@ export default function InvoiceWorkspace() {
     if (current.fields.issuer) {
       recordFieldValue(current.clientId || "", current.fields.issuer, field, value);
     }
+    // 実績記録: 人手修正の回数（ROI 用）。
+    recordUsage("corrected");
     if (getMetadataConsent()) {
       const industry = clients.find((client) => client.id === current.clientId)?.industry || "";
       queueMetadata({ correctionFields: [field], industry: industry || undefined });
@@ -1908,8 +1912,7 @@ export default function InvoiceWorkspace() {
 
       {!isEmptyWorkspace && (
         <div className="invoice-stats">
-          <button type="button" className="invoice-stat" onClick={() => scrollToPanel(".invoice-ledger")} title={t("statsProcessed")}>
-            <span className="invoice-stat-icon"><CheckCheck size={14} /></span>
+          <button type="button" className="invoice-stat" onClick={() => scrollToPanel(".invoice-ledger")} title={t("statsProcessed")}>            <span className="invoice-stat-icon"><CheckCheck size={14} /></span>
             <div>
               <strong key={stats.processed} className="invoice-stat-bump">{stats.processed}</strong>
               <small>{t("statsProcessed")}</small>
@@ -1938,6 +1941,17 @@ export default function InvoiceWorkspace() {
           </button>
         </div>
       )}
+
+      {(() => {
+        const u = loadUsageStats();
+        if (!u.processed) return null;
+        const m = currentMonthStats(u);
+        return (
+          <p className="invoice-roi-line">
+            今月の処理: {m.processed}件 ・ 累計: {u.processed}件 ・ 削減時間: 約{estimateHoursSaved(u.processed)}時間
+          </p>
+        );
+      })()}
 
       <details className="invoice-help">
         <summary><HelpCircle size={14} /> {t("helpTitle")}</summary>
