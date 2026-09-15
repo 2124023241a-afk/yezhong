@@ -7143,7 +7143,7 @@ textarea:focus-visible,
 }
 .board-price-value span {
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text);
 }
 .board-price-value small {
@@ -7239,7 +7239,7 @@ textarea:focus-visible,
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--accent-strong);
   white-space: nowrap;
 }
@@ -7345,7 +7345,7 @@ textarea:focus-visible,
 .cons-brand h1 {
   margin: 0;
   font-size: 19px;
-  font-weight: 800;
+  font-weight: 700;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -7522,7 +7522,7 @@ textarea:focus-visible,
 .cons-project-info-head h2 {
   margin: 0 0 4px;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .cons-project-info-head p {
   margin: 0;
@@ -7768,7 +7768,7 @@ textarea:focus-visible,
 }
 .cons-overview-card strong {
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .cons-overview-card small {
   display: block;
@@ -8994,7 +8994,7 @@ textarea:focus-visible,
   align-items: center;
   gap: 5px;
   font-size: 17px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text);
 }
 .retail-summary-val svg {
@@ -10296,7 +10296,7 @@ button {
   line-height: 1.32;
   letter-spacing: 0;
   margin: 6px 0 10px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .home-head-copy h1 span {
   color: var(--cta);
@@ -11460,3 +11460,21 @@ button:not(:disabled):active {
 .invoice-ledger-number, .invoice-stat strong, .cons-header-stats strong {
   letter-spacing: 0;
 }
+
+/* ============================================================
+   P3+P5+P6: 和文組版の仕上げ
+   ============================================================ */
+/* P5: 日本語の自然な折り返し（対応ブラウザのみ。未対応は無視される） */
+html {
+  word-break: auto-phrase;
+}
+/* P6: 長文ブロックの可読性（1行の文字数を抑える） */
+.legal-page p,
+.privacy-page p,
+.why-section p,
+.invoice-help p,
+.invoice-help li {
+  max-width: 38em;
+  line-height: 1.65;
+}
+/* P3: 字重は 400/600/700 の3段階（800 は廃止済） */
