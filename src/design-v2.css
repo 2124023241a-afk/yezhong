@@ -11316,3 +11316,36 @@ h1, h2, h3, h4 {
 .topnav {
   border-bottom: 3px double color-mix(in srgb, var(--border-strong) 75%, transparent);
 }
+
+/* ============================================================
+   Level 3: 和紙の質感・墨のアクセント
+   すべて CSS 生成（画像・フォント・素材ファイルを一切使用しない＝著作権リスクなし）
+   ============================================================ */
+/* 和紙の目（微細ドット） */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0.4;
+  background-image: radial-gradient(rgba(77, 60, 18, 0.05) 1px, transparent 1.2px);
+  background-size: 4px 4px;
+}
+/* 主要セクション見出しに朱の縦罫 */
+.cons-section-head h3,
+.cons-list-head h3 {
+  border-left: 3px solid var(--cta);
+  padding-left: 9px;
+}
+/* 空状態に墨だまり（墨の円） */
+.cons-empty::before,
+.invoice-empty-state::before {
+  content: "";
+  display: block;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(28, 28, 28, 0.07), rgba(28, 28, 28, 0.02) 68%, transparent 72%);
+}
