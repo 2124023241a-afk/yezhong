@@ -137,8 +137,9 @@ function buildHtml(draft: InvoiceDraft): string {
   const rows = draft.rows
     .map((row) => {
       const amounts = rowAmounts(row);
+      const reducedMark = row.taxRate === 8 ? " ※" : "";
       return `<tr>
-        <td style="text-align:left;padding:8px;border-bottom:1px solid #e5e7eb">${esc(row.itemName || "-")}</td>
+        <td style="text-align:left;padding:8px;border-bottom:1px solid #e5e7eb">${esc(row.itemName || "-")}${reducedMark}</td>
         <td style="text-align:right;padding:8px;border-bottom:1px solid #e5e7eb">${row.quantity || ""}</td>
         <td style="text-align:right;padding:8px;border-bottom:1px solid #e5e7eb">${row.unitPrice ? row.unitPrice.toLocaleString() : ""}</td>
         <td style="text-align:right;padding:8px;border-bottom:1px solid #e5e7eb">${amounts.subtotal ? amounts.subtotal.toLocaleString() : ""}</td>
@@ -162,9 +163,10 @@ function buildHtml(draft: InvoiceDraft): string {
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:18px 0;font-size:13px">
       <div><strong>${previewClientLabel(draft.docType)}</strong><div style="margin-top:2px">${esc(draft.clientName || "-")}</div>${draft.clientAddress ? `<div style="margin-top:2px;color:#4b5563">${esc(draft.clientAddress)}</div>` : ""}</div>
-      <div style="text-align:right">
-        <div>発行日: ${esc(draft.issueDate || "-")}</div>
-        ${dueRow}
+          <div style="text-align:right">
+            <div>発行日: ${esc(draft.issueDate || "-")}</div>
+            ${draft.periodStart || draft.periodEnd ? `<div>対象期間: ${esc(draft.periodStart || "")}${draft.periodStart && draft.periodEnd ? " 〜 " : ""}${esc(draft.periodEnd || "")}</div>` : ""}
+            ${dueRow}
       </div>
     </div>
     <table style="width:100%;border-collapse:collapse;font-size:13px">
@@ -180,6 +182,7 @@ function buildHtml(draft: InvoiceDraft): string {
         <tr style="font-weight:700;border-top:1px solid #111827"><td style="padding:6px 8px">合計</td><td style="text-align:right;padding:6px 8px">${formatYen(totals.total)}</td></tr>
       </table>
     </div>
+    ${draft.rows.some((row) => row.taxRate === 8) ? `<p style="font-size:11px;color:#6b7280;margin-top:6px">※は軽減税率（8%）の対象商品です。</p>` : ""}
     ${draft.notes ? `<p style="font-size:12px;color:#374151;margin-top:16px">備考: ${esc(draft.notes)}</p>` : ""}
     ${draft.paymentTerm && draft.paymentTerm !== "custom" && PAYMENT_TERM_LABELS[draft.paymentTerm as keyof typeof PAYMENT_TERM_LABELS] ? `<p style="font-size:12px;color:#374151">支払条件: ${esc(PAYMENT_TERM_LABELS[draft.paymentTerm as keyof typeof PAYMENT_TERM_LABELS])}</p>` : ""}
     ${draft.paymentMethod ? `<p style="font-size:12px;color:#374151">支払方法: ${esc(draft.paymentMethod)}</p>` : ""}
@@ -1127,7 +1130,9 @@ draft: {
                 </select>
               </label>
             )}
-            {draft.docType === "invoice" && field("支払期限", draft.dueDate, (value) => patch({ dueDate: value }), "2026-09-15")}
+            {draft.docType === "invoice" && field("対象期間（開始）", draft.periodStart || "", (value) => patch({ periodStart: value }), "2026-08-01")}
+          {draft.docType === "invoice" && field("対象期間（終了）", draft.periodEnd || "", (value) => patch({ periodEnd: value }), "2026-08-31")}
+          {draft.docType === "invoice" && field("支払期限", draft.dueDate, (value) => patch({ dueDate: value }), "2026-09-15")}
             {field("支払方法", draft.paymentMethod, (value) => patch({ paymentMethod: value }), "銀行振込")}
             {field("振込先", draft.bankInfo, (value) => patch({ bankInfo: value }), "みずほ銀行 東京支店")}
             {field("登録番号", draft.registrationNumber, (value) => patch({ registrationNumber: value }), "T1234567890123")}

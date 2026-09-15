@@ -24,6 +24,9 @@ export interface InvoiceDraft {
   invoiceNumber: string;
   issueDate: string;
   dueDate: string;
+  /** 適格請求書の「課税資産の譲渡等を行った年月日」に代わる対象期間（任意）。 */
+  periodStart?: string;
+  periodEnd?: string;
   paymentTerm: string;
   paymentMethod: string;
   bankInfo: string;
@@ -55,6 +58,8 @@ export function emptyDraft(): InvoiceDraft {
     invoiceNumber: "",
     issueDate: today(),
     dueDate: "",
+    periodStart: "",
+    periodEnd: "",
     paymentTerm: "",
     paymentMethod: "銀行振込",
     bankInfo: "",
@@ -306,6 +311,8 @@ export function parseDraft(raw: string | null): InvoiceDraft | null {
       invoiceNumber: String(parsed.invoiceNumber || ""),
       issueDate: String(parsed.issueDate || today()),
       dueDate: String(parsed.dueDate || ""),
+      periodStart: String(parsed.periodStart || ""),
+      periodEnd: String(parsed.periodEnd || ""),
       paymentTerm: String(parsed.paymentTerm || ""),
       paymentMethod: String(parsed.paymentMethod || ""),
       bankInfo: String(parsed.bankInfo || ""),
