@@ -59,6 +59,7 @@ import {
   removeClientEntry,
   removeStoredDraft,
   rowAmounts,
+  draftWithholding,
   serializeClientEntries,
   serializeCompanyProfile,
   upsertClientEntry,
@@ -180,6 +181,7 @@ function buildHtml(draft: InvoiceDraft): string {
         <tr><td style="padding:4px 8px">小計</td><td style="text-align:right;padding:4px 8px">${formatYen(totals.subtotal)}</td></tr>
         ${taxRows}
         <tr style="font-weight:700;border-top:1px solid #111827"><td style="padding:6px 8px">合計</td><td style="text-align:right;padding:6px 8px">${formatYen(totals.total)}</td></tr>
+        ${draft.withholding ? `<tr><td style="padding:4px 8px">源泉徴収税額</td><td style="text-align:right;padding:4px 8px">-${formatYen(draftWithholding(draft).tax)}</td></tr><tr style="font-weight:700;border-top:1px solid #111827"><td style="padding:6px 8px">差引支払額</td><td style="text-align:right;padding:6px 8px">${formatYen(draftWithholding(draft).net)}</td></tr>` : ""}
       </table>
     </div>
     ${draft.rows.some((row) => row.taxRate === 8) ? `<p style="font-size:11px;color:#6b7280;margin-top:6px">※は軽減税率（8%）の対象商品です。</p>` : ""}
@@ -1137,6 +1139,10 @@ draft: {
             {field("支払方法", draft.paymentMethod, (value) => patch({ paymentMethod: value }), "銀行振込")}
             {field("振込先", draft.bankInfo, (value) => patch({ bankInfo: value }), "みずほ銀行 東京支店")}
             {field("登録番号", draft.registrationNumber, (value) => patch({ registrationNumber: value }), "T1234567890123")}
+          <label className="invoice-check">
+            <input type="checkbox" checked={!!draft.withholding} onChange={(e) => patch({ withholding: e.target.checked })} />
+            源泉徴収（報酬・料金等の支払い。100万円以下10.21%）
+          </label>
             <label className="create-field create-field-wide">
               <span>備考</span>
               <textarea value={draft.notes} onChange={(e) => patch({ notes: e.target.value })} placeholder="但し書きや備考" rows={2} />

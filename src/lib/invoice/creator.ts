@@ -33,6 +33,8 @@ export interface InvoiceDraft {
   registrationNumber: string;
   notes: string;
   taxIncluded: boolean;
+  /** 源泉徴収（報酬・料金等の支払い時）を行うか。 */
+  withholding?: boolean;
   rows: InvoiceDraftRow[];
   sentAt?: string;
   paidAt?: string;
@@ -66,6 +68,7 @@ export function emptyDraft(): InvoiceDraft {
     registrationNumber: "",
     notes: "",
     taxIncluded: true,
+    withholding: false,
     rows: [
       { itemName: "", quantity: 1, unitPrice: 0, taxRate: 10 },
     ],
@@ -121,6 +124,20 @@ export function draftTaxBreakdown(draft: InvoiceDraft): TaxBucket[] {
     bucket.tax = Math.floor((bucket.subtotal * bucket.rate) / 100);
   }
   return [...buckets.values()].sort((a, b) => b.rate - a.rate);
+}
+
+// 源泉徴収税額（報酬・料金等）: 100万円以下は 10.21%、超過分は 20.42%、1円未満切捨て。
+export function withholdingTax(base: number): number {
+  const amount = Math.max(0, Math.floor(base));
+  if (amount <= 1_000_000) return Math.floor(amount * 0.1021);
+  return Math.floor(1_000_000 * 0.1021) + Math.floor((amount - 1_000_000) * 0.2042);
+}
+
+export function draftWithholding(draft: InvoiceDraft): { tax: number; net: number } {
+  const totals = draftTotals(draft);
+  if (!draft.withholding) return { tax: 0, net: totals.total };
+  const tax = withholdingTax(totals.subtotal);
+  return { tax, net: totals.total - tax };
 }
 
 export function formatYen(value: number): string {
@@ -319,6 +336,7 @@ export function parseDraft(raw: string | null): InvoiceDraft | null {
       registrationNumber: String(parsed.registrationNumber || ""),
       notes: String(parsed.notes || ""),
       taxIncluded: parsed.taxIncluded !== false,
+      withholding: parsed.withholding === true,
       sentAt: typeof parsed.sentAt === "string" ? parsed.sentAt : undefined,
       paidAt: typeof parsed.paidAt === "string" ? parsed.paidAt : undefined,
       rows: parsed.rows.slice(0, 200).map((row) => ({
