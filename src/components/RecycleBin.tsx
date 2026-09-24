@@ -12,11 +12,17 @@ interface Props {
   onRestore: (id: string) => void;
   onPurge: (id: string) => void;
   onClose: () => void;
+  confirmPurge?: boolean;
 }
 
 // 各ボード共通のゴミ箱（誤削除から復元・完全削除）。
-export default function RecycleBin({ items, onRestore, onPurge, onClose }: Props) {
+export default function RecycleBin({ items, onRestore, onPurge, onClose, confirmPurge = true }: Props) {
   const { t } = useAppLocale();
+
+  const purge = (id: string) => {
+    if (confirmPurge && !window.confirm(t("recyclePurgeConfirm"))) return;
+    onPurge(id);
+  };
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
@@ -41,7 +47,7 @@ export default function RecycleBin({ items, onRestore, onPurge, onClose }: Props
                 <button type="button" className="cons-btn ghost" onClick={() => onRestore(it.id)} title={t("recycleRestore")}>
                   <ArchiveRestore size={14} /> {t("recycleRestore")}
                 </button>
-                <button type="button" className="cons-btn ghost danger" onClick={() => onPurge(it.id)} title={t("recyclePurge")}>
+                <button type="button" className="cons-btn ghost danger" onClick={() => purge(it.id)} title={t("recyclePurge")}>
                   <Trash2 size={14} /> {t("recyclePurge")}
                 </button>
               </div>

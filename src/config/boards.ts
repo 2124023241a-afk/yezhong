@@ -27,10 +27,10 @@ export interface BoardConfig {
   theme: string;
 }
 
-// 複数ボードをまとめて契約すると割引になる（プラットフォームの売上増加策）。
+// 正式提供後の複数ボード契約で適用する予定の割引。
 export const BOARD_DISCOUNTS: BoardDiscount[] = [
-  { minBoards: 2, rate: "85%", label: "2ボード以上で15%OFF" },
-  { minBoards: 3, rate: "70%", label: "3ボード以上で30%OFF" },
+  { minBoards: 2, rate: "85%", label: "正式提供後：2ボード以上で15%OFF" },
+  { minBoards: 3, rate: "70%", label: "正式提供後：3ボード以上で30%OFF" },
 ];
 
 export const BOARDS: BoardConfig[] = [
@@ -58,9 +58,9 @@ export const BOARDS: BoardConfig[] = [
     docTypes: ["見積書", "請求書", "納品書", "労務関係書類"],
     exports: ["CSV", "Excel"],
     reports: ["工事台帳", "月次集計"],
-    priceMonthly: "¥20,000~",
-    priceUnit: "/月（お問い合わせ）",
-    priceNote: "準備中",
+    priceMonthly: "β参加無料",
+    priceUnit: "検証枠50件まで",
+    priceNote: "β検証プログラム",
     icon: "factory",
     theme: "#b45309",
   },
@@ -73,9 +73,9 @@ export const BOARDS: BoardConfig[] = [
     docTypes: ["領収書", "加算資料", "明細書"],
     exports: ["CSV", "Excel"],
     reports: ["経費台账", "加算チェックリスト"],
-    priceMonthly: "¥20,000~",
-    priceUnit: "/月（お問い合わせ）",
-    priceNote: "準備中",
+    priceMonthly: "β参加無料",
+    priceUnit: "検証枠50件まで",
+    priceNote: "β検証プログラム",
     icon: "stethoscope",
     theme: "#3b82f6",
   },
@@ -88,9 +88,9 @@ export const BOARDS: BoardConfig[] = [
     docTypes: ["納品書", "運行記録", "請求書"],
     exports: ["CSV", "Excel"],
     reports: ["運行台账", "月次集計"],
-    priceMonthly: "¥15,000~",
-    priceUnit: "/月（お問い合わせ）",
-    priceNote: "準備中",
+    priceMonthly: "β参加無料",
+    priceUnit: "検証枠50件まで",
+    priceNote: "β検証プログラム",
     icon: "truck",
     theme: "#4f46e5",
   },
@@ -103,9 +103,9 @@ export const BOARDS: BoardConfig[] = [
     docTypes: ["仕入請求書", "レシート", "領収書"],
     exports: ["CSV", "Excel"],
     reports: ["経費台账", "月次集計"],
-    priceMonthly: "¥5,000~",
-    priceUnit: "/月（お問い合わせ）",
-    priceNote: "準備中",
+    priceMonthly: "β参加無料",
+    priceUnit: "検証枠50件まで",
+    priceNote: "β検証プログラム",
     icon: "shopping",
     theme: "#0d9488",
   },

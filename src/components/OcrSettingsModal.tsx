@@ -10,7 +10,7 @@ interface Props {
   onOpenAiSettings?: () => void;
 }
 
-// OCRエンジン設定。端内で完結。高精度= PaddleOCR PP-OCRv5（モデルDL要）、高速= Tesseract。
+// OCRエンジン設定。端内で完結。高精度= PaddleOCR PP-OCRv6（モデルDL要）、高速= Tesseract。
 export default function OcrSettingsModal({ onClose, onOpenAiSettings }: Props) {
   const { t } = useAppLocale();
   const { toast } = useToast();

@@ -9,9 +9,9 @@ interface Props {
   count: number;
 }
 
-// βボード共通の「無料トライアル」バナー。
+// βボード共通の「検証プログラム」バナー。
 // 無料枠（50件）を超えると新規追加がブロックされる（ハードゲート）。
-// 正式プラン契約中は無制限。
+// 継続利用が有効な端末では無制限。
 export default function BetaTrialBanner({ boardId, count }: Props) {
   const { t } = useAppLocale();
   const board = boardById(boardId);
@@ -26,7 +26,7 @@ export default function BetaTrialBanner({ boardId, count }: Props) {
     return (
       <div className="beta-banner subscribed">
         <span className="beta-banner-badge"><CheckCircle2 size={14} /> {t("betaSubscribed")}</span>
-        <span className="beta-banner-text">{t("betaSubscribedText", { price: board.priceMonthly })}</span>
+        <span className="beta-banner-text">{t("betaSubscribedText")}</span>
       </div>
     );
   }
@@ -42,7 +42,7 @@ export default function BetaTrialBanner({ boardId, count }: Props) {
           ? t("betaTrialFull", { limit: BOARD_TRIAL_LIMIT })
           : near
             ? t("betaTrialNearLimit", { count, limit: BOARD_TRIAL_LIMIT })
-            : t("betaTrialText", { price: board.priceMonthly, limit: BOARD_TRIAL_LIMIT })}
+            : t("betaTrialText", { limit: BOARD_TRIAL_LIMIT })}
       </span>
       <button type="button" className="beta-banner-cta" onClick={goPricing}>
         <Lock size={12} /> {full ? t("betaTrialUpgradeNow") : t("betaTrialCta")} <ArrowRight size={12} />

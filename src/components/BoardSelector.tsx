@@ -14,9 +14,39 @@ interface Props {
   onOpenBoard: (board: BoardConfig) => void;
 }
 
-// 業種別ボード選択: 顧客は自分の業種のボードを選んで契約する。
+// 正式提供中のボードと、検証協力を募るβボードを分けて表示する。
 export default function BoardSelector({ onOpenBoard }: Props) {
   const { t } = useAppLocale();
+  const activeBoards = BOARDS.filter((board) => board.status === "active");
+  const betaBoards = BOARDS.filter((board) => board.status === "beta");
+  const plannedBoards = BOARDS.filter((board) => board.status === "planned");
+  const boards = [...activeBoards, ...betaBoards, ...plannedBoards];
+  const summaryItems = [
+    { key: "active", boards: activeBoards, label: t("boardsActiveGroup"), desc: t("boardsActiveGroupDesc") },
+    { key: "beta", boards: betaBoards, label: t("boardsBetaGroup"), desc: t("boardsBetaGroupDesc") },
+    { key: "planned", boards: plannedBoards, label: t("boardsPlannedGroup"), desc: t("boardsPlannedGroupDesc") },
+  ].filter((item) => item.boards.length > 0);
+
+  const renderBoard = (board: BoardConfig) => {
+    const Icon = ICONS[board.icon] || Calculator;
+    const open = isBoardOpen(board);
+    return (
+      <button
+        key={board.id}
+        type="button"
+        className={"board-card " + board.status + (open ? " active" : " planned") + (board.status === "active" ? " featured" : "")}
+        onClick={() => onOpenBoard(board)}
+      >
+        <span className="board-icon"><Icon size={16} /></span>
+        <span className="board-body">
+          <strong>{board.name}</strong>
+          <small>{board.tagline}</small>
+          <em>{board.status === "beta" ? t("boardBeta") : open ? t("boardAvailable") : t("boardPlanned")}</em>
+        </span>
+        <ArrowRight size={14} className="board-arrow" />
+      </button>
+    );
+  };
 
   return (
     <section className="board-selector">
@@ -24,27 +54,19 @@ export default function BoardSelector({ onOpenBoard }: Props) {
         <h2>{t("boardsTitle")}</h2>
         <p>{t("boardsDesc")}</p>
       </div>
-      <div className="board-grid">
-        {BOARDS.map((board) => {
-          const Icon = ICONS[board.icon] || Calculator;
-          const open = isBoardOpen(board);
-          return (
-            <button
-              key={board.id}
-              type="button"
-              className={"board-card" + (open ? " active" : " planned")}
-              onClick={() => onOpenBoard(board)}
-            >
-              <span className="board-icon"><Icon size={16} /></span>
-              <span className="board-body">
-                <strong>{board.name}</strong>
-                <small>{board.tagline}</small>
-                <em>{board.status === "beta" ? t("boardBeta") : open ? t("boardAvailable") : t("boardPlanned")}</em>
-              </span>
-              <ArrowRight size={14} className="board-arrow" />
-            </button>
-          );
-        })}
+
+      <div className="board-tier-summary">
+        {summaryItems.map((item) => (
+          <div key={item.key} className={"board-tier-summary-item " + item.key}>
+            <span className={"board-tier-badge " + (item.key === "active" ? "" : item.key)}>{item.label}</span>
+            <b>{item.boards.length}</b>
+            <p>{item.desc}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="board-grid board-grid-all">
+        {boards.map(renderBoard)}
       </div>
     </section>
   );

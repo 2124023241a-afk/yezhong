@@ -4,7 +4,7 @@ import { DEMO_PRO_ENABLED, PLANS, PAYMENT_LINKS, SUPPORT_EMAIL, isConfiguredChec
 import { exportImportGuidePdf } from "../lib/invoice/ebunsho";
 import type { Plan } from "../config/billing";
 import { OFFICE_MODULES } from "../config/modules";
-import { BOARDS, BOARD_DISCOUNTS, isBoardOpen, type BoardConfig } from "../config/boards";
+import { BOARDS, BOARD_DISCOUNTS, BOARD_TRIAL_LIMIT, isBoardOpen, type BoardConfig } from "../config/boards";
 import { isBoardSubscribed } from "../lib/subscriptions";
 import { useToast } from "./useToast";
 import LicenseManager from "./LicenseManager";
@@ -50,6 +50,25 @@ const BOARD_ICONS = {
   shopping: ShoppingBag,
 } as const;
 
+const NARROW_PLANS_QUERY = "(max-width: 900px)";
+
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => (
+    typeof window !== "undefined" && window.matchMedia(query).matches
+  ));
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [query]);
+
+  return matches;
+}
+
 
 
 
@@ -60,6 +79,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
   const { toast } = useToast();
   const { t } = useAppLocale();
   const [proposalOpen, setProposalOpen] = useState(false);
+  const narrowPlans = useMediaQuery(NARROW_PLANS_QUERY);
   const COMPARISON = COMPARISON_JA;
   const PRIVACY = PRIVACY_JA;
 
@@ -96,6 +116,16 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
   } else {
     currentPlans.add("free");
   }
+  const mainPlans = PLANS.slice(0, 3);
+  const orderedMainPlans = narrowPlans
+    ? [
+        ...mainPlans.filter((plan) => plan.recommended),
+        ...mainPlans.filter((plan) => !plan.recommended),
+      ]
+    : mainPlans;
+  const activeBoards = BOARDS.filter((board) => board.status === "active");
+  const betaBoards = BOARDS.filter((board) => board.status === "beta");
+  const plannedBoards = BOARDS.filter((board) => board.status === "planned");
 
   const planHead = (plan: Plan, wrapped: boolean) => {
     const inner = (
@@ -138,6 +168,63 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
     (plan.recommended ? " recommended" : "") +
     (plan.id === "free" || plan.id === "tokens" ? " secondary" : "") +
     (currentPlans.has(plan.id) ? " current" : "");
+
+  const renderBoardCard = (board: BoardConfig) => {
+    const Icon = BOARD_ICONS[board.icon as keyof typeof BOARD_ICONS] || Calculator;
+    const open = isBoardOpen(board);
+    return (
+      <div key={board.id} className={"board-price-card " + board.status + (open ? " active" : " planned")}>
+        <div className="board-price-head">
+          <span className="board-price-icon"><Icon size={16} /></span>
+          <strong>{board.name}</strong>
+          <em className={open ? "avail" : ""}>
+            {board.status === "beta" ? t("boardBeta") : open ? t("boardAvailable") : t("boardPlanned")}
+          </em>
+        </div>
+        <div className={"board-price-value" + (board.status === "beta" ? " beta" : "")}>
+          {board.status === "beta" ? (
+            <>
+              <span>{t("boardsBetaPrice")}</span>
+              <small>{t("boardsBetaPriceUnit", { limit: BOARD_TRIAL_LIMIT })}</small>
+            </>
+          ) : (
+            <>
+              <span>{board.priceMonthly}</span>
+              <small>{board.priceUnit}</small>
+            </>
+          )}
+        </div>
+        {board.status === "beta" && (
+          <span className="board-trial-chip">
+            {isBoardSubscribed(board.id) ? t("boardSubscribedPlan") : t("boardsTrialChip")}
+          </span>
+        )}
+        <ul>
+          {board.docTypes.slice(0, 3).map((d) => (
+            <li key={d}><Check size={12} /> {d}</li>
+          ))}
+        </ul>
+        <button
+          className={"plan-cta" + (open ? "" : " ghost")}
+          onClick={() => {
+            if (open) {
+              if (onOpenBoard) {
+                onOpenBoard(board);
+              } else {
+                const el = document.getElementById("tax-pro");
+                if (el) el.scrollIntoView({ behavior: "smooth" });
+              }
+            } else {
+              toast("info", t("boardsPlannedToast"));
+            }
+          }}
+        >
+          {open ? (board.status === "active" ? t("boardInquiryCta") : t("boardOpenCta")) : t("boardPlannedCta")}
+          {open && <ArrowRight size={14} />}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="pricing-page">
@@ -208,6 +295,31 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         </div>
       </div>
 
+      <nav className="pricing-mobile-nav" aria-label="料金セクション">
+        <button type="button" onClick={() => document.getElementById("pricing-plans")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+          {t("plans")}
+        </button>
+        <button type="button" onClick={() => document.getElementById("tax-pro")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+          {t("taxProfessionalTitle")}
+        </button>
+        <button type="button" onClick={() => document.getElementById("board-plans")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+          {t("boardsPricingTitle")}
+        </button>
+        <button type="button" onClick={() => document.getElementById("pricing-compare")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+          {t("freeVsPro")}
+        </button>
+      </nav>
+
+      <h3 id="pricing-plans" className="pricing-section-title">{t("plans")}</h3>
+      <div className="plan-grid">
+        {orderedMainPlans.map((plan) => (
+          <div key={plan.id} className={planCardClass(plan)}>
+            {planHead(plan, false)}
+            {planBody(plan)}
+          </div>
+        ))}
+      </div>
+
       <section className="pricing-compliance">
         <div className="pricing-compliance-inner">
           <div className="pricing-compliance-copy">
@@ -221,16 +333,6 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
           </div>
         </div>
       </section>
-
-      <h3 className="pricing-section-title">{t("plans")}</h3>
-      <div className="plan-grid">
-        {PLANS.slice(0, 3).map((plan) => (
-          <div key={plan.id} className={planCardClass(plan)}>
-            {planHead(plan, false)}
-            {planBody(plan)}
-          </div>
-        ))}
-      </div>
 
       <h3 className="pricing-options-title">{t("otherPaymentOptions")}</h3>
       <div className="plan-grid plan-grid-options">
@@ -278,53 +380,33 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
           <h3>{t("boardsPricingTitle")}</h3>
           <p>{t("boardsPricingDesc")}</p>
         </div>
-        <div className="board-price-grid">
-          {BOARDS.map((board) => {
-            const Icon = BOARD_ICONS[board.icon as keyof typeof BOARD_ICONS] || Calculator;
-            const open = isBoardOpen(board);
-            return (
-              <div key={board.id} className={"board-price-card" + (open ? " active" : " planned")}>
-                <div className="board-price-head">
-                  <span className="board-price-icon"><Icon size={16} /></span>
-                  <strong>{board.name}</strong>
-                  <em className={open ? "avail" : ""}>
-                    {board.status === "beta" ? t("boardBeta") : open ? t("boardAvailable") : t("boardPlanned")}
-                  </em>
-                </div>
-                <div className="board-price-value">
-                  <span>{board.priceMonthly}</span>
-                  <small>{board.priceUnit}</small>
-                </div>
-                {board.status === "beta" && (
-                  <span className="board-trial-chip">{isBoardSubscribed(board.id) ? t("boardSubscribedPlan") : t("boardsTrialChip")}</span>
-                )}
-                <ul>
-                  {board.docTypes.slice(0, 3).map((d) => (
-                    <li key={d}><Check size={12} /> {d}</li>
-                  ))}
-                </ul>
-                <button
-                  className={"plan-cta" + (open ? "" : " ghost")}
-                  onClick={() => {
-                    if (open) {
-                      if (onOpenBoard) {
-                        onOpenBoard(board);
-                      } else {
-                        const el = document.getElementById("tax-pro");
-                        if (el) el.scrollIntoView({ behavior: "smooth" });
-                      }
-                    } else {
-                      toast("info", t("boardsPlannedToast"));
-                    }
-                  }}
-                >
-                  {open ? (board.id === "accounting" ? t("boardInquiryCta") : t("boardOpenCta")) : t("boardPlannedCta")}
-                  {open && <ArrowRight size={14} />}
-                </button>
-              </div>
-            );
-          })}
+
+        <div className="board-price-tier board-price-tier-active">
+          <div className="board-price-tier-head">
+            <span className="board-tier-badge">{t("boardsActiveGroup")}</span>
+            <p>{t("boardsActiveGroupDesc")}</p>
+          </div>
+          <div className="board-price-grid board-price-grid-active">{activeBoards.map(renderBoardCard)}</div>
         </div>
+
+        <div className="board-price-tier board-price-tier-beta">
+          <div className="board-price-tier-head">
+            <span className="board-tier-badge beta">{t("boardsBetaGroup")}</span>
+            <p>{t("boardsBetaGroupDesc")}</p>
+          </div>
+          <div className="board-price-grid board-price-grid-beta">{betaBoards.map(renderBoardCard)}</div>
+        </div>
+
+        {plannedBoards.length > 0 && (
+          <div className="board-price-tier board-price-tier-planned">
+            <div className="board-price-tier-head">
+              <span className="board-tier-badge planned">{t("boardsPlannedGroup")}</span>
+              <p>{t("boardsPlannedGroupDesc")}</p>
+            </div>
+            <div className="board-price-grid">{plannedBoards.map(renderBoardCard)}</div>
+          </div>
+        )}
+
         <div className="board-discounts">
           <Boxes size={14} />
           <strong>{t("boardsDiscountTitle")}</strong>
@@ -368,7 +450,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         </div>
       </section>
 
-      <section className="pricing-compare">
+      <section className="pricing-compare" id="pricing-compare">
         <h3>{t("freeVsPro")}</h3>
         <div className="compare-table">
           <div className="compare-row head">

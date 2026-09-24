@@ -137,9 +137,9 @@ export default function Home({
           <h1>{t("heroHeadline1")}<span>{t("heroHeadline2")}</span></h1>
           <p className="home-lead">{t("heroTagline")}</p>
           <div className="home-quick-actions">
-            <button className="home-quick-action primary" onClick={() => document.querySelector(".board-selector")?.scrollIntoView({ behavior: "smooth" })}>
-              <Layers size={16} />
-              <span>{t("navBoards")}</span>
+            <button className="home-quick-action primary" onClick={onFreeOcr}>
+              <ScanText size={16} />
+              <span>{t("heroReadDocuments")}</span>
               <ArrowRight size={14} />
             </button>
             <button className="home-quick-action secondary" onClick={onCreate}>
@@ -153,9 +153,13 @@ export default function Home({
               <Camera size={14} />
               <span>{t("captureEntry")}</span>
             </button>
-            <button className="home-utility-btn" type="button" onClick={onFreeOcr}>
-              <ScanText size={14} />
-              <span>{t("freeOcrShort")}</span>
+            <button className="home-utility-btn" type="button" onClick={() => document.querySelector(".board-selector")?.scrollIntoView({ behavior: "smooth" })}>
+              <Layers size={14} />
+              <span>{t("boardsTitle")}</span>
+            </button>
+            <button className="home-utility-btn" type="button" onClick={() => document.querySelector(".catalog-section-head")?.scrollIntoView({ behavior: "smooth" })}>
+              <ArrowRight size={14} />
+              <span>{t("toolsSection")}</span>
             </button>
             <button className="home-utility-btn" type="button" onClick={() => void shareHandler()}>
               <Share2 size={14} />
@@ -164,6 +168,26 @@ export default function Home({
           </div>
         </div>
         <div className="home-head-side">
+          <div className="home-flow-card" aria-hidden="true">
+            <div className="home-flow-paper">
+              <span className="home-flow-doc-type">領収書</span>
+              <strong>ご利用明細</strong>
+              <i className="home-flow-line wide" />
+              <i className="home-flow-line" />
+              <i className="home-flow-line short" />
+              <b>¥32,480</b>
+            </div>
+            <div className="home-flow-link">
+              <ScanText size={14} />
+              <span>端末内OCR</span>
+              <ArrowRight size={13} />
+            </div>
+            <div className="home-flow-result">
+              <span>CSV READY</span>
+              <strong>freee / 弥生</strong>
+              <small>確認待ち 0件</small>
+            </div>
+          </div>
           <div className="home-status-card">
             <div className="home-status-head">
               <span>{quotaLabel}</span>

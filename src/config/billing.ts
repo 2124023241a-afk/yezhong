@@ -108,11 +108,12 @@ export const PLANS: Plan[] = [
   {
     id: "lifetime",
     name: "Lifetime",
-    tagline: "一度の支払いでずっと使える",
-    price: "¥9,800",
+    tagline: "長期利用向けの買い切りプラン",
+    price: "¥29,800",
     period: "買い切り",
     features: [
       "Proをずっと無制限で利用",
+      "年額プラン約3年分で以降ずっと利用",
       "今後追加されるツールも含む",
       "Lifetime優先サポート",
     ],

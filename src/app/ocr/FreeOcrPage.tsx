@@ -31,6 +31,14 @@ export default function FreeOcrPage() {
     }
   };
 
+  const confidence = (key: keyof BoardOcrResult["fields"]) =>
+    Math.round((result?.confidence[key] ?? 0) * 100);
+
+  const yenValue = (value: string) => {
+    const amount = Number.parseInt(value.replace(/[^\d]/g, ""), 10);
+    return Number.isFinite(amount) && amount > 0 ? amount.toLocaleString("ja-JP") + "円" : value || "—";
+  };
+
   return (
     <div className="free-ocr">
       <div className="free-ocr-hero">
@@ -59,10 +67,24 @@ export default function FreeOcrPage() {
         {result && (
           <div className="free-ocr-result">
             <div className="free-ocr-result-grid">
-              <div className="free-ocr-field"><small>{t("issuer")}</small><strong>{result.clientName || "—"}</strong></div>
-              <div className="free-ocr-field"><small>{t("issueDate")}</small><strong>{result.date || "—"}</strong></div>
-              <div className="free-ocr-field"><small>{t("total")}</small><strong>{result.amount ? result.amount.toLocaleString("ja-JP") + "円" : "—"}</strong></div>
+              <div className="free-ocr-field"><small>{t("freeOcrDocType")}</small><strong>{result.fields.docType !== "unknown" ? result.fields.docType : "—"}</strong></div>
+              <div className="free-ocr-field"><small>{t("issuer")} · {confidence("issuer")}%</small><strong>{result.clientName || result.fields.issuer || "—"}</strong></div>
+              <div className="free-ocr-field"><small>{t("issueDate")} · {confidence("issueDate")}%</small><strong>{result.date || result.fields.issueDate || "—"}</strong></div>
+              <div className="free-ocr-field"><small>{t("freeOcrNumber")}</small><strong>{result.fields.invoiceNumber || result.fields.receiptNumber || "—"}</strong></div>
+              <div className="free-ocr-field"><small>{t("freeOcrRegistration")}</small><strong>{result.fields.registrationNumber || "—"}</strong></div>
+              <div className="free-ocr-field"><small>{t("freeOcrSubtotal")}</small><strong>{yenValue(result.fields.subtotal)}</strong></div>
+              <div className="free-ocr-field"><small>{t("freeOcrTax")}</small><strong>{yenValue(result.fields.tax)}</strong></div>
+              <div className="free-ocr-field"><small>{t("total")} · {confidence("total")}%</small><strong>{result.amount ? result.amount.toLocaleString("ja-JP") + "円" : "—"}</strong></div>
+              <div className="free-ocr-field"><small>{t("freeOcrTaxIncluded")}</small><strong>{result.fields.taxIncluded || result.fields.taxRate || "—"}</strong></div>
+              <div className="free-ocr-field"><small>{t("freeOcrItem")}</small><strong>{result.fields.itemName || "—"}</strong></div>
+              <div className="free-ocr-field"><small>{t("freeOcrPayment")}</small><strong>{result.fields.paymentMethod || "—"}</strong></div>
               <div className="free-ocr-field"><small>{t("notes")}</small><strong>{result.notes || "—"}</strong></div>
+            </div>
+            <div className="free-ocr-audit">
+              <span>{t("freeOcrSourceMap")}: {t("freeOcrSourceAvailable", {
+                done: Object.keys(result.sourcePositions).length,
+                total: Object.values(result.fields).filter(Boolean).length,
+              })}</span>
             </div>
             {result.text && (
               <details className="free-ocr-text">
