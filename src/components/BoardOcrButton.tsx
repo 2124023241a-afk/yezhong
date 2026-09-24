@@ -49,8 +49,7 @@ export default function BoardOcrButton({ label, onResult, onError }: Props) {
       <input
         ref={inputRef}
         type="file"
-        accept="image/*"
-        capture="environment"
+        accept="image/*,application/pdf"
         hidden
         onChange={(e) => void handle(e.target.files)}
       />

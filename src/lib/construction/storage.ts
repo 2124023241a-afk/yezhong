@@ -2,7 +2,14 @@
 // 共通エンジン（業種AI等）とは別 DB にすることで、ボード単位で
 // データを分離して管理できる（プラットフォームのボード分離設計）。
 
-import type { ConstructionInspection, ConstructionLog, ConstructionPhase, ConstructionPhoto, ConstructionProject } from "./types";
+import type {
+  ConstructionCostDocument,
+  ConstructionInspection,
+  ConstructionLog,
+  ConstructionPhase,
+  ConstructionPhoto,
+  ConstructionProject,
+} from "./types";
 import { hasStringId, sanitizeArray } from "../sanitize";
 import { imageTooLarge } from "../imageGuard";
 
@@ -53,6 +60,7 @@ const PHOTOS_KEY = "photos";
 const LOGS_KEY = "logs";
 const PHASES_KEY = "phases";
 const INSPECTIONS_KEY = "inspections";
+const COSTS_KEY = "costs";
 
 export async function loadProjectsAsync(): Promise<ConstructionProject[]> {
   const existing = await dbGet<unknown>(PROJECTS_KEY).catch(() => null);
@@ -79,6 +87,11 @@ export async function loadInspectionsAsync(): Promise<ConstructionInspection[]> 
   return sanitizeArray<ConstructionInspection>(existing, (x) => hasStringId(x) && "projectId" in x);
 }
 
+export async function loadCostsAsync(): Promise<ConstructionCostDocument[]> {
+  const existing = await dbGet<unknown>(COSTS_KEY).catch(() => null);
+  return sanitizeArray<ConstructionCostDocument>(existing, (x) => hasStringId(x) && "projectId" in x);
+}
+
 export async function saveProjectsAsync(projects: ConstructionProject[]): Promise<void> {
   await dbPut(PROJECTS_KEY, projects);
 }
@@ -97,6 +110,10 @@ export async function savePhasesAsync(phases: ConstructionPhase[]): Promise<void
 
 export async function saveInspectionsAsync(inspections: ConstructionInspection[]): Promise<void> {
   await dbPut(INSPECTIONS_KEY, inspections);
+}
+
+export async function saveCostsAsync(costs: ConstructionCostDocument[]): Promise<void> {
+  await dbPut(COSTS_KEY, costs);
 }
 
 // 画像を端内で縮小して dataURL 化する（写真台帳用・容量節約）。

@@ -72,6 +72,39 @@ export interface ConstructionInspection {
   createdAt: number;
 }
 
+export type ConstructionCostCategory =
+  | "material"
+  | "subcontract"
+  | "equipment"
+  | "expense"
+  | "labor"
+  | "other";
+
+export const CONSTRUCTION_COST_CATEGORIES: { id: ConstructionCostCategory; label: string }[] = [
+  { id: "material", label: "材料費" },
+  { id: "subcontract", label: "外注費" },
+  { id: "equipment", label: "重機・機械費" },
+  { id: "expense", label: "運搬・経費" },
+  { id: "labor", label: "労務費" },
+  { id: "other", label: "その他" },
+];
+
+// 契約金額とは分離した実行原価。請求書・納品書などの原票から作成する。
+export interface ConstructionCostDocument {
+  id: string;
+  deletedAt?: number;
+  projectId: string;
+  vendor: string;
+  date: string;
+  amount: number;
+  category: ConstructionCostCategory;
+  invoiceNumber: string;
+  registrationNumber: string;
+  taxRate: string;
+  note: string;
+  createdAt: number;
+}
+
 export const WEATHERS = ["晴れ", "曇り", "雨", "雪", "その他"];
 
 export function newProjectId(): string {

@@ -17,6 +17,7 @@ import BetaTrialBanner from "../../components/BetaTrialBanner";
 import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
 import BoardOcrButton from "../../components/BoardOcrButton";
+import { appendOcrNote, buildOcrAuditNote, mapLogisticsOcr } from "../../lib/boardOcrMapping";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 import { htmlToPdfBlob } from "../../utils/converters";
@@ -707,9 +708,16 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
                 <BoardOcrButton
                   label={t("logOcrCapture")}
                   onResult={(r) => {
-                    if (r.clientName) setTpClient(r.clientName);
-                    if (r.amount) setTpFare(String(r.amount));
-                    if (r.date) setTpDate(r.date);
+                    const mapped = mapLogisticsOcr(r);
+                    if (mapped.clientName) setTpClient(mapped.clientName);
+                    if (mapped.date) setTpDate(mapped.date);
+                    if (mapped.kind === "fare" && mapped.fare) setTpFare(String(mapped.fare));
+                    if (mapped.kind === "fuel" && mapped.fuel) setTpFuel(String(mapped.fuel));
+                    if (mapped.kind === "fuel" && mapped.fuelLiters) setTpFuelLiters(String(mapped.fuelLiters));
+                    setTpNotes((current) => appendOcrNote(
+                      appendOcrNote(current, mapped.notes),
+                      buildOcrAuditNote(r, mapped.kind === "other" ? "用途確認" : "運行"),
+                    ));
                   }}
                 />
               </div>

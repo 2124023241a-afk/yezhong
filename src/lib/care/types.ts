@@ -46,6 +46,31 @@ export interface CareRecord {
   createdAt: number;
 }
 
+export type CareBillingCategory = "billing" | "receipt" | "addition" | "other";
+
+export const CARE_BILLING_CATEGORIES: { id: CareBillingCategory; label: string }[] = [
+  { id: "billing", label: "請求明細" },
+  { id: "receipt", label: "領収書" },
+  { id: "addition", label: "加算資料" },
+  { id: "other", label: "その他" },
+];
+
+// ケア記録や利用者負担額とは分離した請求根拠資料。
+export interface CareBillingDocument {
+  id: string;
+  deletedAt?: number;
+  clientId?: string;
+  month: string;
+  issuer: string;
+  date: string;
+  amount?: number;
+  category: CareBillingCategory;
+  documentNumber: string;
+  registrationNumber: string;
+  note: string;
+  createdAt: number;
+}
+
 export type CheckStatus = "pending" | "ok" | "ng";
 
 export interface CareCheckItem {

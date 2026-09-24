@@ -16,6 +16,7 @@ import BetaTrialBanner from "../../components/BetaTrialBanner";
 import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
 import BoardOcrButton from "../../components/BoardOcrButton";
+import { appendOcrNote, buildOcrAuditNote, mapRetailOcr } from "../../lib/boardOcrMapping";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 import { isHeaderRow, parseBoardCsv, pick, pickNum } from "../../lib/boardCsv";
@@ -581,9 +582,17 @@ export default function RetailWorkspace() {
                 <BoardOcrButton
                   label={t("retailOcrCapture")}
                   onResult={(r) => {
-                    if (r.clientName) setExVendor(r.clientName);
-                    if (r.amount) setExAmount(String(r.amount));
-                    if (r.date) setExDate(r.date);
+                    const mapped = mapRetailOcr(r);
+                    if (mapped.vendor) setExVendor(mapped.vendor);
+                    if (mapped.amount) setExAmount(String(mapped.amount));
+                    if (mapped.date) setExDate(mapped.date);
+                    if (mapped.payMethod) setExPay(mapped.payMethod);
+                    if (mapped.category) setExCategory(mapped.category);
+                    if (mapped.taxRate) setExTaxRate(mapped.taxRate);
+                    setExNote((current) => appendOcrNote(
+                      appendOcrNote(current, mapped.note || ""),
+                      buildOcrAuditNote(r, "経費"),
+                    ));
                   }}
                 />
               </div>

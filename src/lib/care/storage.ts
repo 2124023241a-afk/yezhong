@@ -1,7 +1,7 @@
 // 介護事業所ボード専用の IndexedDB ストレージ（端内完結）。
 // ボード単位で別 DB に保存し、データを分離して管理する。
 
-import type { CareCheck, CareClient, CareRecord } from "./types";
+import type { CareBillingDocument, CareCheck, CareClient, CareRecord } from "./types";
 import { hasStringId, sanitizeArray } from "../sanitize";
 
 const DB_NAME = "ft-care-ai";
@@ -49,6 +49,7 @@ async function dbPut<T>(key: string, value: T): Promise<void> {
 const CLIENTS_KEY = "clients";
 const RECORDS_KEY = "records";
 const CHECKS_KEY = "checks";
+const BILLING_DOCUMENTS_KEY = "billing-documents";
 
 export async function loadClientsAsync(): Promise<CareClient[]> {
   const existing = await dbGet<unknown>(CLIENTS_KEY).catch(() => null);
@@ -65,6 +66,11 @@ export async function loadChecksAsync(): Promise<CareCheck[]> {
   return sanitizeArray<CareCheck>(existing, (x) => hasStringId(x) && "itemId" in x);
 }
 
+export async function loadBillingDocumentsAsync(): Promise<CareBillingDocument[]> {
+  const existing = await dbGet<unknown>(BILLING_DOCUMENTS_KEY).catch(() => null);
+  return sanitizeArray<CareBillingDocument>(existing, (x) => hasStringId(x) && "month" in x);
+}
+
 export async function saveClientsAsync(clients: CareClient[]): Promise<void> {
   await dbPut(CLIENTS_KEY, clients);
 }
@@ -75,4 +81,8 @@ export async function saveRecordsAsync(records: CareRecord[]): Promise<void> {
 
 export async function saveChecksAsync(checks: CareCheck[]): Promise<void> {
   await dbPut(CHECKS_KEY, checks);
+}
+
+export async function saveBillingDocumentsAsync(documents: CareBillingDocument[]): Promise<void> {
+  await dbPut(BILLING_DOCUMENTS_KEY, documents);
 }

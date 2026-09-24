@@ -4,11 +4,20 @@ import {
   ClipboardList, Download, Factory, FileText, Image as ImageIcon, Pencil, Plus,
   Printer, Save, Send, ShieldCheck, Trash2, Type, Upload, Users, Wrench, X,
 } from "lucide-react";
-import type { ConstructionInspection, ConstructionLog, ConstructionPhase, ConstructionPhoto, ConstructionProject, PhotoCategory } from "../../lib/construction/types";
-import { PHOTO_CATEGORIES, WEATHERS, newProjectId } from "../../lib/construction/types";
+import type {
+  ConstructionCostCategory,
+  ConstructionCostDocument,
+  ConstructionInspection,
+  ConstructionLog,
+  ConstructionPhase,
+  ConstructionPhoto,
+  ConstructionProject,
+  PhotoCategory,
+} from "../../lib/construction/types";
+import { CONSTRUCTION_COST_CATEGORIES, PHOTO_CATEGORIES, WEATHERS, newProjectId } from "../../lib/construction/types";
 import {
-  loadInspectionsAsync, loadLogsAsync, loadPhasesAsync, loadPhotosAsync, loadProjectsAsync,
-  resizeImage, saveInspectionsAsync, saveLogsAsync, savePhasesAsync, savePhotosAsync, saveProjectsAsync,
+  loadCostsAsync, loadInspectionsAsync, loadLogsAsync, loadPhasesAsync, loadPhotosAsync, loadProjectsAsync,
+  resizeImage, saveCostsAsync, saveInspectionsAsync, saveLogsAsync, savePhasesAsync, savePhotosAsync, saveProjectsAsync,
 } from "../../lib/construction/storage";
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
@@ -22,8 +31,10 @@ import { applyBlackboard } from "../../lib/construction/blackboard";
 import { isHeaderRow, parseBoardCsv, pick, pickNum } from "../../lib/boardCsv";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
+import BoardOcrButton from "../../components/BoardOcrButton";
+import { appendOcrNote, buildOcrAuditNote, mapConstructionCostOcr } from "../../lib/boardOcrMapping";
 
-type Tab = "overview" | "photos" | "logs" | "phases" | "inspections";
+type Tab = "overview" | "photos" | "logs" | "phases" | "inspections" | "costs";
 
 const CATEGORY_LABELS: Record<PhotoCategory, string> = {
   progress: "進捗写真",
@@ -72,6 +83,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [logs, setLogs] = useState<ConstructionLog[]>([]);
   const [phases, setPhases] = useState<ConstructionPhase[]>([]);
   const [inspections, setInspections] = useState<ConstructionInspection[]>([]);
+  const [costs, setCosts] = useState<ConstructionCostDocument[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
@@ -92,6 +104,16 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [insItem, setInsItem] = useState("");
   const [insResult, setInsResult] = useState<"ok" | "ng">("ok");
   const [insNote, setInsNote] = useState("");
+  const [costModal, setCostModal] = useState(false);
+  const [editCostId, setEditCostId] = useState<string | null>(null);
+  const [costVendor, setCostVendor] = useState("");
+  const [costDate, setCostDate] = useState(todayStr());
+  const [costAmount, setCostAmount] = useState("");
+  const [costCategory, setCostCategory] = useState<ConstructionCostCategory>("material");
+  const [costInvoiceNumber, setCostInvoiceNumber] = useState("");
+  const [costRegistrationNumber, setCostRegistrationNumber] = useState("");
+  const [costTaxRate, setCostTaxRate] = useState("");
+  const [costNote, setCostNote] = useState("");
   const [bbOpen, setBbOpen] = useState(false);
   const [bbPhotoId, setBbPhotoId] = useState<string | null>(null);
   const [bbName, setBbName] = useState("");
@@ -100,6 +122,18 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
 
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
+
+  const resetCostForm = () => {
+    setEditCostId(null);
+    setCostVendor("");
+    setCostDate(todayStr());
+    setCostAmount("");
+    setCostCategory("material");
+    setCostInvoiceNumber("");
+    setCostRegistrationNumber("");
+    setCostTaxRate("");
+    setCostNote("");
+  };
 
   // ---- form states ----
   const [pName, setPName] = useState("");
@@ -131,14 +165,15 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   // ---- load ----
   useEffect(() => {
     let alive = true;
-    Promise.all([loadProjectsAsync(), loadPhotosAsync(), loadLogsAsync(), loadPhasesAsync(), loadInspectionsAsync()])
-      .then(([p, ph, lg, phs, ins]) => {
+    Promise.all([loadProjectsAsync(), loadPhotosAsync(), loadLogsAsync(), loadPhasesAsync(), loadInspectionsAsync(), loadCostsAsync()])
+      .then(([p, ph, lg, phs, ins, cost]) => {
         if (!alive) return;
         setProjects(p);
         setPhotos(ph);
         setLogs(lg);
         setPhases(phs);
         setInspections(ins);
+        setCosts(cost);
         setLoaded(true);
       })
       .catch(() => {
@@ -166,12 +201,16 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const saveInspections = useCallback((i: ConstructionInspection[]) => {
     void saveInspectionsAsync(i).catch((err) => console.warn("construction inspections save failed", err));
   }, []);
+  const saveCosts = useCallback((c: ConstructionCostDocument[]) => {
+    void saveCostsAsync(c).catch((err) => console.warn("construction costs save failed", err));
+  }, []);
 
   useDebouncedPersist(loaded, projects, saveProjects);
   useDebouncedPersist(loaded, photos, savePhotos);
   useDebouncedPersist(loaded, logs, saveLogs);
   useDebouncedPersist(loaded, phases, savePhases);
   useDebouncedPersist(loaded, inspections, saveInspections);
+  useDebouncedPersist(loaded, costs, saveCosts);
 
   const selected = useMemo(
     () => projects.find((p) => p.id === selectedId) ?? null,
@@ -193,9 +232,18 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
     () => inspections.filter((i) => i.projectId === selectedId && !i.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
     [inspections, selectedId]
   );
+  const projectCosts = useMemo(
+    () => costs.filter((c) => c.projectId === selectedId && !c.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    [costs, selectedId]
+  );
+  const projectCostTotal = useMemo(
+    () => projectCosts.reduce((sum, cost) => sum + cost.amount, 0),
+    [projectCosts]
+  );
 
   const photoCount = (pid: string) => photos.filter((p) => p.projectId === pid && !p.deletedAt).length;
   const logCount = (pid: string) => logs.filter((l) => l.projectId === pid && !l.deletedAt).length;
+  const costCount = (pid: string) => costs.filter((c) => c.projectId === pid && !c.deletedAt).length;
 
   const board = boardById("construction");
 
@@ -206,7 +254,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   ];
   const statusLabel = (s?: string) => CONS_STATUS.find((x) => x.id === s)?.label ?? t("consStatusPreparing");
   const progressOf = (p: ConstructionProject) => {
-    const done = [p.amount ? 1 : 0, p.cost ? 1 : 0, photoCount(p.id) > 0 ? 1 : 0, logCount(p.id) > 0 ? 1 : 0] as number[];
+    const done = [p.amount ? 1 : 0, p.cost || costCount(p.id) ? 1 : 0, photoCount(p.id) > 0 ? 1 : 0, logCount(p.id) > 0 ? 1 : 0] as number[];
     return Math.round((done.reduce((s, x) => s + x, 0) / done.length) * 100);
   };
   const filteredProjects = projects.filter((p) => !p.deletedAt && (statusFilter === "all" || p.status === statusFilter || (!p.status && statusFilter === "preparing")));
@@ -373,6 +421,55 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
     toast("success", t("consDeleted"));
   };
 
+  // ---- 原価資料 ----
+  const openNewCost = () => {
+    resetCostForm();
+    setCostModal(true);
+  };
+  const openEditCost = (cost: ConstructionCostDocument) => {
+    setEditCostId(cost.id);
+    setCostVendor(cost.vendor);
+    setCostDate(cost.date);
+    setCostAmount(String(cost.amount));
+    setCostCategory(cost.category);
+    setCostInvoiceNumber(cost.invoiceNumber);
+    setCostRegistrationNumber(cost.registrationNumber);
+    setCostTaxRate(cost.taxRate);
+    setCostNote(cost.note);
+    setCostModal(true);
+  };
+  const saveCost = () => {
+    if (!selectedId) return;
+    const amount = Math.max(0, parseInt(costAmount, 10) || 0);
+    if (!amount) {
+      toast("info", t("consCostRequired"));
+      return;
+    }
+    const values = {
+      projectId: selectedId,
+      vendor: costVendor.trim(),
+      date: costDate,
+      amount,
+      category: costCategory,
+      invoiceNumber: costInvoiceNumber.trim(),
+      registrationNumber: costRegistrationNumber.trim(),
+      taxRate: costTaxRate.trim(),
+      note: costNote.trim(),
+    };
+    if (editCostId) {
+      setCosts((prev) => prev.map((cost) => cost.id === editCostId ? { ...cost, ...values } : cost));
+    } else {
+      setCosts((prev) => [...prev, { id: newProjectId(), createdAt: Date.now(), ...values }]);
+    }
+    setCostModal(false);
+    resetCostForm();
+    toast("success", t("consCostSaved"));
+  };
+  const deleteCost = (id: string) => {
+    setCosts((prev) => prev.map((c) => (c.id === id ? { ...c, deletedAt: Date.now() } : c)));
+    toast("success", t("consDeleted"));
+  };
+
   // ---- 黒板合成 ----
   const openBlackboard = (photo: ConstructionPhoto) => {
     setBbPhotoId(photo.id);
@@ -406,20 +503,23 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       ...projects.filter((p) => p.deletedAt).map((p) => ({ id: p.id, label: p.name, sub: t("consCountProjects"), deletedAt: p.deletedAt as number })),
       ...photos.filter((p) => p.deletedAt).map((p) => ({ id: p.id, label: p.title || "写真", sub: t("consCountPhotos"), deletedAt: p.deletedAt as number })),
       ...logs.filter((l) => l.deletedAt).map((l) => ({ id: l.id, label: `${l.date} ${l.work}`, sub: t("consCountLogs"), deletedAt: l.deletedAt as number })),
+      ...costs.filter((c) => c.deletedAt).map((c) => ({ id: c.id, label: `${c.vendor || "原価資料"} ${c.amount.toLocaleString("ja-JP")}円`, sub: t("consCosts"), deletedAt: c.deletedAt as number })),
     ];
     return list.sort((a, b) => b.deletedAt - a.deletedAt);
-  }, [projects, photos, logs, t]);
+  }, [projects, photos, logs, costs, t]);
 
   const restoreItem = (id: string) => {
     setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, deletedAt: undefined } : p)));
     setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, deletedAt: undefined } : p)));
     setLogs((prev) => prev.map((l) => (l.id === id ? { ...l, deletedAt: undefined } : l)));
+    setCosts((prev) => prev.map((c) => (c.id === id ? { ...c, deletedAt: undefined } : c)));
     toast("success", t("recycleRestored"));
   };
   const purgeItem = (id: string) => {
     setProjects((prev) => prev.filter((p) => p.id !== id));
     setPhotos((prev) => prev.filter((p) => p.id !== id));
     setLogs((prev) => prev.filter((l) => l.id !== id));
+    setCosts((prev) => prev.filter((c) => c.id !== id));
     toast("success", t("recyclePurged"));
   };
 
@@ -578,6 +678,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           <span><Building2 size={14} /> {projects.filter((p) => !p.deletedAt).length} {t("consCountProjects")}</span>
           <span><ImageIcon size={14} /> {photos.filter((p) => !p.deletedAt).length} {t("consCountPhotos")}</span>
           <span><ClipboardList size={14} /> {logs.filter((l) => !l.deletedAt).length} {t("consCountLogs")}</span>
+          <span><Banknote size={14} /> {costs.filter((c) => !c.deletedAt).length} {t("consCosts")}</span>
           <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
             <Trash2 size={14} /> {recycleItems.length}
           </button>
@@ -720,6 +821,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           <span><Building2 size={14} /> {projects.filter((p) => !p.deletedAt).length} {t("consCountProjects")}</span>
           <span><ImageIcon size={14} /> {photos.filter((p) => !p.deletedAt).length} {t("consCountPhotos")}</span>
           <span><ClipboardList size={14} /> {logs.filter((l) => !l.deletedAt).length} {t("consCountLogs")}</span>
+          <span><Banknote size={14} /> {projectCosts.length} {t("consCosts")}</span>
           <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
             <Trash2 size={14} /> {recycleItems.length}
           </button>
@@ -770,6 +872,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             ["logs", t("consLogs") + " (" + projectLogs.length + ")", ClipboardList],
             ["phases", t("consPhases"), ClipboardCheck],
             ["inspections", t("consInspections"), ShieldCheck],
+            ["costs", t("consCosts") + " (" + projectCosts.length + ")", Banknote],
           ] as [Tab, string, typeof FileText][]).map(([id, label, Icon]) => (
             <button key={id} type="button" className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
               <Icon size={14} /> {label}
@@ -789,6 +892,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                 <span className="cons-overview-icon"><ClipboardList size={16} /></span>
                 <strong>{projectLogs.length}</strong>
                 <small>{t("consCountLogs")}</small>
+              </div>
+              <div className="cons-overview-card">
+                <span className="cons-overview-icon"><Banknote size={16} /></span>
+                <strong>{projectCosts.length}</strong>
+                <small>{t("consCosts")} / {projectCostTotal.toLocaleString("ja-JP")}円</small>
               </div>
             </div>
             {projectLogs.length > 0 && (
@@ -970,6 +1078,74 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === "costs" && (
+        <div className="cons-logs">
+          <div className="cons-section-head">
+            <h3>{t("consCosts")} ({projectCosts.length}) <small className="care-month">{projectCostTotal.toLocaleString("ja-JP")}円</small></h3>
+            <div className="cons-section-actions">
+              <button type="button" className="cons-btn ghost" onClick={openNewCost}><Plus size={14} /> {t("consCostManual")}</button>
+              <BoardOcrButton label={t("consAddCost")} onResult={(r) => {
+                const mapped = mapConstructionCostOcr(r);
+                resetCostForm();
+                if (mapped.vendor) setCostVendor(mapped.vendor);
+                if (mapped.date) setCostDate(mapped.date);
+                if (mapped.amount) setCostAmount(String(mapped.amount));
+                setCostCategory(mapped.category);
+                if (mapped.invoiceNumber) setCostInvoiceNumber(mapped.invoiceNumber);
+                if (mapped.registrationNumber) setCostRegistrationNumber(mapped.registrationNumber);
+                if (mapped.taxRate) setCostTaxRate(mapped.taxRate);
+                setCostNote((current) => appendOcrNote(
+                  appendOcrNote(current, mapped.note || ""),
+                  buildOcrAuditNote(r, mapped.category === "other" ? "原価区分確認" : "原価"),
+                ));
+                setCostModal(true);
+              }} />
+            </div>
+          </div>
+
+          {projectCosts.length === 0 ? (
+            <div className="cons-empty small">
+              <Banknote size={24} />
+              <p>{t("consEmptyCosts")}</p>
+              <button type="button" className="btn-primary" onClick={openNewCost}><Plus size={14} /> {t("consCostManual")}</button>
+            </div>
+          ) : (
+            <div className="cons-log-list">
+              {projectCosts.map((cost) => {
+                const category = CONSTRUCTION_COST_CATEGORIES.find((item) => item.id === cost.category)?.label ?? cost.category;
+                return (
+                  <div key={cost.id} className="cons-log-card">
+                    <div className="cons-log-date">
+                      <strong>{cost.date || "—"}</strong>
+                      <span>{category}</span>
+                    </div>
+                    <div className="cons-log-body">
+                      <p className="cons-log-work">
+                        {cost.vendor || "—"} <strong>{cost.amount.toLocaleString("ja-JP")}円</strong>
+                      </p>
+                      <div className="cons-log-meta">
+                        {cost.invoiceNumber && <span>請求書番号: {cost.invoiceNumber}</span>}
+                        {cost.registrationNumber && <span>登録番号: {cost.registrationNumber}</span>}
+                        {cost.taxRate && <span>税: {cost.taxRate}</span>}
+                        {cost.note && <span className="cons-log-notes">{cost.note}</span>}
+                      </div>
+                    </div>
+                    <div className="cons-section-actions">
+                      <button type="button" className="cons-photo-delete" onClick={() => openEditCost(cost)} title={t("consEdit")}>
+                        <Pencil size={14} />
+                      </button>
+                      <button type="button" className="cons-photo-delete" onClick={() => deleteCost(cost.id)} title={t("consDelete")}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1192,6 +1368,55 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             <div className="cons-modal-actions">
               <button className="cons-btn ghost" onClick={() => setInsModal(false)}>{t("consCancel")}</button>
               <button className="btn-primary" onClick={saveInspection}><Save size={14} /> {t("consSave")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {costModal && (
+        <div className="cons-modal-backdrop" onClick={() => setCostModal(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3>{editCostId ? t("consCostEdit") : t("consCostNew")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setCostModal(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <label>{t("consCostVendor")}
+                <input value={costVendor} onChange={(e) => setCostVendor(e.target.value)} placeholder={t("consClientPlaceholder")} />
+              </label>
+              <div className="cons-form-row">
+                <label>{t("consDate")}
+                  <input type="date" value={costDate} onChange={(e) => setCostDate(e.target.value)} />
+                </label>
+                <label>{t("consCostAmount")} <b>*</b>
+                  <input type="number" min={0} value={costAmount} onChange={(e) => setCostAmount(e.target.value)} placeholder="0" />
+                </label>
+              </div>
+              <label>{t("consCostCategory")}
+                <select value={costCategory} onChange={(e) => setCostCategory(e.target.value as ConstructionCostCategory)}>
+                  {CONSTRUCTION_COST_CATEGORIES.map((category) => (
+                    <option key={category.id} value={category.id}>{category.label}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="cons-form-row">
+                <label>{t("consCostNumber")}
+                  <input value={costInvoiceNumber} onChange={(e) => setCostInvoiceNumber(e.target.value)} />
+                </label>
+                <label>{t("consCostRegistration")}
+                  <input value={costRegistrationNumber} onChange={(e) => setCostRegistrationNumber(e.target.value)} />
+                </label>
+              </div>
+              <label>{t("consTaxRate")}
+                <input value={costTaxRate} onChange={(e) => setCostTaxRate(e.target.value)} placeholder="10%" />
+              </label>
+              <label>{t("consCostNote")}
+                <textarea value={costNote} onChange={(e) => setCostNote(e.target.value)} rows={3} />
+              </label>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setCostModal(false)}>{t("consCancel")}</button>
+              <button className="btn-primary" onClick={saveCost}><Save size={14} /> {t("consSave")}</button>
             </div>
           </div>
         </div>

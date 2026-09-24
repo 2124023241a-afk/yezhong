@@ -3,9 +3,34 @@ import {
   ArrowLeft, Calendar, Check, ClipboardList, Download, FileText, ShieldCheck,
   HeartPulse, Pencil, Plus, Save, Sparkles, Stethoscope, Trash2, UserRound, Users, X, XCircle, Clock,
 } from "lucide-react";
-import type { CareCheck, CareClient, CareRecord, CareServiceType, CheckStatus } from "../../lib/care/types";
-import { CARE_CHECK_ITEMS, CARE_RECORD_TEMPLATES, CARE_ROLES, CARE_SERVICE_TYPES, currentMonth, newCareId } from "../../lib/care/types";
-import { loadChecksAsync, loadClientsAsync, loadRecordsAsync, saveChecksAsync, saveClientsAsync, saveRecordsAsync } from "../../lib/care/storage";
+import type {
+  CareBillingCategory,
+  CareBillingDocument,
+  CareCheck,
+  CareClient,
+  CareRecord,
+  CareServiceType,
+  CheckStatus,
+} from "../../lib/care/types";
+import {
+  CARE_BILLING_CATEGORIES,
+  CARE_CHECK_ITEMS,
+  CARE_RECORD_TEMPLATES,
+  CARE_ROLES,
+  CARE_SERVICE_TYPES,
+  currentMonth,
+  newCareId,
+} from "../../lib/care/types";
+import {
+  loadBillingDocumentsAsync,
+  loadChecksAsync,
+  loadClientsAsync,
+  loadRecordsAsync,
+  saveBillingDocumentsAsync,
+  saveChecksAsync,
+  saveClientsAsync,
+  saveRecordsAsync,
+} from "../../lib/care/storage";
 import { fallbackEnum } from "../../lib/sanitize";
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
@@ -17,6 +42,8 @@ import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { detectBonusFromRecords } from "../../lib/care/bonusDetect";
+import BoardOcrButton from "../../components/BoardOcrButton";
+import { appendOcrNote, buildOcrAuditNote, mapCareBillingOcr } from "../../lib/boardOcrMapping";
 
 const SERVICE_LABELS: Record<CareServiceType, string> = {
   home: "訪問介護",
@@ -62,9 +89,10 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
   const [clients, setClients] = useState<CareClient[]>([]);
   const [records, setRecords] = useState<CareRecord[]>([]);
   const [checks, setChecks] = useState<CareCheck[]>([]);
+  const [billingDocuments, setBillingDocuments] = useState<CareBillingDocument[]>([]);
   const [loaded, setLoaded] = useState(false);
 
-  const [tab, setTab] = useState<"clients" | "records" | "checks">("clients");
+  const [tab, setTab] = useState<"clients" | "records" | "billing" | "checks">("clients");
   const [selectedClientId, setSelectedClientId] = useState("");
   const [checkMonth, setCheckMonth] = useState(currentMonth());
 
@@ -84,6 +112,33 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
   const [rMinutes, setRMinutes] = useState("30");
   const [rContent, setRContent] = useState("");
 
+  // billing document modal
+  const [billingModal, setBillingModal] = useState(false);
+  const [editBillingId, setEditBillingId] = useState<string | null>(null);
+  const [billingClientId, setBillingClientId] = useState("");
+  const [billingMonth, setBillingMonth] = useState(currentMonth());
+  const [billingIssuer, setBillingIssuer] = useState("");
+  const [billingDate, setBillingDate] = useState(todayStr());
+  const [billingAmount, setBillingAmount] = useState("");
+  const [billingCategory, setBillingCategory] = useState<CareBillingCategory>("billing");
+  const [billingDocumentNumber, setBillingDocumentNumber] = useState("");
+  const [billingRegistrationNumber, setBillingRegistrationNumber] = useState("");
+  const [billingNote, setBillingNote] = useState("");
+  const [billingFilterMonth, setBillingFilterMonth] = useState("all");
+
+  const resetBillingForm = () => {
+    setEditBillingId(null);
+    setBillingClientId(selectedClientId);
+    setBillingMonth(currentMonth());
+    setBillingIssuer("");
+    setBillingDate(todayStr());
+    setBillingAmount("");
+    setBillingCategory("billing");
+    setBillingDocumentNumber("");
+    setBillingRegistrationNumber("");
+    setBillingNote("");
+  };
+
   const saveClients = useCallback((c: CareClient[]) => {
     void saveClientsAsync(c).catch((err) => console.warn("care save failed", err));
   }, []);
@@ -93,19 +148,24 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
   const saveChecks = useCallback((c: CareCheck[]) => {
     void saveChecksAsync(c).catch((err) => console.warn("care checks save failed", err));
   }, []);
+  const saveBillingDocuments = useCallback((documents: CareBillingDocument[]) => {
+    void saveBillingDocumentsAsync(documents).catch((err) => console.warn("care billing save failed", err));
+  }, []);
 
   useDebouncedPersist(loaded, clients, saveClients);
   useDebouncedPersist(loaded, records, saveRecords);
   useDebouncedPersist(loaded, checks, saveChecks);
+  useDebouncedPersist(loaded, billingDocuments, saveBillingDocuments);
 
   useEffect(() => {
     let alive = true;
-    Promise.all([loadClientsAsync(), loadRecordsAsync(), loadChecksAsync()])
-      .then(([cl, rc, ck]) => {
+    Promise.all([loadClientsAsync(), loadRecordsAsync(), loadChecksAsync(), loadBillingDocumentsAsync()])
+      .then(([cl, rc, ck, billing]) => {
         if (!alive) return;
         setClients(cl);
         setRecords(rc);
         setChecks(ck);
+        setBillingDocuments(billing);
         setLoaded(true);
       })
       .catch(() => alive && setLoaded(true));
@@ -122,6 +182,25 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
   const recordCount = (cid: string) => records.filter((r) => r.clientId === cid && !r.deletedAt).length;
   const latestRecordOf = (cid: string) =>
     records.filter((r) => r.clientId === cid && !r.deletedAt).sort((a, b) => b.date.localeCompare(a.date))[0]?.date;
+
+  const billingMonths = useMemo(
+    () => [...new Set(billingDocuments.filter((d) => !d.deletedAt && d.month).map((d) => d.month))].sort((a, b) => b.localeCompare(a)),
+    [billingDocuments]
+  );
+  const visibleBillingDocuments = useMemo(
+    () => billingDocuments
+      .filter((d) => !d.deletedAt && (billingFilterMonth === "all" || d.month === billingFilterMonth))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    [billingDocuments, billingFilterMonth]
+  );
+  const billingClientName = (clientId?: string) =>
+    clients.find((client) => client.id === clientId)?.name || t("careBillingUnlinked");
+  const billingCheckMonth = billingFilterMonth === "all" ? currentMonth() : billingFilterMonth;
+  const billingCheck = checks.find((check) => check.month === billingCheckMonth && check.itemId === "seikyu");
+  const hasBillingDocumentsForCheckMonth = billingDocuments.some(
+    (document) => !document.deletedAt && document.month === billingCheckMonth
+  );
+  const showBillingCheckReminder = hasBillingDocumentsForCheckMonth && billingCheck?.status !== "ok";
 
   const board = boardById("care");
 
@@ -230,23 +309,85 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
     toast("success", t("careDeleted"));
   };
 
+  // ---- 請求資料 ----
+  const openNewBilling = () => {
+    resetBillingForm();
+    setBillingModal(true);
+  };
+  const openEditBilling = (document: CareBillingDocument) => {
+    setEditBillingId(document.id);
+    setBillingClientId(document.clientId || "");
+    setBillingMonth(document.month);
+    setBillingIssuer(document.issuer);
+    setBillingDate(document.date);
+    setBillingAmount(document.amount == null ? "" : String(document.amount));
+    setBillingCategory(document.category);
+    setBillingDocumentNumber(document.documentNumber);
+    setBillingRegistrationNumber(document.registrationNumber);
+    setBillingNote(document.note);
+    setBillingModal(true);
+  };
+  const saveBilling = () => {
+    const amount = billingAmount.trim() ? Math.max(0, parseInt(billingAmount, 10) || 0) : undefined;
+    if (!billingIssuer.trim() && !amount && !billingDocumentNumber.trim()) {
+      toast("info", t("careBillingRequired"));
+      return;
+    }
+    const month = billingMonth || billingDate.slice(0, 7) || currentMonth();
+    const values = {
+      clientId: billingClientId || undefined,
+      month,
+      issuer: billingIssuer.trim(),
+      date: billingDate,
+      amount,
+      category: billingCategory,
+      documentNumber: billingDocumentNumber.trim(),
+      registrationNumber: billingRegistrationNumber.trim(),
+      note: billingNote.trim(),
+    };
+    if (editBillingId) {
+      setBillingDocuments((prev) => prev.map((document) =>
+        document.id === editBillingId ? { ...document, ...values } : document
+      ));
+    } else {
+      setBillingDocuments((prev) => [...prev, { id: newCareId(), createdAt: Date.now(), ...values }]);
+    }
+    setBillingModal(false);
+    resetBillingForm();
+    toast("success", t("careBillingSaved"));
+  };
+  const deleteBilling = (id: string) => {
+    setBillingDocuments((prev) => prev.map((document) =>
+      document.id === id ? { ...document, deletedAt: Date.now() } : document
+    ));
+    toast("success", t("careDeleted"));
+  };
+
   // ---- ゴミ箱 ----
   const [recycleOpen, setRecycleOpen] = useState(false);
   const recycleItems = useMemo(() => {
     const list = [
       ...clients.filter((c) => c.deletedAt).map((c) => ({ id: c.id, label: c.name, sub: t("careCountClients"), deletedAt: c.deletedAt as number })),
       ...records.filter((r) => r.deletedAt).map((r) => ({ id: r.id, label: `${r.date} ${r.content}`, sub: t("careCountRecords"), deletedAt: r.deletedAt as number })),
+      ...billingDocuments.filter((document) => document.deletedAt).map((document) => ({
+        id: document.id,
+        label: `${document.issuer || t("careBillingDocuments")} ${document.amount?.toLocaleString("ja-JP") || ""}円`.trim(),
+        sub: t("careBillingDocuments"),
+        deletedAt: document.deletedAt as number,
+      })),
     ];
     return list.sort((a, b) => b.deletedAt - a.deletedAt);
-  }, [clients, records, t]);
+  }, [clients, records, billingDocuments, t]);
   const restoreItem = (id: string) => {
     setClients((prev) => prev.map((c) => (c.id === id ? { ...c, deletedAt: undefined } : c)));
     setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, deletedAt: undefined } : r)));
+    setBillingDocuments((prev) => prev.map((document) => (document.id === id ? { ...document, deletedAt: undefined } : document)));
     toast("success", t("recycleRestored"));
   };
   const purgeItem = (id: string) => {
     setClients((prev) => prev.filter((c) => c.id !== id));
     setRecords((prev) => prev.filter((r) => r.id !== id));
+    setBillingDocuments((prev) => prev.filter((document) => document.id !== id));
     toast("success", t("recyclePurged"));
   };
 
@@ -329,6 +470,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
         <div className="cons-header-stats">
           <span><Users size={14} /> {clients.filter((c) => !c.deletedAt).length} {t("careCountClients")}</span>
           <span><ClipboardList size={14} /> {records.filter((r) => !r.deletedAt).length} {t("careCountRecords")}</span>
+          <span><FileText size={14} /> {billingDocuments.filter((document) => !document.deletedAt).length} {t("careBilling")}</span>
           <span><HeartPulse size={14} /> {checkTotals.ok + checkTotals.ng}/{monthChecks.length} {t("careCountChecks")}</span>
           <button type="button" className="cons-btn ghost" onClick={() => setRecycleOpen(true)} title={t("recycleTitle")}>
             <Trash2 size={14} /> {recycleItems.length}
@@ -351,6 +493,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
         {([
           ["clients", t("careClients"), Users],
           ["records", t("careRecords"), ClipboardList],
+          ["billing", t("careBilling"), FileText],
           ["checks", t("careChecks"), HeartPulse],
         ] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
@@ -460,6 +603,110 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 請求資料 */}
+      {tab === "billing" && (
+        <div className="cons-logs">
+          <div className="cons-section-head">
+            <h3>{t("careBillingDocuments")} ({visibleBillingDocuments.length})</h3>
+            <div className="cons-section-actions">
+              <button type="button" className="cons-btn ghost" onClick={openNewBilling}>
+                <Plus size={14} /> {t("careBillingManual")}
+              </button>
+              <BoardOcrButton label={t("careBillingAdd")} onResult={(result) => {
+                const mapped = mapCareBillingOcr(result);
+                resetBillingForm();
+                if (mapped.issuer) setBillingIssuer(mapped.issuer);
+                if (mapped.date) {
+                  setBillingDate(mapped.date);
+                  setBillingMonth(mapped.date.slice(0, 7));
+                }
+                if (mapped.amount) setBillingAmount(String(mapped.amount));
+                setBillingCategory(mapped.category);
+                if (mapped.documentNumber) setBillingDocumentNumber(mapped.documentNumber);
+                if (mapped.registrationNumber) setBillingRegistrationNumber(mapped.registrationNumber);
+                setBillingNote((current) => appendOcrNote(
+                  appendOcrNote(current, mapped.note || ""),
+                  buildOcrAuditNote(result, mapped.category === "other" ? "資料区分確認" : "請求資料"),
+                ));
+                setBillingModal(true);
+              }} />
+            </div>
+          </div>
+
+          <div className="care-client-select">
+            <label>{t("careBillingMonth")}</label>
+            <select value={billingFilterMonth} onChange={(e) => setBillingFilterMonth(e.target.value)}>
+              <option value="all">{t("careAllMonths")}</option>
+              {billingMonths.map((month) => <option key={month} value={month}>{month}</option>)}
+            </select>
+            <span className="care-month">
+              {billingFilterMonth === "all" ? t("careAllMonths") : billingFilterMonth}
+            </span>
+          </div>
+
+          {showBillingCheckReminder && (
+            <div className="care-detect">
+              <h4><ShieldCheck size={14} /> {t("careBillingCheckHint")}</h4>
+              <button
+                type="button"
+                className="cons-btn ghost"
+                onClick={() => {
+                  setCheckMonth(billingCheckMonth);
+                  setTab("checks");
+                }}
+              >
+                <ClipboardList size={14} /> {t("careBillingOpenCheck")}
+              </button>
+            </div>
+          )}
+
+          {visibleBillingDocuments.length === 0 ? (
+            <div className="cons-empty small">
+              <FileText size={24} />
+              <p>{t("careBillingEmpty")}</p>
+              <button type="button" className="btn-primary" onClick={openNewBilling}>
+                <Plus size={14} /> {t("careBillingManual")}
+              </button>
+            </div>
+          ) : (
+            <div className="cons-log-list">
+              {visibleBillingDocuments.map((document) => {
+                const category = CARE_BILLING_CATEGORIES.find((item) => item.id === document.category)?.label ?? document.category;
+                return (
+                  <div key={document.id} className="cons-log-card">
+                    <div className="cons-log-date">
+                      <strong>{document.month || "—"}</strong>
+                      <span>{category}</span>
+                    </div>
+                    <div className="cons-log-body">
+                      <p className="cons-log-work">
+                        {document.issuer || "—"}
+                        {document.amount != null && <strong> {document.amount.toLocaleString("ja-JP")}円</strong>}
+                      </p>
+                      <div className="cons-log-meta">
+                        <span><UserRound size={12} /> {billingClientName(document.clientId)}</span>
+                        {document.date && <span><Calendar size={12} /> {document.date}</span>}
+                        {document.documentNumber && <span>{t("careBillingNumber")}: {document.documentNumber}</span>}
+                        {document.registrationNumber && <span>{t("careBillingRegistration")}: {document.registrationNumber}</span>}
+                        {document.note && <span className="cons-log-notes">{document.note}</span>}
+                      </div>
+                    </div>
+                    <div className="cons-section-actions">
+                      <button type="button" className="cons-photo-delete" onClick={() => openEditBilling(document)} title={t("careEdit")}>
+                        <Pencil size={14} />
+                      </button>
+                      <button type="button" className="cons-photo-delete" onClick={() => deleteBilling(document.id)} title={t("careDelete")}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -641,6 +888,66 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
             <div className="cons-modal-actions">
               <button className="cons-btn ghost" onClick={() => setRecordModal(false)}>{t("careCancel")}</button>
               <button className="btn-primary" onClick={saveRecord}><Save size={14} /> {t("careSave")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* billing document modal */}
+      {billingModal && (
+        <div className="cons-modal-backdrop" onClick={() => setBillingModal(false)}>
+          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cons-modal-head">
+              <h3>{editBillingId ? t("careBillingEdit") : t("careBillingNew")}</h3>
+              <button type="button" className="cons-modal-close" onClick={() => setBillingModal(false)}><X size={16} /></button>
+            </div>
+            <div className="cons-form">
+              <label>{t("careBillingIssuer")}
+                <input value={billingIssuer} onChange={(e) => setBillingIssuer(e.target.value)} placeholder={t("careNamePlaceholder")} />
+              </label>
+              <div className="cons-form-row">
+                <label>{t("careBillingDate")}
+                  <input type="date" value={billingDate} onChange={(e) => setBillingDate(e.target.value)} />
+                </label>
+                <label>{t("careBillingMonth")}
+                  <input type="month" value={billingMonth} onChange={(e) => setBillingMonth(e.target.value)} />
+                </label>
+              </div>
+              <div className="cons-form-row">
+                <label>{t("careBillingAmount")}
+                  <input type="number" min={0} value={billingAmount} onChange={(e) => setBillingAmount(e.target.value)} placeholder="0" />
+                </label>
+                <label>{t("careBillingCategory")}
+                  <select value={billingCategory} onChange={(e) => setBillingCategory(e.target.value as CareBillingCategory)}>
+                    {CARE_BILLING_CATEGORIES.map((category) => (
+                      <option key={category.id} value={category.id}>{category.label}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label>{t("careBillingLink")}
+                <select value={billingClientId} onChange={(e) => setBillingClientId(e.target.value)}>
+                  <option value="">{t("careBillingUnlinked")}</option>
+                  {clients.filter((client) => !client.deletedAt).map((client) => (
+                    <option key={client.id} value={client.id}>{client.name}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="cons-form-row">
+                <label>{t("careBillingNumber")}
+                  <input value={billingDocumentNumber} onChange={(e) => setBillingDocumentNumber(e.target.value)} />
+                </label>
+                <label>{t("careBillingRegistration")}
+                  <input value={billingRegistrationNumber} onChange={(e) => setBillingRegistrationNumber(e.target.value)} />
+                </label>
+              </div>
+              <label>{t("careBillingNote")}
+                <textarea value={billingNote} onChange={(e) => setBillingNote(e.target.value)} rows={3} />
+              </label>
+            </div>
+            <div className="cons-modal-actions">
+              <button className="cons-btn ghost" onClick={() => setBillingModal(false)}>{t("careCancel")}</button>
+              <button className="btn-primary" onClick={saveBilling}><Save size={14} /> {t("careSave")}</button>
             </div>
           </div>
         </div>
