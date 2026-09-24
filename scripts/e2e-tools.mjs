@@ -78,7 +78,9 @@ async function connectCdp() {
     if (list.length) break;
     await sleep(250);
   }
-  const page = list.find((target) => target.type === "page");
+  const page =
+    list.find((target) => target.type === "page" && target.url === "about:blank") ||
+    list.find((target) => target.type === "page");
   if (!page) throw new Error("no page target");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   let seq = 0;
@@ -203,7 +205,14 @@ async function main() {
     try {
       if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(edge.pid), "/T", "/F"], { stdio: "ignore" });
     } catch {}
-    rmSync(profileDir, { recursive: true, force: true });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        rmSync(profileDir, { recursive: true, force: true });
+        break;
+      } catch {
+        await sleep(200);
+      }
+    }
   }
 }
 

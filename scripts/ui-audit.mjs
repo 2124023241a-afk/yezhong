@@ -41,7 +41,9 @@ async function connectCdp() {
     if (list.length) break;
     await sleep(250);
   }
-  const page = list.find((target) => target.type === "page");
+  const page =
+    list.find((target) => target.type === "page" && target.url === "about:blank") ||
+    list.find((target) => target.type === "page");
   if (!page) throw new Error("no page target");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   let seq = 0;
@@ -117,6 +119,9 @@ async function main() {
     { name: "pricing-mobile", route: "/#/pricing", selector: ".pricing-page", width: 390, height: 844 },
     { name: "invoice-mobile", route: "/#/invoice", selector: ".invoice-workspace", width: 390, height: 844 },
     { name: "create-mobile", route: "/#/create", selector: ".create-workspace", width: 390, height: 844 },
+    { name: "home-narrow", route: "/", selector: ".app", width: 320, height: 700 },
+    { name: "pricing-narrow", route: "/#/pricing", selector: ".pricing-page", width: 320, height: 700 },
+    { name: "create-narrow", route: "/#/create", selector: ".create-workspace", width: 320, height: 700 },
   ];
 
   try {

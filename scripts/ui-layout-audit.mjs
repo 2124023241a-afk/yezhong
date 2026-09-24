@@ -40,7 +40,9 @@ async function connectCdp() {
     if (list.length) break;
     await sleep(250);
   }
-  const page = list.find((target) => target.type === "page");
+  const page =
+    list.find((target) => target.type === "page" && target.url === "about:blank") ||
+    list.find((target) => target.type === "page");
   if (!page) throw new Error("no page target");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   let seq = 0;

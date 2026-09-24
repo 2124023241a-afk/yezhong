@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseBankCsv, autoReconcile } from "../src/lib/invoice/payment.ts";
+import { parseBankCsv, autoReconcile, buildReconcileCsv } from "../src/lib/invoice/payment.ts";
 import { suggestJournal, DEFAULT_MASTER } from "../src/lib/invoice/journals.ts";
 import { buildProposalHtml } from "../src/lib/proposal.ts";
 
@@ -59,6 +59,13 @@ test("autoReconcile は支払済みや未確認を対象外にする", () => {
   const review = { ...mkItem(30000), status: "review" };
   const { matched } = autoReconcile([paid, review], [{ date: "2026/08/15", amount: 50000, name: "A" }]);
   assert.equal(matched.length, 0);
+});
+
+test("buildReconcileCsv neutralizes spreadsheet formulas", () => {
+  const csv = buildReconcileCsv([
+    { itemId: "i1", date: "2026/08/15", amount: 50000, source: "=HYPERLINK(\"https://example.test\")" },
+  ]);
+  assert.ok(csv.includes("'=HYPERLINK"));
 });
 
 test("suggestJournal は収入・支出の借方/貸方を提案", () => {

@@ -254,7 +254,9 @@ function metadataApiDev(): Plugin {
         }
         const url = new URL(req.url || "", "http://localhost");
         const installId = url.searchParams.get("installId") || "";
-        const result = await processMetadataRequest({ method: req.method, body, installId });
+        const deleteTokenHeader = req.headers["x-metadata-delete-token"];
+        const deleteToken = Array.isArray(deleteTokenHeader) ? deleteTokenHeader[0] || "" : deleteTokenHeader || "";
+        const result = await processMetadataRequest({ method: req.method, body, installId, deleteToken });
         send(result.status, result.json);
       });
     },
@@ -304,9 +306,11 @@ function analyticsApiDev(): Plugin {
           send(405, { ok: false, error: "Method not allowed" });
           return;
         }
-        const url = new URL(req.url || "", "http://localhost");
-        const token = url.searchParams.get("token") || "";
-        const result = await processAnalyticsRequest({ method: req.method, body, token });
+        const result = await processAnalyticsRequest({
+          method: req.method,
+          body,
+          headers: req.headers,
+        });
         send(result.status, result.json);
       });
     },
@@ -361,8 +365,14 @@ function sharedFilesApiDev(): Plugin {
           id: url.searchParams.get("id") || "",
           company: url.searchParams.get("company") || "",
           department: url.searchParams.get("department") || "",
+          did: url.searchParams.get("did") || "",
         };
-        const result = await processSharedFilesRequest({ method: req.method || "GET", body, query });
+        const result = await processSharedFilesRequest({
+          method: req.method || "GET",
+          body,
+          query,
+          headers: req.headers,
+        });
         send(result.status, result.json);
       });
     },
@@ -372,11 +382,15 @@ function sharedFilesApiDev(): Plugin {
 export default defineConfig({
   plugins: [react(), licenseApiDev(), metadataApiDev(), analyticsApiDev(), sharedFilesApiDev(), ocrAssetPlugin(), seoMetadata(), swVersionPlugin()],
   base: "./",
+  resolve: {
+    preserveSymlinks: true,
+  },
   optimizeDeps: {
     include: ["onnxruntime-web/webgpu"],
   },
   server: {
     headers: {
+      "Cache-Control": "no-store",
       "Cross-Origin-Opener-Policy": "same-origin",
       "Cross-Origin-Embedder-Policy": "require-corp",
     },

@@ -55,7 +55,7 @@ function mockStorage() {
 }
 
 test("customers: upsertは同名を上書き・新規は追加", () => {
-  const store = mockStorage();
+  mockStorage();
   const a = upsertCustomer("株式会社テスト", { address: "東京都" });
   assert.ok(a.id);
   assert.equal(findCustomer("株式会社テスト")?.address, "東京都");

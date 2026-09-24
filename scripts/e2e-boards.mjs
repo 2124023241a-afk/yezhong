@@ -64,6 +64,23 @@ async function evaluate(send, expression, awaitPromise = false) {
   return typeof raw === "string" ? JSON.parse(raw) : raw;
 }
 
+async function waitForBoard(send, expectedWords) {
+  for (let i = 0; i < 30; i++) {
+    const ready = await evaluate(
+      send,
+      `(() => {
+        const header = document.querySelector(".cons-header, .cons-workspace");
+        const text = document.body.innerText || "";
+        return JSON.stringify({
+          ready: !!header && ${JSON.stringify(expectedWords)}.some((word) => text.includes(word))
+        });
+      })()`
+    );
+    if (ready.ready) return;
+    await sleep(500);
+  }
+}
+
 async function main() {
   const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--port", String(DEV_PORT), "--strictPort"], { cwd: ROOT, stdio: "ignore", windowsHide: true });
   const profileDir = mkdtempSync(join(tmpdir(), "e2e-boards-"));
@@ -76,7 +93,7 @@ async function main() {
     await sleep(3000);
     for (const board of BOARDS) {
       await evaluate(send, `(() => { window.location.hash = "#/${board.hash}"; return JSON.stringify({ ok: true }); })()`);
-      await sleep(2200);
+      await waitForBoard(send, board.expect);
       const res = await evaluate(send, `(() => {
         const header = document.querySelector(".cons-header, .cons-workspace");
         const text = (document.body.innerText || "").replace(/\\s+/g, " ").slice(0, 600);

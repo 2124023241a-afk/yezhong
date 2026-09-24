@@ -40,7 +40,9 @@ async function connectCdp() {
     if (list.length) break;
     await sleep(250);
   }
-  const page = list.find((target) => target.type === "page");
+  const page =
+    list.find((target) => target.type === "page" && target.url === "about:blank") ||
+    list.find((target) => target.type === "page");
   if (!page) throw new Error("no page target");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   let seq = 0;
@@ -124,6 +126,11 @@ async function main() {
         moduleRows: [...new Set([...document.querySelectorAll(".module-card")].map((c) => Math.round(c.getBoundingClientRect().top)))].length,
         taxSection: !!document.querySelector(".pricing-tax"),
         compareTable: !!document.querySelector(".compare-table"),
+        activeBoardGroups: document.querySelectorAll(".board-price-tier-active").length,
+        betaBoardGroups: document.querySelectorAll(".board-price-tier-beta").length,
+        betaBoardCards: document.querySelectorAll(".board-price-grid-beta > .board-price-card").length,
+        betaBoardMonthlyPrices: [...document.querySelectorAll(".board-price-grid-beta > .board-price-card")]
+          .filter((card) => /¥[0-9]/.test(card.textContent || "")).length,
         mainPlans: document.querySelectorAll(".plan-grid:not(.plan-grid-options) > .plan-card").length,
         optionPlans: document.querySelectorAll(".plan-grid-options > .plan-card").length,
         recommendedCenter: (() => {
@@ -134,6 +141,14 @@ async function main() {
           return rec === 1 && xs[0] < xs[1] && xs[1] < xs[2] && Math.round(cards[0].getBoundingClientRect().width) === Math.round(cards[1].getBoundingClientRect().width);
         })(),
         savingChips: document.querySelectorAll(".plan-saving").length,
+        lifetimePrice: (() => {
+          const card = [...document.querySelectorAll(".plan-card")].find((el) => el.textContent.includes("Lifetime"));
+          return card?.querySelector(".plan-price > span")?.textContent?.trim() || "";
+        })(),
+        annualPrice: (() => {
+          const card = [...document.querySelectorAll(".plan-card")].find((el) => el.textContent.includes("Pro 年額"));
+          return card?.querySelector(".plan-price > span")?.textContent?.trim() || "";
+        })(),
         overflow: document.documentElement.scrollWidth - window.innerWidth,
         error: document.body.innerText.includes("エラーが発生") || document.body.innerText.includes("Something went wrong")
       })`
@@ -147,10 +162,16 @@ async function main() {
       && state.moduleRows === 1
       && state.taxSection
       && state.compareTable
+      && state.activeBoardGroups === 1
+      && state.betaBoardGroups === 1
+      && state.betaBoardCards === 4
+      && state.betaBoardMonthlyPrices === 0
       && state.mainPlans === 3
       && state.optionPlans === 2
       && state.recommendedCenter
       && state.savingChips >= 2
+      && state.lifetimePrice === "¥29,800"
+      && state.annualPrice === "¥9,800"
       && !state.error
       && state.overflow <= 1;
     console.log(JSON.stringify({ passed, result: state }, null, 2));

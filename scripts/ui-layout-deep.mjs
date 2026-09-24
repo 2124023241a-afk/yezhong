@@ -59,7 +59,9 @@ async function connectCdp() {
     if (list.length) break;
     await sleep(250);
   }
-  const page = list.find((target) => target.type === "page");
+  const page =
+    list.find((target) => target.type === "page" && target.url === "about:blank") ||
+    list.find((target) => target.type === "page");
   if (!page) throw new Error("no page target");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   let seq = 0;
@@ -115,6 +117,7 @@ const AUDIT_JS = (scope) => `(() => {
   const all = Array.from(document.querySelectorAll(${JSON.stringify(scope)}));
   const issues = [];
   const visible = (el) => {
+    if (el.closest("details:not([open])")) return false;
     const cs = getComputedStyle(el);
     if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return false;
     const r = el.getBoundingClientRect();
@@ -208,6 +211,22 @@ const AUDIT_JS = (scope) => `(() => {
     overflow: document.documentElement.scrollWidth - vw,
     count: unique.length,
     issues: unique.slice(0, 80),
+    overflowCulprits: (document.documentElement.scrollWidth - vw > 0
+      ? all
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return visible(el) && (r.left < -1 || r.right > vw + 1);
+          })
+          .slice(0, 12)
+          .map((el) => ({
+            tag: el.tagName,
+            cls: cls(el),
+            left: Math.round(el.getBoundingClientRect().left),
+            right: Math.round(el.getBoundingClientRect().right),
+            width: Math.round(el.getBoundingClientRect().width),
+            text: text(el).slice(0, 50),
+          }))
+      : []),
   });
 })()`;
 
