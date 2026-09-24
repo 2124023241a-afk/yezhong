@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowRight,
   BookmarkPlus,
   Building2,
   ChevronDown,
@@ -9,9 +10,12 @@ import {
   Copy,
   Crown,
   Download,
+  Eye,
   FileText,
   Hash,
   Mail,
+  MoreHorizontal,
+  PencilLine,
   Plus,
   Settings2,
   Trash2,
@@ -70,6 +74,7 @@ import {
   type CreatorDocType,
   type InvoiceDraft,
   type InvoiceDraftRow,
+  type TaxRounding,
   type StoredDraft,
 } from "../../lib/invoice/creator";
 
@@ -90,6 +95,8 @@ const DRAFT_LIST_KEY = "ft-invoice-drafts-v1";
 const LEGACY_DRAFT_KEY = "ft-invoice-draft-v1";
 const COMPANY_PROFILE_KEY = "ft-invoice-company-v1";
 const CLIENT_MASTER_KEY = "ft-invoice-clients-v1";
+
+type CreateMobileSection = "basic" | "items" | "payment";
 
 function esc(value: string | number): string {
   return String(value ?? "")
@@ -125,6 +132,10 @@ function numberFieldLabel(docType: CreatorDocType): string {
   return "領収書番号";
 }
 
+function scrollToCreateSection(sectionId: string) {
+  document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 function buildHtml(draft: InvoiceDraft): string {
   const totals = draftTotals(draft);
   const taxRows = draftTaxBreakdown(draft)
@@ -152,20 +163,20 @@ function buildHtml(draft: InvoiceDraft): string {
       ? `<tr><th style="text-align:left;padding:4px 8px">支払期限</th><td style="padding:4px 8px">${esc(draft.dueDate)}</td></tr>`
       : "";
   return `<div style="max-width:720px;margin:0 auto;background:#fff;color:#111827;font-family:'Hiragino Sans','Noto Sans JP','Yu Gothic UI',sans-serif">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #155f45;padding-bottom:16px">
-      <div>
+    <div class="invoice-doc-header" style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #155f45;padding-bottom:16px">
+      <div class="invoice-doc-heading">
         <h1 style="margin:0;font-size:26px;font-weight:700">${typeLabel}</h1>
-        <p style="margin:4px 0 0;color:#4b5563;font-size:13px">No. ${esc(draft.invoiceNumber || "-")}</p>
+        <p class="invoice-doc-number" style="margin:4px 0 0;color:#4b5563;font-size:13px">No. ${esc(draft.invoiceNumber || "-")}</p>
       </div>
-      <div style="text-align:right;font-size:13px">
+      <div class="invoice-doc-meta" style="text-align:right;font-size:13px">
         <div style="font-weight:700">${esc(draft.issuer || "発行元未設定")}</div>
         ${showRegistration && draft.registrationNumber ? `<div style="margin-top:2px">登録番号: ${esc(draft.registrationNumber)}</div>` : ""}
       </div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:18px 0;font-size:13px">
+    <div class="invoice-doc-info" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:18px 0;font-size:13px">
       <div><strong>${previewClientLabel(draft.docType)}</strong><div style="margin-top:2px">${esc(draft.clientName || "-")}</div>${draft.clientAddress ? `<div style="margin-top:2px;color:#4b5563">${esc(draft.clientAddress)}</div>` : ""}</div>
           <div style="text-align:right">
-            <div>発行日: ${esc(draft.issueDate || "-")}</div>
+            <div class="invoice-doc-date">発行日: ${esc(draft.issueDate || "-")}</div>
             ${draft.periodStart || draft.periodEnd ? `<div>対象期間: ${esc(draft.periodStart || "")}${draft.periodStart && draft.periodEnd ? " 〜 " : ""}${esc(draft.periodEnd || "")}</div>` : ""}
             ${dueRow}
       </div>
@@ -266,7 +277,8 @@ export default function InvoiceCreator() {
   const [activeId, setActiveId] = useState<string>(() => drafts[0]?.id || "");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(true);
-  const prevSavedRef = useRef(saved);
+  const [mobileView, setMobileView] = useState<"edit" | "preview">("edit");
+  const [mobileSection, setMobileSection] = useState<CreateMobileSection>("basic");
   const [industryId, setIndustryId] = useState<string>(() => {
     try {
       return localStorage.getItem("ft-industry") || "";
@@ -283,6 +295,11 @@ export default function InvoiceCreator() {
   const [recurring, setRecurring] = useState<"none" | "monthly" | "quarterly">("none");
   const active = drafts.find((entry) => entry.id === activeId) || drafts[0];
   const draft = active?.draft ?? emptyDraft();
+
+  const selectMobileSection = (section: CreateMobileSection) => {
+    setMobileSection(section);
+    requestAnimationFrame(() => scrollToCreateSection("create-section-nav"));
+  };
 
   // 定期発行: 期限が来た定期草稿を新しい草稿として複製する。
   useEffect(() => {
@@ -510,13 +527,6 @@ draft: {
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [drafts]);
-
-  useEffect(() => {
-    if (prevSavedRef.current === false && saved) {
-      toast("success", "保存しました");
-    }
-    prevSavedRef.current = saved;
-  }, [saved, toast]);
 
   useEffect(() => {
     localStorage.setItem(CLIENT_MASTER_KEY, serializeClientEntries(clientEntries));
@@ -883,7 +893,7 @@ draft: {
             <span className={unsentCount ? "create-status-warn" : ""}>未送付 {unsentCount}</span>
             <span className={unpaidCount ? "create-status-warn" : ""}>未入金 {unpaidCount}</span>
           </span>
-          <div className="create-toolbar-group">
+          <div className="create-toolbar-primary">
             <select
               className="create-draft-select"
               value={active?.id || ""}
@@ -895,43 +905,57 @@ draft: {
               ))}
             </select>
             <button className="btn-secondary" onClick={createNew} title="新規作成"><Plus size={14} /> 新規</button>
-            <button className="btn-secondary" onClick={duplicateActive} title="複製"><Copy size={14} /> 複製</button>
-            <button className="btn-secondary" onClick={renameActive} title="名前を変更"><FileText size={14} /> 名前</button>
-            <button className="btn-secondary create-danger" onClick={deleteActive} title="削除"><Trash2 size={14} /> 削除</button>
-          </div>
-          <div className="create-toolbar-group">
-            <button className="btn-secondary" onClick={() => fileInputRef.current?.click()} title="明細CSVを読み込み">
-              <Upload size={14} /> CSV取込
+            <button onClick={downloadPdf} disabled={busy} aria-label="PDFをダウンロード" title="PDFをダウンロード">
+              {canExport ? <Download size={14} /> : <Crown size={14} />}
+              <span className="create-pdf-label-long">{busy ? "作成中..." : "PDFをダウンロード"}</span>
+              <span className="create-pdf-label-short">{busy ? "作成中" : "PDF"}</span>
             </button>
-            <button className="btn-secondary" onClick={downloadCsvExample} title="CSV形式の例">
-              <FileText size={14} /> CSV形式の例
-            </button>
-            <button className="btn-secondary" onClick={saveCompanyProfile} title="発行元・登録番号・振込先を保存">
-              <Building2 size={14} /> 自社情報保存
-            </button>
-            <button className="btn-secondary" onClick={applyNextNumber} title="請求番号を自動採番">
-              <Hash size={14} /> 自動採番
-            </button>
-          </div>
-          <div className="create-toolbar-group">
-            <button className="btn-secondary" onClick={downloadCsv} disabled={busy} title="明細CSVを書き出し">
-              <Download size={14} /> CSV出力
-            </button>
-            <button className="btn-secondary" onClick={downloadAllCsv} disabled={busy} title="全件CSVを書き出し">
-              <Download size={14} /> 全件CSV
-            </button>
-            <button className="btn-secondary" onClick={() => void downloadCoverPdf()} disabled={busy} title="送付状PDFを書き出し">
-              <FileText size={14} /> 送付状PDF
-            </button>
-            <button className="btn-secondary" onClick={() => void copyEmailText()} disabled={busy} title="メール文面をコピー">
-              <Mail size={14} /> メール文面
-            </button>
-            <button onClick={downloadPdf} disabled={busy}>
-              {canExport ? <Download size={14} /> : <Crown size={14} />} {busy ? "作成中..." : "PDFをダウンロード"}
-            </button>
-            <button className="btn-secondary" onClick={() => void downloadAllPdf()} disabled={busy} title="全草稿をPDFにまとめてZIPで書き出し">
-              <Download size={14} /> 全件PDF
-            </button>
+            <details className="create-more-menu">
+              <summary className="btn-secondary">
+                <MoreHorizontal size={14} /> その他
+              </summary>
+              <div className="create-more-panel">
+                <div className="create-more-group">
+                  <span className="create-more-title">文書管理</span>
+                  <button className="btn-secondary" onClick={duplicateActive} title="複製"><Copy size={14} /> 複製</button>
+                  <button className="btn-secondary" onClick={renameActive} title="名前を変更"><FileText size={14} /> 名前</button>
+                  <button className="btn-secondary create-danger" onClick={deleteActive} title="削除"><Trash2 size={14} /> 削除</button>
+                </div>
+                <div className="create-more-group">
+                  <span className="create-more-title">入力・設定</span>
+                  <button className="btn-secondary" onClick={() => fileInputRef.current?.click()} title="明細CSVを読み込み">
+                    <Upload size={14} /> CSV取込
+                  </button>
+                  <button className="btn-secondary" onClick={downloadCsvExample} title="CSV形式の例">
+                    <FileText size={14} /> CSV形式の例
+                  </button>
+                  <button className="btn-secondary" onClick={saveCompanyProfile} title="発行元・登録番号・振込先を保存">
+                    <Building2 size={14} /> 自社情報保存
+                  </button>
+                  <button className="btn-secondary" onClick={applyNextNumber} title="請求番号を自動採番">
+                    <Hash size={14} /> 自動採番
+                  </button>
+                </div>
+                <div className="create-more-group">
+                  <span className="create-more-title">書き出し・送付</span>
+                  <button className="btn-secondary" onClick={downloadCsv} disabled={busy} title="明細CSVを書き出し">
+                    <Download size={14} /> CSV出力
+                  </button>
+                  <button className="btn-secondary" onClick={downloadAllCsv} disabled={busy} title="全件CSVを書き出し">
+                    <Download size={14} /> 全件CSV
+                  </button>
+                  <button className="btn-secondary" onClick={() => void downloadCoverPdf()} disabled={busy} title="送付状PDFを書き出し">
+                    <FileText size={14} /> 送付状PDF
+                  </button>
+                  <button className="btn-secondary" onClick={() => void copyEmailText()} disabled={busy} title="メール文面をコピー">
+                    <Mail size={14} /> メール文面
+                  </button>
+                  <button className="btn-secondary" onClick={() => void downloadAllPdf()} disabled={busy} title="全草稿をPDFにまとめてZIPで書き出し">
+                    <Download size={14} /> 全件PDF
+                  </button>
+                </div>
+              </div>
+            </details>
           </div>
           <input
             ref={fileInputRef}
@@ -989,9 +1013,60 @@ draft: {
         </div>
       </details>
 
-      <div className="create-grid">
+      <div className="create-mobile-view-switch" role="group" aria-label="入力とプレビューの切り替え">
+        <button
+          type="button"
+          className={"create-mobile-view-button" + (mobileView === "edit" ? " active" : "")}
+          aria-pressed={mobileView === "edit"}
+          onClick={() => setMobileView("edit")}
+        >
+          <PencilLine size={15} />
+          入力
+        </button>
+        <button
+          type="button"
+          className={"create-mobile-view-button" + (mobileView === "preview" ? " active" : "")}
+          aria-pressed={mobileView === "preview"}
+          onClick={() => setMobileView("preview")}
+        >
+          <Eye size={15} />
+          プレビュー
+        </button>
+      </div>
+
+      {mobileView === "edit" && (
+        <nav id="create-section-nav" className="create-section-nav" aria-label="入力セクション">
+          <button
+            type="button"
+            className={"create-section-nav-button" + (mobileSection === "basic" ? " active" : "")}
+            aria-pressed={mobileSection === "basic"}
+            onClick={() => selectMobileSection("basic")}
+          >
+            基本情報
+          </button>
+          <button
+            type="button"
+            className={"create-section-nav-button" + (mobileSection === "items" ? " active" : "")}
+            aria-pressed={mobileSection === "items"}
+            onClick={() => selectMobileSection("items")}
+          >
+            明細
+          </button>
+          <button
+            type="button"
+            className={"create-section-nav-button" + (mobileSection === "payment" ? " active" : "")}
+            aria-pressed={mobileSection === "payment"}
+            onClick={() => selectMobileSection("payment")}
+          >
+            送付・入金
+          </button>
+        </nav>
+      )}
+
+      <div className={"create-grid" + (mobileView === "preview" ? " show-mobile-preview" : "")}>
         <section className="create-form">
-          <div className="create-section-title">基本情報</div>
+          <div className={"create-form-section" + (mobileSection !== "basic" ? " create-form-section-hidden" : "")}>
+          <div id="create-section-basic" className="create-section-title">基本情報</div>
           <div className="create-form-grid">
             <label className="create-field">
               <span>種別</span>
@@ -1148,8 +1223,16 @@ draft: {
               <textarea value={draft.notes} onChange={(e) => patch({ notes: e.target.value })} placeholder="但し書きや備考" rows={2} />
             </label>
           </div>
+          <div className="create-section-step-actions">
+            <span />
+            <button type="button" className="btn-primary" onClick={() => selectMobileSection("items")}>
+              明細へ <ArrowRight size={14} />
+            </button>
+          </div>
+          </div>
 
-          <div className="create-section-title">明細</div>
+          <div className={"create-form-section" + (mobileSection !== "items" ? " create-form-section-hidden" : "")}>
+          <div id="create-section-items" className="create-section-title">明細</div>
           <div className="create-rows">
             <div className="create-row head">
               <span>品名</span><span>数量</span><span>単価</span><span>税率(%)</span><span>税抜金額</span><span />
@@ -1175,6 +1258,19 @@ draft: {
           </div>
           <button className="btn-secondary" onClick={addRow}><Plus size={14} /> 行を追加</button>
 
+          <label className="create-tax-rounding">
+            <span>消費税の端数処理</span>
+            <select
+              value={draft.taxRounding ?? "floor"}
+              onChange={(e) => patch({ taxRounding: e.target.value as TaxRounding })}
+            >
+              <option value="floor">切捨て</option>
+              <option value="round">四捨五入</option>
+              <option value="ceil">切上げ</option>
+            </select>
+            <small>税率ごとに合計した金額へ1回だけ適用します。</small>
+          </label>
+
           <div className="create-totals">
             <div><span>小計</span><b>{formatYen(totals.subtotal)}</b></div>
             {draftTaxBreakdown(draft).map((bucket) => (
@@ -1185,8 +1281,18 @@ draft: {
             ))}
             <div><span>合計</span><b>{formatYen(totals.total)}</b></div>
           </div>
+          <div className="create-section-step-actions">
+            <button type="button" className="btn-secondary" onClick={() => selectMobileSection("basic")}>
+              基本情報へ
+            </button>
+            <button type="button" className="btn-primary" onClick={() => selectMobileSection("payment")}>
+              送付・入金へ <ArrowRight size={14} />
+            </button>
+          </div>
+          </div>
 
-          <div className="create-section-title">送付・入金管理</div>
+          <div className={"create-form-section" + (mobileSection !== "payment" ? " create-form-section-hidden" : "")}>
+          <div id="create-section-payment" className="create-section-title">送付・入金管理</div>
           <div className="create-status-row">
             <button
               type="button"
@@ -1222,6 +1328,13 @@ draft: {
               </ul>
             </div>
           )}
+          <div className="create-section-step-actions">
+            <button type="button" className="btn-secondary" onClick={() => selectMobileSection("items")}>
+              明細へ
+            </button>
+            <span />
+          </div>
+          </div>
         </section>
 
         <section className="create-preview-wrap">

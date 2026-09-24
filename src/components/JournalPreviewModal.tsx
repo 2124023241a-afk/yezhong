@@ -2,6 +2,7 @@
 import { Download, X } from "lucide-react";
 import type { InvoiceItem } from "../lib/invoice/types";
 import { journalLabel, suggestJournal } from "../lib/invoice/journals";
+import { csvCell } from "../lib/invoice/csv.ts";
 import type { InvoiceT } from "./invoice/InvoiceHeader";
 
 interface Props {
@@ -48,7 +49,7 @@ export default function JournalPreviewModal({ t, items, onClose }: Props) {
       ["日付", "取引先", "金額", "収支", "借方 / 貸方"],
       ...rows.map((r) => [r.date, r.issuer, r.amount, r.direction === "income" ? "収入" : "支出", r.label]),
     ]
-      .map((r) => r.map((v) => (typeof v === "string" && /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : String(v))).join(","))
+      .map((r) => r.map(csvCell).join(","))
       .join("\r\n");
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
