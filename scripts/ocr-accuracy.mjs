@@ -1,8 +1,9 @@
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "node:http";
+import { ACCURACY_FIELDS, fieldMatch } from "./ocr-metrics.mjs";
 
 // ---------------------------------------------------------------------------
 // OCR accuracy evaluation harness.
@@ -20,6 +21,11 @@ import { createServer } from "node:http";
 //   3. Run:  npm run ocr-accuracy
 //
 // Output: per-field accuracy table + samples/ocr/report.json.
+// Optional:
+//   OCR_ACC_ENGINE=fast|accurate  (default: fast)
+//   OCR_ACC_LIMIT=20|file-a.jpg,file-b.jpg
+//   OCR_ACC_TIMEOUT_MS=30000
+//   OCR_ACC_CACHE=0               (disable samples/ocr/.ocr-cache)
 // ---------------------------------------------------------------------------
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -27,25 +33,15 @@ let DEV_PORT = Number(process.env.OCR_ACC_PORT || 4196);
 let DEBUG_PORT = Number(process.env.OCR_ACC_DEBUG_PORT || 9233);
 let SAMPLES_PORT = Number(process.env.OCR_ACC_SAMPLES_PORT || 4200);
 const SAMPLES_DIR = resolve(ROOT, process.env.OCR_ACC_SAMPLES || "samples/ocr");
+const OCR_ENGINE = process.env.OCR_ACC_ENGINE === "accurate" ? "accurate" : "fast";
+const OCR_TIMEOUT_MS = Math.max(5000, Number(process.env.OCR_ACC_TIMEOUT_MS || 30000));
+const OCR_CACHE_ENABLED = process.env.OCR_ACC_CACHE !== "0";
+const OCR_CACHE_DIR = join(SAMPLES_DIR, ".ocr-cache");
 let BASE_URL = `http://127.0.0.1:${DEV_PORT}`;
 let SAMPLES_URL = `http://127.0.0.1:${SAMPLES_PORT}`;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const FIELDS = [
-  "docType",
-  "issuer",
-  "invoiceNumber",
-  "issueDate",
-  "dueDate",
-  "subtotal",
-  "tax",
-  "total",
-  "registrationNumber",
-  "paymentMethod",
-  "amount",
-  "taxIncluded",
-  "itemName",
-];
+const FIELDS = ACCURACY_FIELDS;
 
 function findBrowser() {
   const candidates = [
@@ -57,6 +53,36 @@ function findBrowser() {
     "/usr/bin/chromium",
   ].filter(Boolean);
   return candidates.find((candidate) => existsSync(candidate)) || "msedge";
+}
+
+function engineLabel(engine = OCR_ENGINE) {
+  return engine === "accurate" ? "PaddleOCR" : "Tesseract";
+}
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function selectEntries(entries, limit) {
+  if (!limit) return entries;
+  const requested = Number(limit);
+  if (Number.isInteger(requested) && requested > 0 && entries.length > requested) {
+    const selected = [];
+    for (let i = 0; i < requested; i++) {
+      const index = requested === 1 ? 0 : Math.round((i * (entries.length - 1)) / (requested - 1));
+      if (!selected.includes(entries[index])) selected.push(entries[index]);
+    }
+    return selected;
+  }
+  if (!Number.isInteger(requested)) {
+    const names = new Set(limit.split(",").map((name) => name.trim()).filter(Boolean));
+    return entries.filter((entry) => names.has(entry.file));
+  }
+  return entries;
 }
 
 function startSamplesServer() {
@@ -104,7 +130,9 @@ async function waitForJson(url, attempts = 60) {
 async function connectCdp() {
   await waitForJson(`http://127.0.0.1:${DEBUG_PORT}/json/version`);
   const list = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`).then((r) => r.json());
-  const page = list.find((target) => target.type === "page");
+  const page =
+    list.find((target) => target.type === "page" && target.url === "about:blank") ||
+    list.find((target) => target.type === "page");
   if (!page) throw new Error("no page target");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   let seq = 0;
@@ -139,29 +167,6 @@ async function evaluate(send, expression, awaitPromise = false) {
   return typeof raw === "string" ? JSON.parse(raw) : raw;
 }
 
-const normalize = (value) =>
-  String(value ?? "")
-    .normalize("NFKC")
-    .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
-    .replace(/[，,、]/g, "")
-    .replace(/[．・]/g, ".")
-    .replace(/\s+/g, "")
-    .trim();
-
-function fieldMatch(field, expected, actual) {
-  const e = normalize(expected);
-  const a = normalize(actual);
-  if (!e && !a) return "empty";
-  if (!e && a) return "extra"; // unlabelled field that was extracted — not judged as a miss
-  if (e === a) return "hit";
-  if (["subtotal", "tax", "total", "amount"].includes(field)) {
-    const en = Number(e.replace(/,/g, "")) || 0;
-    const an = Number(a.replace(/,/g, "")) || 0;
-    if (en > 0 && an > 0 && (Math.abs(en - an) <= 1 || Math.abs(en - an) / en <= 0.01)) return "close";
-  }
-  return "miss";
-}
-
 async function main() {
   if (!existsSync(SAMPLES_DIR)) {
     console.error(`samples dir not found: ${SAMPLES_DIR}`);
@@ -175,14 +180,25 @@ async function main() {
     process.exit(1);
   }
   const labels = JSON.parse(readFileSync(labelsPath, "utf8"));
-  const entries = files
+  let entries = files
     .map((f) => ({ file: f, expected: labels[f] || {} }))
     .filter((entry) => Object.keys(entry.expected).length > 0);
   if (!entries.length) {
     console.error("no files with labels in samples dir");
     process.exit(1);
   }
-  console.log(`Running OCR accuracy over ${entries.length} sample documents...`);
+  const limit = process.env.OCR_ACC_LIMIT?.trim();
+  if (limit) {
+    entries = selectEntries(entries, limit);
+    if (!entries.length) {
+      console.error(`OCR_ACC_LIMIT did not match any labelled files: ${limit}`);
+      process.exit(1);
+    }
+  }
+  console.log(`Running ${engineLabel()} OCR accuracy over ${entries.length} sample documents...`);
+  if (OCR_ENGINE === "accurate") {
+    console.log("High-accuracy mode requires the PaddleOCR model files under public/ocr/paddle-v6/.");
+  }
 
   const server = spawn(
     process.execPath,
@@ -237,8 +253,9 @@ async function main() {
           ctx.fillText("TEST123", 10, 40);
           const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
           const file = new File([blob], "warm.png");
+          localStorage.setItem("gyoshuai.ocrEngine.v1", "${OCR_ENGINE}");
           const result = await ocrFileDetailed(file, "jpn");
-          return JSON.stringify({ ok: true, text: (result.text || "").slice(0, 60) });
+          return JSON.stringify({ ok: true, text: (result.text || "").slice(0, 60), engine: localStorage.getItem("gyoshuai.ocrEngine.v1") });
         } catch (e) {
           return JSON.stringify({ error: String(e && e.message || e) });
         }
@@ -255,21 +272,37 @@ async function main() {
 
     const results = [];
     for (const entry of entries) {
-      const ocr = await evaluate(
-        send,
-        `(async () => {
-          const { ocrFileDetailed } = await import("${BASE_URL}/src/utils/converters.ts");
-          try {
-            const blob = await (await fetch("${SAMPLES_URL}/${entry.file}")).blob();
-            const file = new File([blob], ${JSON.stringify(entry.file)});
-            const result = await ocrFileDetailed(file, "jpn");
-            return JSON.stringify({ text: result.text, lines: result.lines, pageWidth: result.pageWidth, pageHeight: result.pageHeight });
-          } catch (e) {
-            return JSON.stringify({ error: String(e && e.message || e) });
-          }
-        })()`,
-        true
-      );
+      const cachePath = join(OCR_CACHE_DIR, `${OCR_ENGINE}-${entry.file}.json`);
+      let ocr;
+      if (OCR_CACHE_ENABLED && existsSync(cachePath)) {
+        ocr = JSON.parse(readFileSync(cachePath, "utf8"));
+        console.log(`  ${entry.file}: cache`);
+      } else {
+        ocr = await withTimeout(
+          evaluate(
+            send,
+            `(async () => {
+              const { ocrFileDetailed } = await import("${BASE_URL}/src/utils/converters.ts");
+              try {
+                localStorage.setItem("gyoshuai.ocrEngine.v1", "${OCR_ENGINE}");
+                const blob = await (await fetch("${SAMPLES_URL}/${entry.file}")).blob();
+                const file = new File([blob], ${JSON.stringify(entry.file)});
+                const result = await ocrFileDetailed(file, "jpn");
+                return JSON.stringify({ text: result.text, lines: result.lines, pageWidth: result.pageWidth, pageHeight: result.pageHeight });
+              } catch (e) {
+                return JSON.stringify({ error: String(e && e.message || e) });
+              }
+            })()`,
+            true
+          ),
+          OCR_TIMEOUT_MS,
+          `${entry.file} OCR`
+        ).catch((error) => ({ error: error.message }));
+        if (OCR_CACHE_ENABLED && !ocr.error) {
+          mkdirSync(OCR_CACHE_DIR, { recursive: true });
+          writeFileSync(cachePath, JSON.stringify(ocr), "utf8");
+        }
+      }
       if (ocr.error) {
         results.push({ file: entry.file, error: ocr.error });
         console.log(`  ${entry.file}: ERROR ${ocr.error}`);
@@ -304,7 +337,20 @@ async function main() {
         summary[field][fieldMatch(field, r.expected[field], r.actual[field])]++;
       }
     }
-    const report = { generatedAt: new Date().toISOString(), sampleCount: entries.length, summary, perDocument: results };
+    const failedCount = results.filter((result) => result.error).length;
+    const completedCount = results.length - failedCount;
+    const report = {
+      generatedAt: new Date().toISOString(),
+      engine: OCR_ENGINE,
+      engineLabel: engineLabel(),
+      cacheEnabled: OCR_CACHE_ENABLED,
+      timeoutMs: OCR_TIMEOUT_MS,
+      sampleCount: entries.length,
+      completedCount,
+      failedCount,
+      summary,
+      perDocument: results,
+    };
     writeFileSync(join(SAMPLES_DIR, "report.json"), JSON.stringify(report, null, 2));
 
     console.log("\n=== FIELD ACCURACY ===");
@@ -318,7 +364,8 @@ async function main() {
     const totalClose = FIELDS.reduce((acc, f) => acc + summary[f].close, 0);
     const totalMiss = FIELDS.reduce((acc, f) => acc + summary[f].miss, 0);
     const judged = totalHit + totalClose + totalMiss;
-    console.log(`\nOVERALL: ${Math.round(((totalHit + totalClose) / judged) * 100)}% (${totalHit + totalClose}/${judged} judged fields)`);
+    console.log(`\nOVERALL: ${judged ? Math.round(((totalHit + totalClose) / judged) * 100) : 0}% (${totalHit + totalClose}/${judged} judged fields)`);
+    console.log(`SAMPLES: ${completedCount}/${entries.length} completed, ${failedCount} failed`);
     console.log(`Report written to ${join(SAMPLES_DIR, "report.json")}`);
   } catch (error) {
     console.error("FAILED:", error.message);
@@ -333,11 +380,6 @@ async function main() {
     rmSync(profileDir, { recursive: true, force: true });
   }
 }
-
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
 
 // The vite dev page occasionally reloads (HMR/deps) mid-run, which closes the
 // CDP target. Retry the whole run a couple of times instead of failing.

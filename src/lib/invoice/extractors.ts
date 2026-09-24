@@ -79,20 +79,64 @@ export interface TemplateMatchResult {
   closestScore: number;
 }
 
-export function normalizeText(value: string): string {
+export function normalizeText(value: string, preserveLongVowel = false): string {
   return value
+    .replace(/ー/g, preserveLongVowel ? "ー" : "-")
     .normalize("NFKC")
     .replace(/\u3000/g, " ")
     .replace(/[Ａ-Ｚ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/[ａ-ｚ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/[：:]/g, ":")
-    .replace(/[－−ー]/g, "-")
+    .replace(/[－−]/g, "-")
     .replace(/[，、]/g, ",")
     .replace(/[．・]/g, ".")
     .replace(/\s+/g, " ")
     .replace(/([\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])/g, "$1")
     .trim();
+}
+
+/**
+ * Receipt titles are short, often low-contrast thermal prints. OCR frequently
+ * turns 領収書 / 領収証 into visually similar characters such as 頭收書 /
+ * 領收書 / 頭收証. Normalize only these well-known title variants; doing this
+ * globally would corrupt unrelated item names and issuer text.
+ */
+function normalizeReceiptTitleVariants(value: string): string {
+  return value.replace(/[領頭]/g, "領").replace(/[収收]/g, "収").replace(/[書証]/g, "書");
+}
+
+/**
+ * Many retail receipts have no readable title: convenience-store thermal
+ * paper often loses 領収書 entirely while keeping a registration number,
+ * purchase date, tax-object line, and register vocabulary. Require several
+ * independent retail signals so an ordinary invoice is not reclassified.
+ */
+function hasRetailReceiptSignals(lines: OcrLineData[]): boolean {
+  const text = normalizeText(lines.map((line) => line.text).join("\n"));
+  const hasRegistration = /T\d{13}|[TIｌ1一][0-9]{13}/.test(text);
+  const hasPurchaseDate = /(?:\d{2,4}[年/.-]\d{1,2}|R\d{1,2}[./年]\d{1,2})/.test(text);
+  const hasRegisterVocabulary =
+    /お客様?控|クレジット売上|売上票|領収|領收|收訂正|レジ|お買上|ご購入|ご利用明細|ご利用ありがとう/.test(text);
+  const hasRetailTotal =
+    /(?:合計|合言|合叶|合計士|小計|小营门|総合計|総計|現計|TOTAL|計)\s*[¥￥]?\s*\d[\d,.]*/i.test(text);
+  const hasTaxObject =
+    /\d{1,2}\s*[%％め效放]?\s*(?:課税対象|対象|对象)|標準10%対象|税対象額|内消費税|外税/.test(text);
+  const hasInvoiceVocabulary =
+    /請求書|請求明細|請求金額|ご請求|入金期限|支払期限|振込先|御中|様\s*$|適格請求書/m.test(text);
+
+  const retailSpecificSignalCount = [
+    hasRegisterVocabulary,
+    hasRetailTotal,
+    hasTaxObject,
+  ].filter(Boolean).length;
+
+  return (
+    !hasInvoiceVocabulary &&
+    hasRegistration &&
+    hasPurchaseDate &&
+    retailSpecificSignalCount >= 2
+  );
 }
 
 function pad2(value: number): string {
@@ -129,6 +173,13 @@ function parseTaxAmount(value: string): string | null {
     .replace(/\(\s*\d{1,2}\s*[%め％]\d?\)?/g, " ")
     .replace(/\d{1,2}\s*[%め％]/g, " ")
     .replace(/([\d,])\s+(?=\d)/g, "$1");
+  const labeledAmounts = Array.from(
+    cleaned.matchAll(/(?:内消費税(?:等)?|消費税(?:等)?|税額|内税)\s*:?\s*(?:(?:8|10)\s+)?[¥￥]?\s*(\d[\d,.]*)/g)
+  );
+  if (labeledAmounts.length) {
+    const labeled = labeledAmounts[labeledAmounts.length - 1]?.[1];
+    if (labeled) return labeled.replace(/[.,](?=\d{3}(?:,|$))/g, "").replace(/,/g, "");
+  }
   const tokens = (cleaned.match(/\d[\d,.]*/g) || [])
     .map((t) => parseInt(t.replace(/\./g, ",").replace(/,/g, ""), 10))
     .filter((n) => Number.isFinite(n) && n >= 100);
@@ -138,19 +189,63 @@ function parseTaxAmount(value: string): string | null {
 
 export function parseDateText(value: string): string | null {
   const text = cleanOcrDigits(normalizeText(value));
-  const match = text.match(/(令和|平成|昭和)?\s*(\d{2,4})\s*[年/.-]\s*(\d{1,2})\s*[月/.-]\s*(\d{1,2})\s*日?/);
+  const eraMatch = text.match(/(令和|平成|昭和|R)\s*(\d{1,2})\s*[年/.-]\s*(\d{1,2})\s*[月/.-]\s*(\d{1,2})\s*日?/i);
+  if (eraMatch) {
+    let year = parseInt(eraMatch[2], 10);
+    if (eraMatch[1] === "令和" || /^r$/i.test(eraMatch[1])) year += 2018;
+    else if (eraMatch[1] === "平成") year += 1988;
+    else if (eraMatch[1] === "昭和") year += 1925;
+    return `${year}-${pad2(parseInt(eraMatch[3], 10))}-${pad2(parseInt(eraMatch[4], 10))}`;
+  }
+  const match = text.match(/(\d{2,4})\s*[年/.-]\s*(\d{1,2})\s*[月/.-]\s*(\d{1,2})\s*日?/);
   if (!match) return null;
-  let year = parseInt(match[2], 10);
-  if (match[1] === "令和") year += 2018;
-  else if (match[1] === "平成") year += 1988;
-  else if (match[1] === "昭和") year += 1925;
-  else if (year < 100) year += 2000;
-  return `${year}-${pad2(parseInt(match[3], 10))}-${pad2(parseInt(match[4], 10))}`;
+  let year = parseInt(match[1], 10);
+  if (year < 100) year += 2000;
+  return `${year}-${pad2(parseInt(match[2], 10))}-${pad2(parseInt(match[3], 10))}`;
 }
 
 function parseInvoiceNumber(value: string): string | null {
   const match = normalizeText(value).match(/([A-Za-z0-9][A-Za-z0-9_/-]{1,40})/);
   return match ? match[1] : null;
+}
+
+function parseRegistrationNumberText(value: string): string | null {
+  const text = normalizeText(value);
+  const compact = text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const labeled = compact.match(/T(\d{13})(?!\d)/);
+  if (labeled) return `T${labeled[1]}`;
+  if (/登録番号|適格請求書発行事業者登録番号/.test(text)) {
+    const digits = compact.match(/(\d{13})(?!\d)/);
+    if (digits) return `T${digits[1]}`;
+  }
+  const one = compact.match(/(?:^|[^0-9])1(\d{13})(?!\d)/);
+  return one ? `T${one[1]}` : null;
+}
+
+function parsePaymentMethodText(value: string): string | null {
+  const text = normalizeText(value, true);
+  if (/クレジット(?:支払)?/.test(text)) return "クレジット";
+  if (/\b(?:iD|ID)(?:支払)?/.test(text)) return "iD";
+  if (/PayPay/i.test(text)) return "PayPay";
+  if (/電子マネ[ー-]/.test(text)) return "電子マネー";
+  if (/コ[ー-]ド決済/.test(text)) return "コード決済";
+  if (/一括払い/.test(text)) return "一括払い";
+  if (/口座振替/.test(text)) return "口座振替";
+  if (/銀行振込|振込/.test(text)) return "振込";
+  if (/現金/.test(text)) return "現金";
+  if (/コンビニ/.test(text)) return "コンビニ";
+  return null;
+}
+
+function isPointOrMembershipLine(text: string): boolean {
+  return /ポイント|点数|会員|獲得|付与|利用可能|残高/.test(text);
+}
+
+function parseTaxIncludedText(value: string): "税込" | "税抜" | null {
+  const text = normalizeText(value);
+  if (/外税|税抜|税拔|税达/.test(text)) return "税抜";
+  if (/税込|内税|内机|内消費税|内消管税|うち消費税|うち税等/.test(text)) return "税込";
+  return null;
 }
 
 function emptyConfidence(): Record<InvoiceFieldKey, number> {
@@ -166,21 +261,59 @@ interface LabelResult {
 function readByLabel(
   lines: OcrLineData[],
   labels: string[],
-  parse?: (value: string) => string | null
+  parse?: (value: string) => string | null,
+  scanFromEnd = false,
+  rejectLine?: (text: string) => boolean,
+  allowNumericContinuation = false
 ): LabelResult {
   const sortedLabels = [...labels].sort((a, b) => b.length - a.length);
-  for (let index = 0; index < lines.length; index++) {
+  const indexes = Array.from({ length: lines.length }, (_, index) => index);
+  if (scanFromEnd) indexes.reverse();
+  for (const index of indexes) {
     const normalized = normalizeText(lines[index].text);
     const label = sortedLabels.find((candidate) => normalized.includes(candidate));
     if (!label) continue;
-    const raw = normalized
+    if (rejectLine?.(normalized)) continue;
+    let raw = normalized
       .slice(normalized.indexOf(label) + label.length)
       .replace(/^[:：\s]+/, "")
       .trim();
+    let sourceLine = lines[index];
+    // 番号が「NTT-」+ 改行 +（支払期限行）+「2026040123456」のように
+    // 途中に別項目を挟んで分断されることがある。英数字だけの断片が
+    // 1〜2行先までにある場合のみ連結する。
+    const hasDelimiterContinuation = /[-/]$/.test(raw);
+    // 請求書番号が「INV-2026」+ 改行 +「0042」のように分かれる場合、
+    // 英字を含む先頭断片の次に数字だけが続くときのみ連結する。
+    const hasBareContinuation =
+      allowNumericContinuation &&
+      /^[A-Za-z][A-Za-z0-9_/-]*\d[A-Za-z0-9_/-]*$/.test(raw) &&
+      raw.length >= 5;
+    if (hasDelimiterContinuation || hasBareContinuation) {
+      const page = lines[index].page || 1;
+      let skipped = 0;
+      for (let offset = 1; offset <= 3 && index + offset < lines.length; offset++) {
+        const candidateLine = lines[index + offset];
+        if ((candidateLine.page || 1) !== page) break;
+        const candidate = normalizeText(candidateLine.text);
+        if (!candidate) continue;
+        const fragment = hasBareContinuation
+          ? candidate.match(/^\d{2,12}$/)?.[0]
+          : candidate.match(/^[A-Za-z0-9][A-Za-z0-9_/-]{2,40}$/)?.[0];
+        if (fragment && /\d/.test(fragment)) {
+          raw += hasBareContinuation && !/[-/]$/.test(raw) ? `-${fragment}` : fragment;
+          sourceLine = candidateLine;
+          break;
+        }
+        // 挟まった行は「支払期限: 2026年4月30日」のようなラベル付き項目に限る。
+        if (!/[:：]/.test(candidate) || skipped >= 2) break;
+        skipped++;
+      }
+    }
     const value = parse ? parse(raw) : normalizeText(raw) || null;
-    if (value) return { value, raw, line: lines[index] };
+    if (value) return { value, raw, line: sourceLine };
     const next = lines[index + 1];
-    if (next) {
+    if (next && (next.page || 1) === (lines[index].page || 1)) {
       const nextValue = parse ? parse(next.text) : normalizeText(next.text) || null;
       if (nextValue) return { value: nextValue, raw: next.text, line: next };
     }
@@ -192,14 +325,80 @@ function findLine(lines: OcrLineData[], test: (text: string) => boolean): OcrLin
   return lines.find((line) => test(normalizeText(line.text)));
 }
 
+const KANA_VOICING_GROUPS = [
+  ["カ", "ガ"],
+  ["キ", "ギ"],
+  ["ク", "グ"],
+  ["ケ", "ゲ"],
+  ["コ", "ゴ"],
+  ["サ", "ザ"],
+  ["シ", "ジ"],
+  ["ス", "ズ"],
+  ["セ", "ゼ"],
+  ["ソ", "ゾ"],
+  ["タ", "ダ"],
+  ["チ", "ヂ"],
+  ["ツ", "ヅ"],
+  ["テ", "デ"],
+  ["ト", "ド"],
+  ["ハ", "バ", "パ"],
+  ["ヒ", "ビ", "ピ"],
+  ["フ", "ブ", "プ"],
+  ["ヘ", "ベ", "ペ"],
+  ["ホ", "ボ", "ポ"],
+];
+const KANA_BASE = new Map<string, string>();
+for (const group of KANA_VOICING_GROUPS) {
+  for (const kana of group) KANA_BASE.set(kana, group[0]);
+}
+
+function correctOcrIssuerKana(value: string): string {
+  return value.replace(
+    /([\u30a1-\u30ff])([\u30a1-\u30ff])([ー-])/g,
+    (match, first: string, second: string, separator: string) => {
+      const base = KANA_BASE.get(first);
+      return base && KANA_BASE.get(second) === base && first !== second
+        ? `${first}${separator}`
+        : match;
+    }
+  );
+}
+
 function extractIssuer(lines: OcrLineData[]): LabelResult {
   const clean = (text: string): string =>
-    normalizeText(text)
+    correctOcrIssuerKana(normalizeText(text, true))
       .replace(/^(発行|発行者|請求元|発行元|御中|殿|様)\s*[:：]?\s*/i, "")
       .replace(/\s*(様|御中|殿|行)$/, "");
-  const named = findLine(lines, (text) =>
-    /(株式会社|合同会社|有限会社|合名会社|個人事業主|事務所|法人)/.test(text)
-  );
+  const isRecipient = (text: string): boolean =>
+    /御中|ご請求先|請求先|請求書宛先|Bill\s*To|宛先|届け先/i.test(text);
+  const looksLikeName = (text: string): boolean =>
+    /株式会社|合同会社|有限会社|合名会社|個人事業主|事務所|法人|Inc\.?|Corp\.?|Ltd\.?/i.test(text);
+
+  for (let index = 0; index < lines.length; index++) {
+    const text = normalizeText(lines[index].text);
+    if (!/(?:請求元|発行元|発行者|差出人|From)/i.test(text)) continue;
+    const inline = text
+      .replace(/請求元|発行元|発行者|差出人|From/gi, " ")
+      .replace(/^[\s/／:：-]+|[\s/／:：-]+$/g, "");
+    if (inline && looksLikeName(inline) && !isRecipient(inline)) {
+      return { value: clean(inline), raw: lines[index].text, line: lines[index] };
+    }
+    for (let offset = 1; offset <= 3 && index + offset < lines.length; offset++) {
+      const candidateLine = lines[index + offset];
+      if ((candidateLine.page || 1) !== (lines[index].page || 1)) break;
+      const candidate = normalizeText(candidateLine.text);
+      if (!candidate || isRecipient(candidate)) continue;
+      if (/^(?:Bill\s*To|ご請求先|請求先|発行日|支払期限|登録番号)/i.test(candidate)) break;
+      if (looksLikeName(candidate)) {
+        return { value: clean(candidate), raw: candidateLine.text, line: candidateLine };
+      }
+    }
+  }
+
+  const named = lines.find((line) => {
+    const text = normalizeText(line.text);
+    return looksLikeName(text) && !isRecipient(text);
+  });
   if (named) return { value: clean(named.text), raw: named.text, line: named };
   const first = lines.slice(0, Math.min(5, lines.length)).find((line) => {
     const text = normalizeText(line.text);
@@ -215,22 +414,137 @@ function extractIssuer(lines: OcrLineData[]): LabelResult {
 }
 
 function extractRegistration(lines: OcrLineData[]): LabelResult {
-  const line = findLine(lines, (text) => /T\d{13}/.test(text) || /登録番号/.test(text));
+  const line = findLine(
+    lines,
+    (text) => parseRegistrationNumberText(text) !== null || /登録番号/.test(text)
+  );
   if (!line) return { value: "", raw: "" };
-  const normalized = normalizeText(line.text);
-  // OCR often misreads the leading T as "1" (T123... -> 1123...).
-  const match = normalized.match(/[T1]\d{13}/);
-  const value = match ? match[0].replace(/^1(?=\d{13}$)/, "T") : "";
+  const value = parseRegistrationNumberText(line.text) || "";
   return { value, raw: line.text, line };
 }
 
 function extractPaymentMethod(lines: OcrLineData[]): LabelResult {
-  const line = findLine(lines, (text) => /振込|口座振替|現金|クレジット|銀行振込|コンビニ/.test(text));
+  const line = findLine(
+    lines,
+    (text) => parsePaymentMethodText(text) !== null
+  );
   if (!line) return { value: "", raw: "" };
-  const normalized = normalizeText(line.text);
+  const normalized = normalizeText(line.text, true);
   const after = normalized.split(":").pop()?.trim() || normalized;
-  const method = after.match(/(振込|口座振替|現金|クレジット|銀行振込|コンビニ)/)?.[1] || "";
+  const method = parsePaymentMethodText(after) || "";
   return { value: method, raw: normalized, line };
+}
+
+function extractTaxAmountTotal(lines: OcrLineData[], maxExclusive = 0): LabelResult {
+  const amounts = new Map<string, { value: string; line: OcrLineData }>();
+  for (let index = 0; index < lines.length; index++) {
+    const normalized = normalizeText(lines[index].text);
+    const rateMatch =
+      normalized.match(/(\d{1,2})\s*[%％め效放]/) ||
+      normalized.match(/税率[^\d]*(\d{1,2})/);
+    if (!rateMatch || !["8", "10"].includes(rateMatch[1])) continue;
+    if (!/(消費税|税額|内税)/.test(normalized) || /小計|税抜|対象|課税/.test(normalized)) continue;
+
+    const rate = `${rateMatch[1]}%`;
+    const matchEnd = (rateMatch.index || 0) + rateMatch[0].length;
+    let amount = parseAmountText(normalized.slice(matchEnd));
+    let sourceLine = lines[index];
+    if (!amount) {
+      const next = lines[index + 1];
+      if (next && (next.page || 1) === (lines[index].page || 1)) {
+        const candidate = normalizeText(next.text);
+        if (/^[¥￥]?\s*\d[\d,.]*\s*円?$/.test(candidate)) {
+          amount = parseAmountText(candidate);
+          sourceLine = next;
+        }
+      }
+    }
+    if (amount) amounts.set(rate, { value: amount, line: sourceLine });
+  }
+  if (amounts.size < 1) return { value: "", raw: "" };
+  const kept = Array.from(amounts.values()).filter(
+    (entry) => !maxExclusive || (Number(entry.value) || 0) < maxExclusive
+  );
+  if (kept.length < 1) return { value: "", raw: "" };
+  const total = kept.reduce((sum, entry) => sum + (Number(entry.value) || 0), 0);
+  if (!Number.isFinite(total) || total <= 0) return { value: "", raw: "" };
+  if (maxExclusive && total >= maxExclusive) return { value: "", raw: "" };
+  const last = kept.at(-1) as { value: string; line: OcrLineData };
+  return { value: String(total), raw: last.line.text, line: last.line };
+}
+
+// 「内消費税等」のように税額ラベルと金額が改行で分かれる表記を拾う。
+// ラベルより後ろに「対象」「小計」「税抜」がある場合は課税ベースなので採用しない。
+function extractIncludedTax(lines: OcrLineData[], maxExclusive = 0): LabelResult {
+  const labelRe = /(?:内消費税(?:等)?|うち消費税|内税|消費税(?:等)?|税額|外税計|税合計)/;
+  const underBound = (amount: string): boolean =>
+    !maxExclusive || (Number(amount) > 0 && Number(amount) < maxExclusive);
+  for (let index = 0; index < lines.length; index++) {
+    const normalized = normalizeText(lines[index].text);
+    const found = normalized.match(labelRe);
+    if (!found || found.index === undefined) continue;
+    const after = normalized.slice(found.index + found[0].length);
+    if (/対象|課税|小計|税抜/.test(after)) continue;
+    const inline = parseTaxAmount(after);
+    if (inline && underBound(inline)) return { value: inline, raw: normalized, line: lines[index] };
+    // 金額が左右カラムに分かれ、税額が数行下に落ちることがある。
+    const page = lines[index].page || 1;
+    for (let offset = 1; offset <= 5 && index + offset < lines.length; offset++) {
+      const candidateLine = lines[index + offset];
+      if ((candidateLine.page || 1) !== page) break;
+      const candidate = normalizeText(candidateLine.text);
+      const match = candidate.match(/^[¥￥]?\s*(\d[\d,.]*)\s*円?\s*[)）]?$/);
+      if (!match) continue;
+      const amount = parseAmountText(match[1]);
+      if (amount && underBound(amount)) return { value: amount, raw: candidate, line: candidateLine };
+    }
+  }
+  return { value: "", raw: "" };
+}
+
+function extractIssueDate(lines: OcrLineData[]): LabelResult {
+  const labeled = readByLabel(
+    lines,
+    [
+      "発行年月日",
+      "ご利用年月日",
+      "取引年月日",
+      "利用日付",
+      "発行日",
+      "利用日",
+      "ご利用日",
+      "買上日",
+      "購入日",
+      "取引日",
+      "日付",
+      "日時",
+      "日",
+    ],
+    parseDateText
+  );
+  if (labeled.value) return labeled;
+
+  const candidates = lines
+    .map((line, index) => {
+      const text = normalizeText(line.text);
+      const value = parseDateText(text);
+      if (!value) return null;
+      const previousLine = index > 0 ? lines[index - 1] : undefined;
+      const previous = previousLine && (previousLine.page || 1) === (line.page || 1)
+        ? normalizeText(previousLine.text)
+        : "";
+      if (/有効期限|賞味期限|消費期限|ポイント.*期限|期限/.test(text) ||
+          /有効期限|賞味期限|消費期限|ポイント.*期限|期限/.test(previous)) {
+        return null;
+      }
+      const labelScore = /発行|利用|買上|購入|取引|日付|日時/.test(text) ? 100 : 0;
+      const startScore = /^(?:\d{2,4}|R\d|令和|平成|昭和)/i.test(text) ? 70 : 40;
+      return { value, line, index, score: labelScore + startScore };
+    })
+    .filter((candidate): candidate is NonNullable<typeof candidate> => candidate !== null)
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+  const best = candidates[0];
+  return best ? { value: best.value, raw: best.line.text, line: best.line } : { value: "", raw: "" };
 }
 
 function extractMultiLine(lines: OcrLineData[], label: string, maxLines: number): LabelResult {
@@ -242,6 +556,7 @@ function extractMultiLine(lines: OcrLineData[], label: string, maxLines: number)
   const parts: string[] = [];
   let cursor = index + 1;
   while (cursor < lines.length && parts.length < maxLines) {
+    if ((lines[cursor].page || 1) !== (lines[index].page || 1)) break;
     const text = normalizeText(lines[cursor].text);
     if (!text || /(発行日|支払期限|小計|消費税|合計|T\d{13}|20\d{2})/.test(text)) break;
     parts.push(text);
@@ -256,11 +571,20 @@ function extractMultiLine(lines: OcrLineData[], label: string, maxLines: number)
 
 function sourcePosition(line: OcrLineData | undefined, pageWidth: number, pageHeight: number): FieldPosition | undefined {
   if (!line) return undefined;
+  const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
+  const width = line.pageWidth && line.pageWidth > 0 ? line.pageWidth : pageWidth;
+  const height = line.pageHeight && line.pageHeight > 0 ? line.pageHeight : pageHeight;
+  const x = Math.min(0.999, clamp01(line.bbox.x0 / Math.max(1, width)));
+  const y = Math.min(0.999, clamp01(line.bbox.y0 / Math.max(1, height)));
+  const x1 = clamp01(line.bbox.x1 / Math.max(1, width));
+  const y1 = clamp01(line.bbox.y1 / Math.max(1, height));
+  const round = (value: number): number => Math.round(value * 10000) / 10000;
   return {
-    x: line.bbox.x0 / pageWidth,
-    y: line.bbox.y0 / pageHeight,
-    w: Math.max(0.001, (line.bbox.x1 - line.bbox.x0) / pageWidth),
-    h: Math.max(0.001, (line.bbox.y1 - line.bbox.y0) / pageHeight),
+    x: round(x),
+    y: round(y),
+    w: round(Math.max(0.001, Math.min(1 - x, x1 - x))),
+    h: round(Math.max(0.001, Math.min(1 - y, y1 - y))),
+    page: Math.max(1, Math.floor(line.page || 1)),
   };
 }
 
@@ -270,14 +594,24 @@ function nearestLine(
   pageWidth: number,
   pageHeight: number
 ): OcrLineData | undefined {
-  const cx = (position.x + position.w / 2) * pageWidth;
-  const cy = (position.y + position.h / 2) * pageHeight;
+  const page = Math.max(1, Math.floor(position.page || 1));
+  const pageLine = lines.find((line) => Math.max(1, Math.floor(line.page || 1)) === page);
+  const targetWidth = pageLine?.pageWidth && pageLine.pageWidth > 0 ? pageLine.pageWidth : pageWidth;
+  const targetHeight = pageLine?.pageHeight && pageLine.pageHeight > 0 ? pageLine.pageHeight : pageHeight;
+  const cx = (position.x + position.w / 2) * targetWidth;
+  const cy = (position.y + position.h / 2) * targetHeight;
   let best: OcrLineData | undefined;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const line of lines) {
+    if (Math.max(1, Math.floor(line.page || 1)) !== page) continue;
+    const linePageWidth = line.pageWidth && line.pageWidth > 0 ? line.pageWidth : pageWidth;
+    const linePageHeight = line.pageHeight && line.pageHeight > 0 ? line.pageHeight : pageHeight;
     const lx = (line.bbox.x0 + line.bbox.x1) / 2;
     const ly = (line.bbox.y0 + line.bbox.y1) / 2;
-    const distance = Math.hypot((lx - cx) / pageWidth, (ly - cy) / pageHeight);
+    const distance = Math.hypot(
+      (lx - cx) / Math.max(1, linePageWidth),
+      (ly - cy) / Math.max(1, linePageHeight)
+    );
     if (distance < bestDistance) {
       bestDistance = distance;
       best = line;
@@ -299,13 +633,13 @@ function parseFieldFromLine(field: InvoiceFieldKey, text: string): string | null
     case "amount":
       return parseAmountText(text);
     case "registrationNumber":
-      return normalizeText(text).match(/T\d{13}/)?.[0] || null;
+      return parseRegistrationNumberText(text);
     case "paymentMethod":
-      return normalizeText(text).match(/(振込|口座振替|現金|クレジット|銀行振込|コンビニ)/)?.[1] || null;
+      return parsePaymentMethodText(text);
     case "docType":
       return text.includes("領収書") ? "receipt" : text.includes("請求書") ? "invoice" : "unknown";
     case "taxIncluded":
-      return text.includes("税込") ? "税込" : text.includes("税抜") ? "税抜" : null;
+      return parseTaxIncludedText(text);
     default:
       return normalizeText(text) || null;
   }
@@ -363,14 +697,36 @@ export function extractFields(
   const sourcePositions: Partial<Record<InvoiceFieldKey, FieldPosition>> = templateResult
     ? templateResult.sourcePositions
     : {};
-  const fullText = normalizeText(lines.map((line) => line.text).join("\n"));
-
   if (fields.docType === "unknown") {
-    fields.docType = fullText.includes("領収書") && !fullText.includes("請求書")
-      ? "receipt"
-      : fullText.includes("請求書")
-        ? "invoice"
-        : "unknown";
+    const hasReceiptTitle = lines.some((line) =>
+      /^(?:納品書[（(]?\s*)?(?:領収書|領収証)|^(?:レシート|レシ-ト|お買上票)/.test(
+        normalizeReceiptTitleVariants(normalizeText(line.text))
+      )
+    );
+    const hasInvoiceTitle = lines.some((line) =>
+      /^(?:INVOICE\s*[/／]?\s*)?(?:ご利用料金)?請求書|^請求明細/.test(normalizeText(line.text))
+    );
+    const looksLikeReceipt = lines.some((line) =>
+      /領収書|領収証|レシ[-ー]?ト|お買上票|ご利用明細/.test(
+        normalizeReceiptTitleVariants(normalizeText(line.text))
+      )
+    );
+    const looksLikeInvoice = lines.some((line) =>
+      /^(?:INVOICE\s*[/／]?\s*)?(?:ご利用料金)?請求書|^請求明細/.test(normalizeText(line.text))
+    );
+    const hasRetailSignals = hasRetailReceiptSignals(lines);
+    fields.docType =
+      hasReceiptTitle && !hasInvoiceTitle
+        ? "receipt"
+        : hasInvoiceTitle
+          ? "invoice"
+          : looksLikeReceipt && !looksLikeInvoice
+            ? "receipt"
+            : looksLikeInvoice
+              ? "invoice"
+              : hasRetailSignals
+                ? "receipt"
+              : "unknown";
     if (fields.docType !== "unknown") confidence.docType = 70;
   }
 
@@ -396,32 +752,42 @@ export function extractFields(
     }
   }
 
-  const invoiceNumber = readByLabel(lines, ["請求書番号", "請求書No", "請求番号", "No."], parseInvoiceNumber);
+  const invoiceNumber = readByLabel(
+    lines,
+    ["請求書番号", "請求書No", "請求番号", "No."],
+    parseInvoiceNumber,
+    false,
+    undefined,
+    true
+  );
   if (!fields.invoiceNumber && invoiceNumber.value) {
     fields.invoiceNumber = invoiceNumber.value;
     confidence.invoiceNumber = 88;
     sourcePositions.invoiceNumber = sourcePosition(invoiceNumber.line, pageWidth, pageHeight);
   }
 
-  const receiptNumber = readByLabel(lines, ["領収書番号", "レシートNo"], parseInvoiceNumber);
+  const receiptNumber = readByLabel(
+    lines,
+    ["領収書番号", "レシートNo"],
+    parseInvoiceNumber,
+    false,
+    undefined,
+    true
+  );
   if (!fields.receiptNumber && receiptNumber.value) {
     fields.receiptNumber = receiptNumber.value;
     confidence.receiptNumber = 88;
     sourcePositions.receiptNumber = sourcePosition(receiptNumber.line, pageWidth, pageHeight);
   }
 
-  const issueDate = readByLabel(lines, ["発行日", "発行年月日", "日付", "日"], parseDateText);
+  const issueDate = extractIssueDate(lines);
   if (!fields.issueDate && issueDate.value) {
     fields.issueDate = issueDate.value;
     confidence.issueDate = issueDate.line ? 92 : 75;
     sourcePositions.issueDate = sourcePosition(issueDate.line, pageWidth, pageHeight);
-  } else if (!fields.issueDate) {
-    const dateLine = findLine(lines, (text) => /^(20\d{2}|令和|平成)/.test(text) && !!parseDateText(text));
-    if (dateLine) {
-      fields.issueDate = parseDateText(dateLine.text) || "";
-      confidence.issueDate = 70;
-      sourcePositions.issueDate = sourcePosition(dateLine, pageWidth, pageHeight);
-    }
+  } else if (fields.issueDate && issueDate.value === fields.issueDate && issueDate.line) {
+    confidence.issueDate = Math.max(confidence.issueDate, 70);
+    sourcePositions.issueDate = sourcePosition(issueDate.line, pageWidth, pageHeight);
   }
 
   const dueDate = readByLabel(lines, ["お支払い期限", "支払期限", "支払期日", "振込期限"], parseDateText);
@@ -438,18 +804,25 @@ export function extractFields(
     sourcePositions.subtotal = sourcePosition(subtotal.line, pageWidth, pageHeight);
   }
 
-  const tax = readByLabel(lines, ["消費税", "税額"], parseTaxAmount);
-  if (!fields.tax && tax.value) {
-    fields.tax = tax.value;
-    confidence.tax = 85;
-    sourcePositions.tax = sourcePosition(tax.line, pageWidth, pageHeight);
-  }
-
-  const total = readByLabel(lines, ["税込合計", "合計（税込）", "お支払合計", "総計", "合計"], parseAmountText);
+  const total = readByLabel(
+    lines,
+    ["税込合計", "合計（税込）", "お支払合計", "総計", "合計", "現計"],
+    parseAmountText,
+    true,
+    isPointOrMembershipLine
+  );
   if (!fields.total && total.value) {
     fields.total = total.value;
     confidence.total = 85;
     sourcePositions.total = sourcePosition(total.line, pageWidth, pageHeight);
+  }
+  if (!fields.total && fields.docType === "receipt") {
+    const receiptTotal = readByLabel(lines, ["金", "計"], parseAmountText, true);
+    if (receiptTotal.value) {
+      fields.total = receiptTotal.value;
+      confidence.total = 65;
+      sourcePositions.total = sourcePosition(receiptTotal.line, pageWidth, pageHeight);
+    }
   }
 
   const registration = extractRegistration(lines);
@@ -463,6 +836,7 @@ export function extractFields(
   if (!fields.total) {
     for (let i = 0; i < lines.length; i++) {
       const text = normalizeText(lines[i].text);
+      if (isPointOrMembershipLine(text)) continue;
       if (/合計|合言|お買上|お会計|ご購入|総額/.test(text)) {
         const v = parseAmountText(text) || (i + 1 < lines.length ? parseAmountText(normalizeText(lines[i + 1].text)) : null);
         if (v) {
@@ -473,12 +847,27 @@ export function extractFields(
       }
     }
   }
+  // 税額は合計金額を上限として検証する（合計より大きい税額は誤読）。
+  const totalNumber = Number(parseAmountText(fields.total) || "0");
+  const upsideBound = Number.isFinite(totalNumber) && totalNumber > 0 ? totalNumber : 0;
+  const taxTotal = extractTaxAmountTotal(lines, upsideBound);
+  const includedTax = taxTotal.value ? { value: "", raw: "" } : extractIncludedTax(lines, upsideBound);
+  const tax = taxTotal.value
+    ? taxTotal
+    : includedTax.value
+      ? includedTax
+      : readByLabel(lines, ["消費税", "税額"], parseTaxAmount);
+  if (!fields.tax && tax.value) {
+    fields.tax = tax.value;
+    confidence.tax = 85;
+    sourcePositions.tax = sourcePosition(tax.line, pageWidth, pageHeight);
+  }
   // 税額フォールバック: 「内消費税等」等の表記ゆれにも対応。
   if (!fields.tax) {
     for (const line of lines) {
       if (/消費税|税額|内税|税等/.test(normalizeText(line.text))) {
         const v = parseTaxAmount(line.text);
-        if (v) {
+        if (v && (!upsideBound || Number(v) < upsideBound)) {
           fields.tax = v;
           confidence.tax = 55;
           break;
@@ -515,16 +904,32 @@ export function extractFields(
     sourcePositions.notes = sourcePosition(notesResult.line, pageWidth, pageHeight);
   }
 
-  const amount = readByLabel(lines, ["金額", "お預かり", "合計"], parseAmountText);
-  if (!fields.amount && amount.value) {
-    fields.amount = amount.value;
-    confidence.amount = 85;
-    sourcePositions.amount = sourcePosition(amount.line, pageWidth, pageHeight);
+  if (!fields.amount && fields.docType === "receipt" && fields.total) {
+    fields.amount = fields.total;
+    confidence.amount = Math.max(confidence.amount, confidence.total);
+    sourcePositions.amount = sourcePositions.total;
+  } else {
+    const amount = readByLabel(lines, ["金額", "合計"], parseAmountText);
+    if (!fields.amount && amount.value) {
+      fields.amount = amount.value;
+      confidence.amount = 85;
+      sourcePositions.amount = sourcePosition(amount.line, pageWidth, pageHeight);
+    }
   }
 
-  const taxIncludedLine = findLine(lines, (text) => text.includes("税込") || text.includes("税抜"));
-  if (!fields.taxIncluded && taxIncludedLine) {
-    fields.taxIncluded = taxIncludedLine.text.includes("税込") ? "税込" : "税抜";
+  let taxIncludedLine = findLine(lines, (text) => parseTaxIncludedText(text) !== null);
+  let taxIncludedValue = taxIncludedLine ? parseTaxIncludedText(taxIncludedLine.text) : null;
+  if (!taxIncludedLine) {
+    taxIncludedLine = findLine(
+      lines,
+      (text) => /(?:\d{1,2})\s*[%％め效放]?\s*(?:税)?\s*(?:対象|对象|課税|课税)/.test(text) && !/外税/.test(text)
+    );
+    if (taxIncludedLine) taxIncludedValue = "税込";
+  }
+  if (!fields.taxIncluded && taxIncludedValue) {
+    fields.taxIncluded = taxIncludedValue;
+  }
+  if (taxIncludedLine && taxIncludedValue) {
     confidence.taxIncluded = 75;
     sourcePositions.taxIncluded = sourcePosition(taxIncludedLine, pageWidth, pageHeight);
   }
@@ -670,7 +1075,17 @@ export function reconcileAmounts(
     }
   }
 
-  // 2) Infer subtotal from detail rows when the sum is fully consistent.
+  // 2) 複数税率の小計を1つしか拾えなかったケースを total - tax で補正する。
+  //    税額が課税ベースに対して妥当な比率のときだけ適用する。
+  if (total > 0 && tax > 0 && subtotal > 0 && subtotal + tax !== total) {
+    const implied = total - tax;
+    const ratio = implied > 0 ? tax / implied : 0;
+    if (implied > subtotal && ratio >= 0.04 && ratio <= 0.15) {
+      setAmount("subtotal", implied);
+    }
+  }
+
+  // 3) Infer subtotal from detail rows when the sum is fully consistent.
   if (detailRows?.length && subtotal <= 0 && !corrected.includes("subtotal")) {
     const sum = detailRows.reduce((acc, row) => acc + amountOf(row.amount), 0);
     if (sum > 0) {
@@ -682,7 +1097,7 @@ export function reconcileAmounts(
     }
   }
 
-  // 3) Derive the missing part when total and one part are present, and the
+  // 4) Derive the missing part when total and one part are present, and the
   //    gap looks like a plausible consumption tax (4%-15% of the base).
   if (total > 0 && subtotal > 0 && tax <= 0 && total > subtotal) {
     const gap = total - subtotal;
@@ -702,20 +1117,65 @@ export function reconcileAmounts(
 }
 
 export function extractTaxBreakdown(lines: OcrLineData[]): TaxBreakdownEntry[] {
-  const out: TaxBreakdownEntry[] = [];
-  const seen = new Set<string>();
-  for (const line of lines) {
-    const normalized = normalizeText(line.text);
-    const rateMatch = normalized.match(/(\d{1,2})\s*[％%]/) || normalized.match(/税率[^\d]*(\d{1,2})/);
+  const direct = new Map<string, string>();
+  const subtotal = new Map<string, string>();
+  const tax = new Map<string, string>();
+  const rateOrder: string[] = [];
+  const amountToken = (text: string): string | null => {
+    const match = normalizeText(text).match(/[¥￥]?\s*(\d[\d,.]*)/);
+    return match ? match[1] : null;
+  };
+
+  for (let index = 0; index < lines.length; index++) {
+    const normalized = normalizeText(lines[index].text);
+    const rateMatch =
+      normalized.match(/(\d{1,2})\s*[%％め效放]/) ||
+      normalized.match(/税率[^\d]*(\d{1,2})/);
     if (!rateMatch) continue;
-    const rate = rateMatch[1] + "%";
-    const amountMatch = normalized.match(/(\d[\d,]*)\s*円?$/);
-    const amount = amountMatch ? amountMatch[1] : "";
+    const rateValue = rateMatch[1];
+    if (rateValue !== "8" && rateValue !== "10") continue;
+    const rate = rateValue + "%";
+    if (!rateOrder.includes(rate)) rateOrder.push(rate);
+
+    const matchIndex = rateMatch.index || 0;
+    const matchEnd = matchIndex + rateMatch[0].length;
+    let amount =
+      amountToken(normalized.slice(matchEnd)) ||
+      amountToken(normalized.slice(0, matchIndex).split(/\s+/).slice(-2).join(" "));
+    if (!amount) {
+      for (let offset = 1; offset <= 2 && index + offset < lines.length; offset++) {
+        const candidate = normalizeText(lines[index + offset].text);
+        if (/(\d{1,2})\s*[%％め效放]/.test(candidate)) break;
+        if (!/^[¥￥]?\s*\d[\d,.]*\s*円?\s*[)）]?$/.test(candidate)) continue;
+        amount = amountToken(candidate);
+        if (amount) break;
+      }
+    }
     if (!amount) continue;
-    const key = rate + ":" + amount;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ rate, amount });
+
+    const isTaxOnly = /内消費税|消費税等|消費税額|税額|内税/.test(normalized) && !/対象|課税|小計|税抜/.test(normalized);
+    const isSubtotal = /小計|税抜/.test(normalized) && !isTaxOnly;
+    if (isTaxOnly) tax.set(rate, amount);
+    else if (isSubtotal) subtotal.set(rate, amount);
+    else if (!direct.has(rate)) direct.set(rate, amount);
+  }
+
+  const out: TaxBreakdownEntry[] = [];
+  for (const rate of rateOrder) {
+    const directAmount = direct.get(rate);
+    if (directAmount) {
+      out.push({ rate, amount: directAmount });
+      continue;
+    }
+    const base = subtotal.get(rate);
+    const taxAmount = tax.get(rate);
+    if (base && taxAmount) {
+      const baseNumber = Number(parseAmountText(base) || "0");
+      const taxNumber = Number(parseAmountText(taxAmount) || "0");
+      if (baseNumber > 0 && taxNumber > 0) out.push({ rate, amount: String(baseNumber + taxNumber) });
+    } else if (base) {
+      out.push({ rate, amount: base });
+    }
   }
   return out.slice(0, 4);
 }

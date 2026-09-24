@@ -1,4 +1,4 @@
-﻿// PaddleOCR (PP-OCRv5) 端内推論。ONNX Runtime Web で動かし、外部送信なし。
+﻿// PaddleOCR (PP-OCRv6) 端内推論。ONNX Runtime Web で動かし、外部送信なし。
 // Tesseract より日本語/感熱紙に強い。det(DB) → crop → rec(CTC)。
 import * as ort from "onnxruntime-web/webgpu";
 import { markPaddleModelReady } from "./ocrSettings";

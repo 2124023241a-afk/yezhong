@@ -36,7 +36,7 @@ export function markPaddleModelReady(): void {
   }
 }
 
-// 高精度エンジンは画像のみ対応（PDF は高速エンジンを使用）。
-export function shouldUseAccurateOcr(isPdf: boolean): boolean {
-  return getOcrEngine() === "accurate" && !isPdf;
+// 高精度エンジンは画像・PDFの両方に対応。
+export function shouldUseAccurateOcr(): boolean {
+  return getOcrEngine() === "accurate";
 }

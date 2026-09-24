@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync, existsSync, readFileSync, readdirSync } from "node
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "node:http";
+import { ACCURACY_FIELDS, fieldMatch, normalizeFieldValue } from "./ocr-metrics.mjs";
 
-// PaddleOCR (PP-OCRv5 ONNX) proof-of-concept on real receipt images.
+// PaddleOCR (PP-OCRv6 ONNX) proof-of-concept on real receipt images.
 // Runs entirely in the browser via onnxruntime-web; compares against ground truth.
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -77,13 +78,6 @@ async function evaluate(send, expression, awaitPromise = false) {
   return typeof raw === "string" ? JSON.parse(raw) : raw;
 }
 
-const normalize = (v) => {
-  const s = String(v ?? "").normalize("NFKC");
-  const m = s.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
-  if (m) return `${m[1]}${m[2].padStart(2, "0")}${m[3].padStart(2, "0")}`;
-  return s.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
-};
-
 async function main() {
   const files = readdirSync(SAMPLES_DIR).filter((f) => /\.(jpe?g|png|pdf)$/i.test(f));
   const labelsPath = join(SAMPLES_DIR, "labels.json");
@@ -93,7 +87,18 @@ async function main() {
   if (limit > 0) entries = entries.slice(0, limit);
   if (!entries.length) { console.error("no labelled images"); process.exit(1); }
   console.log(`PaddleOCR POC over ${entries.length} real documents...`);
-  const stats = { hit: 0, total: 0, fields: {}, blocked: 0, warned: 0, clean: 0 };
+  const stats = {
+    hit: 0,
+    total: 0,
+    fields: {},
+    blocked: 0,
+    warned: 0,
+    clean: 0,
+    sourceTotal: 0,
+    sourceCovered: 0,
+    sourceInvalid: 0,
+    sourceFields: {},
+  };
 
   const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--port", String(DEV_PORT), "--strictPort"], { cwd: ROOT, stdio: "ignore", windowsHide: true });
   const samplesServer = startSamplesServer();
@@ -128,37 +133,78 @@ async function main() {
           const f = new File([blob], "${file}", { type: blob.type || "image/jpeg" });
           const t0 = performance.now();
           const r = await ocrFileDetailed(f, "jpn");
-          const { extractFields } = await import("${BASE_URL}/src/lib/invoice/extractors.ts");
+          const { extractFields, requiredFieldKeys } = await import("${BASE_URL}/src/lib/invoice/extractors.ts");
           const ex = extractFields(r.lines, r.pageWidth, r.pageHeight);
+          const { auditSourceMap } = await import("${BASE_URL}/src/lib/invoice/sourceMap.ts");
+          const requiredSourceFields = requiredFieldKeys(ex.fields.docType);
+          const sourceAudit = auditSourceMap(ex.sourcePositions, requiredSourceFields);
           const { validateInvoice } = await import("${BASE_URL}/src/lib/invoice/fieldValidation.ts");
           const vr = validateInvoice(ex.fields, ex.confidence);
-          return JSON.stringify({ text: r.text, lineCount: r.lines.length, ms: Math.round(performance.now() - t0), fields: ex.fields, vErrors: vr.errors, vWarns: vr.warns });
+          const sourceFields = requiredSourceFields.map((field) => ({
+            field,
+            value: ex.fields[field],
+            position: ex.sourcePositions[field],
+          }));
+          return JSON.stringify({ text: r.text, lineCount: r.lines.length, ms: Math.round(performance.now() - t0), fields: ex.fields, sourceAudit, sourceFields, vErrors: vr.errors, vWarns: vr.warns });
         } catch (e) { return JSON.stringify({ error: String(e && e.message || e) }); }
       })()`, true);
       console.log(`\n===== ${file} (${res.ms || "?"} ms) =====`);
       if (res.error) { console.log("ERROR:", res.error); continue; }
+      for (const entry of res.sourceFields || []) {
+        const field = entry.field;
+        const item = stats.sourceFields[field] || { covered: 0, missing: 0, invalid: 0, present: 0, total: 0 };
+        item.total++;
+        stats.sourceFields[field] = item;
+        if (String(entry.value ?? "").trim() === "") continue;
+        item.present++;
+        stats.sourceTotal++;
+        if (res.sourceAudit?.invalid?.includes(field)) {
+          item.invalid++;
+          stats.sourceInvalid++;
+        } else if (res.sourceAudit?.missing?.includes(field)) {
+          item.missing++;
+        } else {
+          item.covered++;
+          stats.sourceCovered++;
+        }
+      }
+      const missingSourceFields = (res.sourceFields || [])
+        .filter((entry) => String(entry.value ?? "").trim() === "")
+        .map((entry) => entry.field);
+      if (missingSourceFields.length) {
+        console.log(`SOURCE MISSING: ${missingSourceFields.join(", ")}`);
+      }
       if ((res.vErrors || 0) > 0) stats.blocked++; else if ((res.vWarns || 0) > 0) stats.warned++; else stats.clean++;
       const exp = labels[file] || {};
       console.log(res.text || "");
-      for (const key of Object.keys(exp)) {
-        if (key === "docType") continue;
-        const e = normalize(exp[key]);
-        const a = normalize(res.fields?.[key]);
-        if (!e) continue;
+      for (const key of ACCURACY_FIELDS) {
+        if (!(key in exp)) continue;
+        const expected = normalizeFieldValue(key, exp[key]);
+        if (!expected) continue;
+        const verdict = fieldMatch(key, exp[key], res.fields?.[key]);
+        stats.fields[key] = stats.fields[key] || { hit: 0, close: 0, miss: 0, empty: 0, extra: 0 };
+        stats.fields[key][verdict]++;
+        if (verdict === "hit" || verdict === "close") stats.hit++;
         stats.total++;
-        const ok = e === a || (a && e.includes(a)) || (a && a.includes(e));
-        if (ok) stats.hit++;
-        stats.fields[key] = stats.fields[key] || { hit: 0, total: 0 };
-        stats.fields[key].total++;
-        if (ok) stats.fields[key].hit++;
-        console.log(`${ok ? "HIT " : "MISS"} ${key}: expected="${exp[key]}" actual="${res.fields?.[key] ?? ""}"`);
+        const mark = verdict === "hit" ? "HIT  " : verdict === "close" ? "CLOSE" : "MISS ";
+        console.log(`${mark} ${key}: expected="${exp[key]}" actual="${res.fields?.[key] ?? ""}"`);
       }
     }
     console.log("\n===== FIELD ACCURACY (real receipts, PaddleOCR) =====");
-    for (const [k, v] of Object.entries(stats.fields)) {
-      console.log(`  ${k.padEnd(20)} ${v.hit}/${v.total} = ${Math.round((v.hit / v.total) * 100)}%`);
+    for (const field of ACCURACY_FIELDS) {
+      const v = stats.fields[field];
+      if (!v) continue;
+      const judged = v.hit + v.close + v.miss;
+      const rate = judged ? Math.round(((v.hit + v.close) / judged) * 100) : 0;
+      console.log(`  ${field.padEnd(20)} exact=${v.hit} close=${v.close} miss=${v.miss} empty=${v.empty} accuracy=${rate}%`);
     }
-    console.log(`\nOVERALL: ${stats.hit}/${stats.total} = ${stats.total ? Math.round((stats.hit / stats.total) * 100) : 0}%`);
+    console.log(`\nOVERALL: ${stats.hit}/${stats.total} = ${stats.total ? Math.round((stats.hit / stats.total) * 100) : 0}% (exact+close over labelled non-empty fields)`);
+    console.log(`SOURCE MAP COVERAGE: ${stats.sourceCovered}/${stats.sourceTotal} = ${stats.sourceTotal ? Math.round((stats.sourceCovered / stats.sourceTotal) * 100) : 0}% (missingCoord=${stats.sourceTotal - stats.sourceCovered - stats.sourceInvalid}, invalid=${stats.sourceInvalid})`);
+    for (const [field, value] of Object.entries(stats.sourceFields)) {
+      const percentage = value.present ? Math.round((value.covered / value.present) * 100) : 0;
+      const presence = value.total ? Math.round((value.present / value.total) * 100) : 0;
+      console.log(`  ${field.padEnd(20)} ${value.covered}/${value.present} = ${percentage}% (presence=${value.present}/${value.total} ${presence}%, missingCoord=${value.missing}, invalid=${value.invalid})`);
+    }
     console.log(`VALIDATION GATE: error-blocked=${stats.blocked} warn=${stats.warned} clean=${stats.clean}`);
     ws.close();
   } catch (e) {

@@ -5,6 +5,7 @@ import qpdfWasmUrl from "qpdf-wasm/qpdf.wasm?url";
 import type { OcrLineData } from "../lib/invoice/types";
 import type { Worker as TesseractWorker } from "tesseract.js";
 import { DEFAULT_OCR_LANGS } from "../lib/ocr";
+import { mergePaddlePageResults, type PaddleOcrPage } from "../lib/ocrPages";
 import { shouldUseAccurateOcr } from "../lib/ocrSettings";
 import { sanitizeCssValue } from "../lib/css";
 import {
@@ -276,6 +277,25 @@ export async function pdfToImages(file: File): Promise<{ dataUrl: string; index:
   return res;
 }
 
+export async function pdfPageToImageDataUrl(file: File, pageNumber: number): Promise<string> {
+  const pdfjsLib = await getPdfJs();
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  if (pdf.numPages > MAX_PDF_PAGES) throw new Error(PAGE_LIMIT_ERROR);
+  if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pdf.numPages) {
+    throw new Error("PDF page is out of range");
+  }
+  const page = await pdf.getPage(pageNumber);
+  const base = page.getViewport({ scale: 1 });
+  const scale = Math.min(2, Math.sqrt(MAX_IMAGE_PIXELS / Math.max(1, base.width * base.height)));
+  if (scale < 1) throw new Error(IMAGE_SIZE_ERROR);
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  await page.render({ canvas, viewport }).promise;
+  return canvas.toDataURL("image/png");
+}
+
 export function convertImage(file: File, fmt: "png" | "jpeg" | "webp" | "bmp"): Promise<string>{
   return new Promise((resolve, reject) =>{
     const img = new Image(); img.onload = () =>{
@@ -319,6 +339,7 @@ export interface OcrDetailedResult {
   lines: OcrLineData[];
   pageWidth: number;
   pageHeight: number;
+  previewDataUrl?: string;
   quality?: { dark: boolean; bright: boolean; lowDetail: boolean };
 }
 
@@ -384,23 +405,34 @@ export async function ocrFileDetailed(
   onProgress?: (m: { status: string; progress: number }) => void
 ): Promise<OcrDetailedResult> {
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-  // 高精度エンジン（PaddleOCR PP-OCRv5, 端内）。画像のみ。失敗時は Tesseract へ回退。
-  if (shouldUseAccurateOcr(isPdf)) {
+  // 高精度エンジン（PaddleOCR PP-OCRv6, 端内）。画像・PDF対応。失敗時は Tesseract へ回退。
+  if (shouldUseAccurateOcr()) {
     try {
       const { runPaddleOcr } = await import("../lib/ocrPaddle");
-      const dataUrl = await readDataUrl(file);
-      const size = await loadImageSize(dataUrl);
-      if (imageTooLarge(size.width, size.height)) throw new Error(IMAGE_SIZE_ERROR);
-      const r = await runPaddleOcr(dataUrl, onProgress);
+      const sourcePages = isPdf
+        ? await pdfToImages(file)
+        : [{ dataUrl: await readDataUrl(file), index: 0 }];
+      const pages: PaddleOcrPage[] = [];
+      for (let i = 0; i < sourcePages.length; i++) {
+        const source = sourcePages[i];
+        onProgress?.({ status: "recognizing text", progress: i / sourcePages.length });
+        const size = await loadImageSize(source.dataUrl);
+        if (imageTooLarge(size.width, size.height)) throw new Error(IMAGE_SIZE_ERROR);
+        const result = await runPaddleOcr(source.dataUrl, onProgress);
+        pages.push({
+          page: i + 1,
+          width: size.width,
+          height: size.height,
+          text: result.text,
+          lines: result.lines,
+        });
+        onProgress?.({ status: "recognizing text", progress: (i + 1) / sourcePages.length });
+      }
+      const merged = mergePaddlePageResults(pages);
       return {
-        text: r.text,
-        lines: r.lines.map((l) => {
-          const bbox = { x0: l.bbox.x, y0: l.bbox.y, x1: l.bbox.x + l.bbox.w, y1: l.bbox.y + l.bbox.h };
-          const confidence = Math.round((l.score || 0) * 100);
-          return { text: l.text, confidence, bbox, page: 0, words: [{ text: l.text, confidence, bbox }] };
-        }),
-        pageWidth: size.width,
-        pageHeight: size.height,
+        ...merged,
+        previewDataUrl: sourcePages[0]?.dataUrl,
+        quality: sourcePages[0] ? await detectImageQuality(sourcePages[0].dataUrl) : undefined,
       };
     } catch (err) {
       console.warn("PaddleOCRに失敗。Tesseractへフォールバックします。", err);
@@ -441,6 +473,8 @@ export async function ocrFileDetailed(
               confidence: line.confidence,
               bbox: line.bbox,
               page: i + 1,
+              pageWidth: images[i]?.width,
+              pageHeight: images[i]?.height,
               words: (line.words || []).map((word: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }) => ({
                 text: word.text,
                 confidence: word.confidence,
@@ -456,6 +490,7 @@ export async function ocrFileDetailed(
       lines,
       pageWidth: images[0]?.width || 0,
       pageHeight: images[0]?.height || 0,
+      previewDataUrl: images[0]?.dataUrl,
       quality,
     };
   } catch (e) {

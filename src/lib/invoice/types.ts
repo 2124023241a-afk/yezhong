@@ -33,6 +33,8 @@ export interface OcrLineData {
   confidence: number;
   bbox: { x0: number; y0: number; x1: number; y1: number };
   page: number;
+  pageWidth?: number;
+  pageHeight?: number;
   words?: OcrWordData[];
 }
 
@@ -55,6 +57,19 @@ export interface TaxBreakdownEntry {
   amount: string;
 }
 
+export interface InvoiceAuditEvent {
+  hash: string;
+  prevHash: string;
+  contentHash: string;
+  ts: string;
+  op: string;
+  /** 操作者（入力者）の表示名。v3 以降のイベントで記録する。未設定なら undefined。 */
+  operator?: string;
+  /** 操作時点の権限（admin / staff）。端末内の運用ルール。 */
+  operatorRole?: string;
+  version?: 1 | 2 | 3;
+}
+
 export interface LayoutFingerprint {
   pageWidth: number;
   pageHeight: number;
@@ -69,6 +84,7 @@ export interface FieldPosition {
   y: number;
   w: number;
   h: number;
+  page?: number;
 }
 
 export interface InvoiceTemplate {
@@ -96,13 +112,21 @@ export interface InvoiceItem {
   templateId?: string;
   error?: string;
   previewDataUrl?: string;
+  /** 原票ファイルの SHA-256（読み込み時に算出。算出できない環境では未設定）。 */
+  sourceFileHash?: string;
+  /** 原票ファイルのサイズ（bytes）と MIME タイプ。 */
+  sourceFileSize?: number;
+  sourceFileMime?: string;
   correctedAt?: string;
   fingerprint?: LayoutFingerprint;
   sourcePositions?: Partial<Record<InvoiceFieldKey, FieldPosition>>;
   paymentStatus?: "unpaid" | "paid";
   paidDate?: string;
   paidSource?: string;
-  audit?: { hash: string; prevHash: string; contentHash: string; ts: string; op: string };
+  /** 論理削除（ゴミ箱）日時。設定された項目は台帳・集計・書き出しから除外し、記録は保持する。 */
+  deletedAt?: string;
+  audit?: InvoiceAuditEvent;
+  auditEvents?: InvoiceAuditEvent[];
   issuerMasterApplied?: InvoiceFieldKey[];
   qualityHint?: string;
   detailRows?: InvoiceDetailRow[];
