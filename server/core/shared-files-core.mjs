@@ -1,4 +1,5 @@
 import { createRateLimiter, parseJsonBody } from "./http-core.mjs";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 export const SHARED_FILES_MAX_BODY_BYTES = 16 * 1024 * 1024;
 export const SHARED_FILES_MAX_NAME = 200;
@@ -8,7 +9,8 @@ export function sharedFilesConfigured() {
   return !!process.env.SUPABASE_URL
     && !!process.env.SUPABASE_SERVICE_ROLE_KEY
     && !!process.env.SUPABASE_SHARED_FILES_TABLE
-    && !!process.env.SUPABASE_SHARED_FILES_BUCKET;
+    && !!process.env.SUPABASE_SHARED_FILES_BUCKET
+    && !!process.env.SUPABASE_SHARED_FILES_ACCESS_KEY;
 }
 
 function sanitizeGroup(value) {
@@ -150,14 +152,23 @@ export async function listSharedFiles(company, department) {
   }
 }
 
-export async function downloadSharedFile(id) {
+export async function downloadSharedFile(id, company, department) {
   const fileId = typeof id === "string" ? id.trim().slice(0, 120) : "";
-  if (!fileId) {
-    return { status: 400, json: { ok: false, error: "id is required" } };
+  const companyText = sanitizeGroup(company);
+  const departmentText = sanitizeGroup(department);
+  if (!fileId || !companyText || !departmentText) {
+    return { status: 400, json: { ok: false, error: "id, company and department are required" } };
   }
   const table = process.env.SUPABASE_SHARED_FILES_TABLE;
+  const params = new URLSearchParams({
+    id: `eq.${fileId}`,
+    company: `eq.${companyText}`,
+    department: `eq.${departmentText}`,
+    select: "*",
+    limit: "1",
+  });
   try {
-    const res = await supabaseFetch(`/rest/v1/${table}?id=eq.${encodeURIComponent(fileId)}&select=*&limit=1`);
+    const res = await supabaseFetch(`/rest/v1/${table}?${params.toString()}`);
     const rows = await res.json().catch(() => []);
     const row = Array.isArray(rows) ? rows[0] : null;
     if (!row || !row.storage_path) {
@@ -189,23 +200,33 @@ export async function downloadSharedFile(id) {
   }
 }
 
-export async function deleteSharedFile(id, queryDid = "") {
+export async function deleteSharedFile(id, queryDid = "", company, department) {
   const fileId = typeof id === "string" ? id.trim().slice(0, 120) : "";
-  if (!fileId) {
-    return { status: 400, json: { ok: false, error: "id is required" } };
+  const companyText = sanitizeGroup(company);
+  const departmentText = sanitizeGroup(department);
+  if (!fileId || !companyText || !departmentText) {
+    return { status: 400, json: { ok: false, error: "id, company and department are required" } };
   }
   const table = process.env.SUPABASE_SHARED_FILES_TABLE;
   const bucket = process.env.SUPABASE_SHARED_FILES_BUCKET;
+  const params = new URLSearchParams({
+    id: `eq.${fileId}`,
+    company: `eq.${companyText}`,
+    department: `eq.${departmentText}`,
+    select: "storage_path,audit_log",
+    limit: "1",
+  });
   try {
-    const res = await supabaseFetch(`/rest/v1/${table}?id=eq.${encodeURIComponent(fileId)}&select=storage_path,audit_log&limit=1`);
+    const res = await supabaseFetch(`/rest/v1/${table}?${params.toString()}`);
     const rows = await res.json().catch(() => []);
     const row = Array.isArray(rows) ? rows[0] : null;
-    if (row && row.storage_path) {
-      try {
-        await supabaseFetch(`/storage/v1/object/${bucket}/${row.storage_path}`, { method: "DELETE" });
-      } catch {
-        // Object may already be gone; continue removing the row.
-      }
+    if (!row || !row.storage_path) {
+      return { status: 404, json: { ok: false, error: "File not found" } };
+    }
+    try {
+      await supabaseFetch(`/storage/v1/object/${bucket}/${row.storage_path}`, { method: "DELETE" });
+    } catch {
+      // Object may already be gone; continue removing the row.
     }
     const actor = typeof queryDid === "string" ? queryDid.trim().slice(0, 120) : "";
     const audit = Array.isArray(row?.audit_log) ? [...row.audit_log] : [];
@@ -228,19 +249,38 @@ function sharedFilesAccessKey() {
     : "";
 }
 
-export async function processSharedFilesRequest({ method, body = null, query = {} }) {
+function headerValue(headers, name) {
+  if (!headers) return "";
+  if (typeof headers.get === "function") {
+    const value = headers.get(name);
+    return value == null ? "" : String(value).trim();
+  }
+  const lowerName = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() !== lowerName) continue;
+    if (Array.isArray(value)) return value.length ? String(value[0]).trim() : "";
+    return value == null ? "" : String(value).trim();
+  }
+  return "";
+}
+
+function sharedFilesAccessKeyMatches(provided, expected) {
+  if (!provided || !expected) return false;
+  const providedHash = createHash("sha256").update(provided).digest();
+  const expectedHash = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(providedHash, expectedHash);
+}
+
+export async function processSharedFilesRequest({ method, body = null, query = {}, headers = null }) {
   if (!sharedFilesConfigured()) {
     return { status: 200, json: { ok: true, disabled: true } };
   }
-  // Optional access key: when configured, every request must present a
-  // matching key. This provides a lightweight gate on top of the
-  // company/department namespace for deployments that want one.
+  // Every request must present the configured access key in addition to the
+  // company/department namespace.
   const accessKey = sharedFilesAccessKey();
-  if (accessKey) {
-    const presented = typeof query.key === "string" ? query.key : "";
-    if (!presented || presented !== accessKey) {
-      return { status: 401, json: { ok: false, error: "Invalid or missing access key" } };
-    }
+  const presented = headerValue(headers, "x-shared-files-key").slice(0, 4096);
+  if (!sharedFilesAccessKeyMatches(presented, accessKey)) {
+    return { status: 401, json: { ok: false, error: "Invalid or missing access key" } };
   }
   if (method === "POST") {
     return uploadSharedFile(body || {});
@@ -248,12 +288,17 @@ export async function processSharedFilesRequest({ method, body = null, query = {
   if (method === "GET") {
     const action = typeof query.action === "string" ? query.action : "list";
     if (action === "download") {
-      return downloadSharedFile(query.id);
+      return downloadSharedFile(query.id, query.company, query.department);
     }
     return listSharedFiles(query.company, query.department);
   }
   if (method === "DELETE") {
-    return deleteSharedFile(query.id, typeof query.did === "string" ? query.did : "");
+    return deleteSharedFile(
+      query.id,
+      typeof query.did === "string" ? query.did : "",
+      query.company,
+      query.department,
+    );
   }
   return { status: 405, json: { ok: false, error: "Method not allowed" } };
 }

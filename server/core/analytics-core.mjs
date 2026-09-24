@@ -1,4 +1,5 @@
 import { createRateLimiter, parseJsonBody } from "./http-core.mjs";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 export const ANALYTICS_MAX_BODY_BYTES = 65536;
 
@@ -62,6 +63,35 @@ function analyticsBackend() {
   if (supabaseAnalyticsConfigured()) return "supabase";
   if (analyticsFilePath()) return "file";
   return "none";
+}
+
+function headerValue(headers, name) {
+  if (!headers) return "";
+  if (typeof headers.get === "function") {
+    const value = headers.get(name);
+    return value == null ? "" : String(value).trim();
+  }
+  const lowerName = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() !== lowerName) continue;
+    if (Array.isArray(value)) return value.length ? String(value[0]).trim() : "";
+    return value == null ? "" : String(value).trim();
+  }
+  return "";
+}
+
+export function analyticsAdminToken(headers) {
+  const authorization = headerValue(headers, "authorization");
+  const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
+  if (bearer) return bearer[1].trim().slice(0, 4096);
+  return headerValue(headers, "x-analytics-token").slice(0, 4096);
+}
+
+function analyticsTokenMatches(provided, expected) {
+  if (!provided || !expected) return false;
+  const providedHash = createHash("sha256").update(provided).digest();
+  const expectedHash = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(providedHash, expectedHash);
 }
 
 export function analyticsConfigured() {
@@ -197,7 +227,7 @@ export async function readAnalyticsEvents() {
   return [];
 }
 
-export async function processAnalyticsRequest({ method, body = null, token = "" }) {
+export async function processAnalyticsRequest({ method, body = null, headers = null }) {
   if (!analyticsConfigured()) {
     return { status: 200, json: { ok: true, disabled: true } };
   }
@@ -225,7 +255,7 @@ export async function processAnalyticsRequest({ method, body = null, token = "" 
   }
   if (method === "GET") {
     const adminToken = process.env.ANALYTICS_ADMIN_TOKEN;
-    if (!adminToken || token !== adminToken) {
+    if (!analyticsTokenMatches(analyticsAdminToken(headers), adminToken)) {
       return { status: 401, json: { ok: false, error: "Unauthorized" } };
     }
     try {

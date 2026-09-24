@@ -36,9 +36,14 @@ async function handle(request, method) {
     id: url.searchParams.get("id") || "",
     company: url.searchParams.get("company") || "",
     department: url.searchParams.get("department") || "",
-    key: url.searchParams.get("key") || "",
+    did: url.searchParams.get("did") || "",
   };
-  const result = await processSharedFilesRequest({ method, body, query });
+  const result = await processSharedFilesRequest({
+    method,
+    body,
+    query,
+    headers: request.headers,
+  });
   return json(result.status, result.json);
 }
 

@@ -28,8 +28,10 @@ export async function handler(event) {
     }
     body = parsed.body;
   }
-  const params = new URLSearchParams(event.queryStringParameters || {});
-  const token = params.get("token") || "";
-  const result = await processAnalyticsRequest({ method, body, token });
+  const result = await processAnalyticsRequest({
+    method,
+    body,
+    headers: event.headers,
+  });
   return json(result.status, result.json);
 }

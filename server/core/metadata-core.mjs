@@ -1,17 +1,22 @@
+import { createHash } from "node:crypto";
 import { createRateLimiter, parseJsonBody } from "./http-core.mjs";
 
 export const METADATA_MAX_BODY_BYTES = 32768;
+export const METADATA_DELETE_TOKEN_HEADER = "x-metadata-delete-token";
 export const METADATA_ALLOWED_KEYS = new Set([
   "id",
   "schemaVersion",
   "appVersion",
   "installId",
+  "deleteToken",
   "createdAt",
   "fingerprint",
   "correctionFields",
   "formatChanges",
   "industry",
 ]);
+
+const METADATA_DELETE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 
 export function metadataConfigured() {
   return process.env.METADATA_ENABLED === "1"
@@ -20,11 +25,35 @@ export function metadataConfigured() {
     && !!process.env.SUPABASE_METADATA_TABLE;
 }
 
+function normalizeInstallId(value) {
+  if (typeof value !== "string") return "";
+  const installId = value.trim();
+  return installId.length <= 120 && installId.startsWith("install-") ? installId : "";
+}
+
+function normalizeDeleteToken(value) {
+  if (typeof value !== "string") return "";
+  const token = value.trim();
+  return METADATA_DELETE_TOKEN_PATTERN.test(token) ? token : "";
+}
+
+export function metadataDeleteTokenHash(installId, deleteToken) {
+  const normalizedInstallId = normalizeInstallId(installId);
+  const normalizedToken = normalizeDeleteToken(deleteToken);
+  if (!normalizedInstallId || !normalizedToken) return "";
+  return createHash("sha256")
+    .update(`metadata-delete-v1\0${normalizedInstallId}\0${normalizedToken}`, "utf8")
+    .digest("hex");
+}
+
 export function sanitizeMetadata(record) {
   if (!record || typeof record !== "object") return null;
   for (const key of Object.keys(record)) {
     if (!METADATA_ALLOWED_KEYS.has(key)) return null;
   }
+  const installId = normalizeInstallId(record.installId);
+  const deleteTokenHash = metadataDeleteTokenHash(installId, record.deleteToken);
+  if (!installId || !deleteTokenHash) return null;
   const fingerprint = record.fingerprint;
   if (!fingerprint || typeof fingerprint !== "object") return null;
   if (typeof fingerprint.pageWidth !== "number" || typeof fingerprint.pageHeight !== "number") return null;
@@ -33,7 +62,8 @@ export function sanitizeMetadata(record) {
     id: typeof record.id === "string" ? record.id.slice(0, 80) : `meta-${Date.now()}`,
     schema_version: Number(record.schemaVersion) || 1,
     app_version: typeof record.appVersion === "string" ? record.appVersion.slice(0, 80) : "invoice",
-    install_id: typeof record.installId === "string" ? record.installId.slice(0, 120) : "unknown",
+    install_id: installId,
+    delete_token_hash: deleteTokenHash,
     created_at: typeof record.createdAt === "string" ? record.createdAt.slice(0, 80) : new Date().toISOString(),
     fingerprint: {
       pageWidth: fingerprint.pageWidth,
@@ -70,11 +100,13 @@ export async function writeMetadata(record) {
   return res.ok;
 }
 
-export async function deleteMetadata(installId) {
+export async function deleteMetadata(installId, deleteToken) {
   const base = process.env.SUPABASE_URL.replace(/\/+$/, "");
   const table = process.env.SUPABASE_METADATA_TABLE;
+  const deleteTokenHash = metadataDeleteTokenHash(installId, deleteToken);
+  if (!deleteTokenHash) return false;
   const res = await fetch(
-    `${base}/rest/v1/${table}?install_id=eq.${encodeURIComponent(installId)}`,
+    `${base}/rest/v1/${table}?install_id=eq.${encodeURIComponent(installId)}&delete_token_hash=eq.${deleteTokenHash}`,
     {
       method: "DELETE",
       headers: {
@@ -87,16 +119,25 @@ export async function deleteMetadata(installId) {
   return res.ok;
 }
 
-export async function processMetadataRequest({ method, body = null, installId = "" }) {
+export async function processMetadataRequest({
+  method,
+  body = null,
+  installId = "",
+  deleteToken = "",
+}) {
   if (!metadataConfigured()) {
     return { status: 200, json: { ok: true, disabled: true } };
   }
   if (method === "DELETE") {
-    if (!installId || installId.length > 120 || !installId.startsWith("install-")) {
+    const normalizedInstallId = normalizeInstallId(installId);
+    if (!normalizedInstallId) {
       return { status: 400, json: { ok: false, error: "installId is required" } };
     }
+    if (!normalizeDeleteToken(deleteToken)) {
+      return { status: 401, json: { ok: false, error: "Metadata delete token is required" } };
+    }
     try {
-      const ok = await deleteMetadata(installId);
+      const ok = await deleteMetadata(normalizedInstallId, deleteToken);
       return ok
         ? { status: 200, json: { ok: true } }
         : { status: 502, json: { ok: false, error: "Metadata store rejected the delete" } };

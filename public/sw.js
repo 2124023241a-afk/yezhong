@@ -34,6 +34,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  if (url.pathname.startsWith("/api/")) return;
 
   // Navigation: network-first so builds always serve the latest index.html
   if (req.mode === "navigate") {

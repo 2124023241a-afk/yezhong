@@ -10,14 +10,20 @@ export function listSharedFiles(
   department: string
 ): Promise<{ status: number; json: Record<string, unknown> }>;
 export function downloadSharedFile(
-  id: string
+  id: string,
+  company: string,
+  department: string
 ): Promise<{ status: number; json: Record<string, unknown> }>;
 export function deleteSharedFile(
-  id: string
+  id: string,
+  queryDid?: string,
+  company?: string,
+  department?: string
 ): Promise<{ status: number; json: Record<string, unknown> }>;
 export function processSharedFilesRequest(input: {
   method: string;
   body?: Record<string, unknown> | null;
   query?: Record<string, string>;
+  headers?: Headers | Record<string, string | string[] | undefined> | null;
 }): Promise<{ status: number; json: Record<string, unknown> }>;
 export { createRateLimiter, parseJsonBody } from "./http-core.mjs";

@@ -73,15 +73,14 @@ function accessKey(): string {
   }
 }
 
-function withKey(params: URLSearchParams): URLSearchParams {
+function accessHeaders(extra: Record<string, string> = {}): Record<string, string> {
   const key = accessKey();
-  if (key) params.set("key", key);
-  return params;
+  return key ? { ...extra, "X-Shared-Files-Key": key } : extra;
 }
 
 export function listSharedFiles(company: string, department: string): Promise<SharedFileResult> {
-  const params = withKey(new URLSearchParams({ company, department }));
-  return request(`/api/shared-files?${params.toString()}`);
+  const params = new URLSearchParams({ company, department });
+  return request(`/api/shared-files?${params.toString()}`, { headers: accessHeaders() });
 }
 
 export function uploadSharedFile(company: string, department: string, fileName: string, mimeType: string, data: Uint8Array): Promise<SharedFileResult> {
@@ -90,10 +89,9 @@ export function uploadSharedFile(company: string, department: string, fileName: 
   for (let i = 0; i < bytes.length; i += 0x8000) {
     dataBase64 += String.fromCharCode(...bytes.slice(i, i + 0x8000));
   }
-  const params = withKey(new URLSearchParams());
-  return request(`/api/shared-files?${params.toString()}`, {
+  return request("/api/shared-files", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: accessHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({
       company,
       department,
@@ -111,19 +109,22 @@ export function uploadSharedFile(company: string, department: string, fileName: 
   });
 }
 
-export function downloadSharedFile(id: string): Promise<SharedFileResult> {
-  const params = withKey(new URLSearchParams({ action: "download", id }));
-  return request(`/api/shared-files?${params.toString()}`);
+export function downloadSharedFile(id: string, company: string, department: string): Promise<SharedFileResult> {
+  const params = new URLSearchParams({ action: "download", id, company, department });
+  return request(`/api/shared-files?${params.toString()}`, { headers: accessHeaders() });
 }
 
-export function deleteSharedFile(id: string): Promise<SharedFileResult> {
-  const params = withKey(new URLSearchParams({ id }));
+export function deleteSharedFile(id: string, company: string, department: string): Promise<SharedFileResult> {
+  const params = new URLSearchParams({ id, company, department });
   try {
     params.set("did", localStorage.getItem("ft-analytics-did") || "");
   } catch {
     // ignore
   }
-  return request(`/api/shared-files?${params.toString()}`, { method: "DELETE" });
+  return request(`/api/shared-files?${params.toString()}`, {
+    method: "DELETE",
+    headers: accessHeaders(),
+  });
 }
 
 export function formatFileSize(bytes: number): string {

@@ -38,8 +38,13 @@ export async function handler(event) {
     id: url.searchParams.get("id") || (event.queryStringParameters || {}).id || "",
     company: url.searchParams.get("company") || (event.queryStringParameters || {}).company || "",
     department: url.searchParams.get("department") || (event.queryStringParameters || {}).department || "",
-    key: url.searchParams.get("key") || (event.queryStringParameters || {}).key || "",
+    did: url.searchParams.get("did") || (event.queryStringParameters || {}).did || "",
   };
-  const result = await processSharedFilesRequest({ method, body, query });
+  const result = await processSharedFilesRequest({
+    method,
+    body,
+    query,
+    headers: event.headers,
+  });
   return json(result.status, result.json);
 }

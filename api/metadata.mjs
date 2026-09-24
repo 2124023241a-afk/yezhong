@@ -31,7 +31,8 @@ async function handle(request, method) {
   }
   const url = new URL(request.url);
   const installId = url.searchParams.get("installId") || "";
-  const result = await processMetadataRequest({ method, body, installId });
+  const deleteToken = request.headers.get("x-metadata-delete-token") || "";
+  const result = await processMetadataRequest({ method, body, installId, deleteToken });
   return json(result.status, result.json);
 }
 

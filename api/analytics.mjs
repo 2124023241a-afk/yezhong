@@ -29,9 +29,11 @@ async function handle(request, method) {
     }
     body = parsed.body;
   }
-  const url = new URL(request.url);
-  const token = url.searchParams.get("token") || "";
-  const result = await processAnalyticsRequest({ method, body, token });
+  const result = await processAnalyticsRequest({
+    method,
+    body,
+    headers: request.headers,
+  });
   return json(result.status, result.json);
 }
 

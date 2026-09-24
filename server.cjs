@@ -140,9 +140,11 @@ async function handleAnalytics(req, res) {
     }
     body = parsed.body;
   }
-  const url = new URL(req.url, "http://localhost");
-  const token = url.searchParams.get("token") || "";
-  const result = await core.processAnalyticsRequest({ method: req.method, body, token });
+  const result = await core.processAnalyticsRequest({
+    method: req.method,
+    body,
+    headers: req.headers,
+  });
   sendJson(res, result.status, result.json);
 }
 
@@ -175,7 +177,9 @@ async function handleMetadata(req, res) {
   }
   const url = new URL(req.url, "http://localhost");
   const installId = url.searchParams.get("installId") || "";
-  const result = await core.processMetadataRequest({ method: req.method, body, installId });
+  const deleteTokenHeader = req.headers["x-metadata-delete-token"];
+  const deleteToken = Array.isArray(deleteTokenHeader) ? deleteTokenHeader[0] || "" : deleteTokenHeader || "";
+  const result = await core.processMetadataRequest({ method: req.method, body, installId, deleteToken });
   sendJson(res, result.status, result.json);
 }
 
@@ -218,9 +222,14 @@ async function handleSharedFiles(req, res) {
     id: url.searchParams.get("id") || "",
     company: url.searchParams.get("company") || "",
     department: url.searchParams.get("department") || "",
-    key: url.searchParams.get("key") || "",
+    did: url.searchParams.get("did") || "",
   };
-  const result = await core.processSharedFilesRequest({ method: req.method, body, query });
+  const result = await core.processSharedFilesRequest({
+    method: req.method,
+    body,
+    query,
+    headers: req.headers,
+  });
   sendJson(res, result.status, result.json);
 }
 

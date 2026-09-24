@@ -13,6 +13,7 @@ export interface MetadataRecord {
   schemaVersion: number;
   appVersion: string;
   installId: string;
+  deleteToken: string;
   createdAt: string;
   fingerprint: MetadataFingerprint;
   correctionFields: string[];
@@ -25,6 +26,7 @@ const ALLOWED_KEYS = new Set([
   "schemaVersion",
   "appVersion",
   "installId",
+  "deleteToken",
   "createdAt",
   "fingerprint",
   "correctionFields",
@@ -56,6 +58,8 @@ export function sanitizeMetadataPayload(input: unknown): MetadataRecord | null {
   if (!fingerprint || typeof fingerprint !== "object") return null;
   if (typeof fingerprint.pageWidth !== "number" || typeof fingerprint.pageHeight !== "number") return null;
   if (!Array.isArray(fingerprint.cells) || fingerprint.cells.some((cell) => typeof cell !== "number")) return null;
+  const deleteToken = typeof record.deleteToken === "string" ? record.deleteToken.trim() : "";
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(deleteToken)) return null;
   const correctionFields = Array.isArray(record.correctionFields)
     ? record.correctionFields.filter((field): field is string => typeof field === "string").slice(0, 100)
     : [];
@@ -67,6 +71,7 @@ export function sanitizeMetadataPayload(input: unknown): MetadataRecord | null {
     schemaVersion: Number(record.schemaVersion) || METADATA_SCHEMA_VERSION,
     appVersion: typeof record.appVersion === "string" ? record.appVersion.slice(0, 80) : "invoice",
     installId: typeof record.installId === "string" ? record.installId.slice(0, 120) : "unknown",
+    deleteToken,
     createdAt: typeof record.createdAt === "string" ? record.createdAt.slice(0, 80) : new Date().toISOString(),
     fingerprint: {
       pageWidth: fingerprint.pageWidth,

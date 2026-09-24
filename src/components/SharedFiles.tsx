@@ -123,13 +123,17 @@ export default function SharedFiles() {
 
   const onDownload = useCallback(async (file: SharedFile) => {
     setError("");
-    const result = await downloadSharedFile(file.id);
+    const result = await downloadSharedFile(file.id, getStoredCompany(), getStoredDepartment());
     if (!result.ok || !result.url) {
       setError(result.error || "");
       return;
     }
     try {
       const res = await fetch(result.url);
+      if (!res.ok) {
+        setError(t("shareDownloadFailed"));
+        return;
+      }
       const blob = await res.blob();
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
@@ -147,7 +151,7 @@ export default function SharedFiles() {
   const onDelete = useCallback(async (file: SharedFile) => {
     if (!window.confirm(t("shareDeleteConfirm", { name: file.fileName }))) return;
     setError("");
-    const result = await deleteSharedFile(file.id);
+    const result = await deleteSharedFile(file.id, getStoredCompany(), getStoredDepartment());
     if (!result.ok) {
       setError(result.error || "");
       return;

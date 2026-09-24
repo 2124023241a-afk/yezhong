@@ -9,6 +9,14 @@ import { clientIp, json } from "./helpers.mjs";
 
 const isRateLimited = createRateLimiter(120);
 
+function headerValue(headers, name) {
+  const expected = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers || {})) {
+    if (key.toLowerCase() === expected) return String(value || "");
+  }
+  return "";
+}
+
 export async function handler(event) {
   const method = event.httpMethod;
   if (method !== "POST" && method !== "DELETE") {
@@ -30,6 +38,7 @@ export async function handler(event) {
   }
   const params = new URLSearchParams(event.queryStringParameters || {});
   const installId = params.get("installId") || "";
-  const result = await processMetadataRequest({ method, body, installId });
+  const deleteToken = headerValue(event.headers, "x-metadata-delete-token");
+  const result = await processMetadataRequest({ method, body, installId, deleteToken });
   return json(result.status, result.json);
 }

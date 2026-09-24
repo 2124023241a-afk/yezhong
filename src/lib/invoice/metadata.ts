@@ -2,6 +2,7 @@ import {
   appendMetadataQueue,
   clearMetadataQueue,
   getInstallId,
+  getMetadataDeleteToken,
   getMetadataConsent,
   getMetadataQueue,
   getMetadataSentCount,
@@ -33,6 +34,7 @@ export function buildMetadataRecord(options: {
     schemaVersion: METADATA_SCHEMA_VERSION,
     appVersion: "invoice-phase2",
     installId: getInstallId(),
+    deleteToken: getMetadataDeleteToken(),
     createdAt: new Date().toISOString(),
     fingerprint: options.fingerprint
       ? {
@@ -61,11 +63,13 @@ export interface MetadataPostResult {
 }
 
 export async function postMetadata(record: MetadataRecord): Promise<MetadataPostResult> {
+  const payload = sanitizeMetadataPayload(record);
+  if (!payload) return { ok: false, disabled: false };
   try {
     const res = await fetch("/api/metadata", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(sanitizeMetadataPayload(record) || record),
+      body: JSON.stringify(payload),
     });
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; disabled?: boolean };
     return { ok: !!data.ok, disabled: data.disabled === true };
@@ -78,6 +82,7 @@ export async function deleteSharedMetadata(): Promise<MetadataPostResult> {
   try {
     const res = await fetch(`/api/metadata?installId=${encodeURIComponent(getInstallId())}`, {
       method: "DELETE",
+      headers: { "X-Metadata-Delete-Token": getMetadataDeleteToken() },
     });
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; disabled?: boolean };
     return { ok: !!data.ok, disabled: data.disabled === true };
@@ -96,7 +101,10 @@ export async function flushMetadataQueue(): Promise<void> {
   let sent = 0;
   try {
     for (const raw of queue) {
-      const record = sanitizeMetadataPayload(raw);
+      const candidate = raw && typeof raw === "object"
+        ? { ...(raw as Record<string, unknown>), deleteToken: getMetadataDeleteToken() }
+        : raw;
+      const record = sanitizeMetadataPayload(candidate);
       if (!record) continue;
       const result = await postMetadata(record);
       if (result.ok && !result.disabled) sent++;

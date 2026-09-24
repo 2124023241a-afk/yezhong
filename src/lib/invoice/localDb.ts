@@ -15,6 +15,7 @@ const METADATA_CONSENT_KEY = "ft-invoice-metadata-consent";
 const METADATA_QUEUE_KEY = "ft-invoice-metadata-queue-v1";
 const METADATA_SENT_KEY = "ft-invoice-metadata-sent-v1";
 const INSTALL_ID_KEY = "ft-invoice-install-id";
+const METADATA_DELETE_TOKEN_KEY = "ft-invoice-metadata-delete-token-v1";
 
 export const INVOICE_FREE_MONTHLY_LIMIT = 5;
 export const DEFAULT_CLIENT_ID = "default";
@@ -227,7 +228,15 @@ export function setMetadataSentCount(count: number): void {
 export function getInstallId(): string {
   const existing = localStorage.getItem(INSTALL_ID_KEY);
   if (existing) return existing;
-  const id = `install-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const id = `install-${crypto.randomUUID()}`;
   localStorage.setItem(INSTALL_ID_KEY, id);
   return id;
+}
+
+export function getMetadataDeleteToken(): string {
+  const existing = localStorage.getItem(METADATA_DELETE_TOKEN_KEY);
+  if (existing && /^[A-Za-z0-9_-]{32,128}$/.test(existing)) return existing;
+  const token = `${crypto.randomUUID().replace(/-/g, "")}${crypto.randomUUID().replace(/-/g, "")}`;
+  localStorage.setItem(METADATA_DELETE_TOKEN_KEY, token);
+  return token;
 }
