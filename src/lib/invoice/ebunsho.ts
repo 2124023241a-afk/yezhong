@@ -5,6 +5,7 @@ import {
   invoiceMonthSummaryCsv,
 } from "./csv";
 import { docTypeLabel, paymentStatusLabel, type LedgerRow, ledgerTotals } from "./ledger";
+import { asciiFilename, planSourceDocuments, sha256Hex } from "./sourceDocuments";
 import type { InvoiceBatch, InvoiceClient, InvoiceItem } from "./types";
 
 const DISCLAIMER = [
@@ -18,13 +19,16 @@ const DISCLAIMER = [
 const README = [
   "【電子帳簿保存法対応パック 読込・検索方法】",
   "",
-  "1. このZIPを任意のフォルダに展開し、元の請求書・領収書ファイル（PDF/画像）を",
-  "   同じフォルダ内の documents/ に保存してください。",
-  "2. detail.csv に明細、summary-by-issuer.csv に発行元別、summary-by-month.csv に月別集計があります。",
-  "3. 各書類には 請求書番号 または ファイル名 が記載されています。",
+  "1. このZIPを任意のフォルダに展開してください。",
+  "2. documents/ には、書き出し時に端末内に保持していた原票ファイル（PDF/画像）を収録しています。",
+  "   原票が含まれていない書類は documents/MISSING.txt に一覧があります。その場合は元の",
+  "   請求書・領収書ファイルを documents/ に追加してください。",
+  "3. documents-index.csv に、書類ごとの原票ファイル名・SHA-256・収録状況をまとめています。",
+  "4. detail.csv に明細、summary-by-issuer.csv に発行元別、summary-by-month.csv に月別集計があります。",
+  "5. 各書類には 請求書番号 または ファイル名 が記載されています。",
   "   Excelや検索ツールで detail.csv を開き、番号や発行日で対象書類を探してください。",
-  "4. summary.pdf は印刷・目視確認用の概要です。",
-  "5. SHA256SUMS.txt でパッケージ内ファイルの完全性を確認できます。",
+  "6. summary.pdf は印刷・目視確認用の概要です。",
+  "7. SHA256SUMS.txt でパッケージ内ファイルの完全性を確認できます。",
   "   Windows PowerShell: Get-FileHash <ファイル名> -Algorithm SHA256",
   "   macOS/Linux: sha256sum -c SHA256SUMS.txt",
   "",
@@ -32,21 +36,6 @@ const README = [
   "原則として保存期間は7年です。法人税法・所得税法などの法定要件により、",
   "一部の書類は異なる保存期間が定められています。必ず専門家または税務署に確認してください。",
 ].join("\r\n");
-
-function asciiFilename(value: string): string {
-  return value
-    .normalize("NFKD")
-    .replace(/[^a-zA-Z0-9._-]/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 80) || "export";
-}
-
-async function sha256Hex(data: string | ArrayBuffer): Promise<string> {
-  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 function truncate(text: string, max: number): string {
   const value = String(text || "");
@@ -342,6 +331,8 @@ export interface EbunshoExportOptions {
   client?: InvoiceClient;
   batch?: InvoiceBatch;
   generatedAt?: string;
+  /** このセッションで保持している原票ファイル（itemId -> File）。取得できる分のみ収録する。 */
+  sourceFiles?: Map<string, File>;
 }
 
 export async function exportEbunshoPackage(options: EbunshoExportOptions): Promise<void> {
@@ -367,7 +358,20 @@ export async function exportEbunshoPackage(options: EbunshoExportOptions): Promi
     zip.file(name, content);
   }
   zip.file("summary.pdf", pdfBlob);
-  documents?.file("README.txt", "元の請求書・領収書ファイル（PDF/画像）をこのフォルダに保存してください。");
+
+  // 原票ファイルの収録。端末内に残っているものだけを対象にし、収録可否を必ず明示する。
+  const plan = await planSourceDocuments(options.items, options.sourceFiles);
+  for (const entry of plan.entries) {
+    if (entry.file) documents?.file(entry.path.replace(/^documents\//, ""), entry.file);
+  }
+  documents?.file("documents-index.csv", plan.indexCsv);
+  documents?.file(
+    "README.txt",
+    plan.missingReport
+      ? "このセッションで取得できなかった原票があります。documents/MISSING.txt の一覧をご確認ください。"
+      : "読み込み済みの原票はすべて収録されています。",
+  );
+  if (plan.missingReport) documents?.file("MISSING.txt", plan.missingReport);
 
   const manifest: string[] = [];
   for (const name of Object.keys(files)) {
@@ -375,6 +379,14 @@ export async function exportEbunshoPackage(options: EbunshoExportOptions): Promi
   }
   manifest.push(`${await sha256Hex(pdf)}  summary.pdf`);
   manifest.push(`${await sha256Hex(await documents?.file("README.txt")?.async("string") || "")}  documents/README.txt`);
+  manifest.push(`${await sha256Hex(plan.indexCsv)}  documents/documents-index.csv`);
+  for (const entry of plan.entries) {
+    if (entry.status === "included") manifest.push(`${entry.hash}  ${entry.path}`);
+  }
+  for (const line of manifest) {
+    const hash = line.split("  ")[0];
+    if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("manifest hash is invalid");
+  }
   zip.file("SHA256SUMS.txt", manifest.join("\r\n") + "\r\n");
 
   const output = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });

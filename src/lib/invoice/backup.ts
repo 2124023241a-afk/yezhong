@@ -9,7 +9,17 @@ export interface InvoiceBackup {
   issuerMaster: unknown[];
   customCategories: unknown;
   lockedMonths?: Record<string, string[]>;
+  sourceDocuments?: SourceDocumentBackup[];
   checksum?: string;
+}
+
+export interface SourceDocumentBackup {
+  itemId: string;
+  name: string;
+  type: string;
+  size: number;
+  lastModified: number;
+  dataBase64: string;
 }
 
 // Lightweight FNV-1a hash for backup integrity verification (not security).
@@ -61,6 +71,7 @@ export function parseBackup(text: string): InvoiceBackup | null {
       issuerMaster: parsed.issuerMaster ?? [],
       customCategories: parsed.customCategories ?? {},
       lockedMonths: Object.keys(lockedMonths).length ? lockedMonths : undefined,
+      sourceDocuments: Array.isArray(parsed.sourceDocuments) ? parsed.sourceDocuments as SourceDocumentBackup[] : undefined,
     };
   } catch {
     return null;
@@ -159,6 +170,33 @@ function sanitizeCustomCategories(value: unknown): Record<string, string[]> {
   return out;
 }
 
+function sanitizeSourceDocuments(value: unknown, itemIds: Set<string>): SourceDocumentBackup[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const documents: SourceDocumentBackup[] = [];
+  const seenItemIds = new Set<string>();
+  for (const entry of value) {
+    const record = asRecord(entry);
+    if (!record) continue;
+    const itemId = asString(record.itemId);
+    const name = asString(record.name);
+    const type = asString(record.type);
+    const dataBase64 = asString(record.dataBase64);
+    const size = typeof record.size === "number" && Number.isFinite(record.size) && record.size >= 0
+      ? Math.floor(record.size)
+      : -1;
+    const lastModified = typeof record.lastModified === "number" && Number.isFinite(record.lastModified)
+      ? Math.floor(record.lastModified)
+      : 0;
+    if (!itemId || !itemIds.has(itemId) || seenItemIds.has(itemId) || !name || size < 0 || !dataBase64) continue;
+    // Base64 is decoded later. Keep only a canonical payload so restore cannot
+    // accidentally treat a data URL or malformed string as binary content.
+    if (dataBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(dataBase64)) continue;
+    seenItemIds.add(itemId);
+    documents.push({ itemId, name, type, size, lastModified, dataBase64 });
+  }
+  return documents.length ? documents : undefined;
+}
+
 export function sanitizeBackup(backup: InvoiceBackup): InvoiceBackup {
   const lockedMonths: Record<string, string[]> = {};
   if (backup.lockedMonths && typeof backup.lockedMonths === "object") {
@@ -168,17 +206,24 @@ export function sanitizeBackup(backup: InvoiceBackup): InvoiceBackup {
       if (valid.length) lockedMonths[clientId] = valid;
     }
   }
+  const items = sanitizeItems(backup.items);
+  const itemIds = new Set(
+    items
+      .map((entry) => asRecord(entry)?.id)
+      .filter((id): id is string => typeof id === "string" && id !== "")
+  );
   return {
     schemaVersion: 1,
     exportedAt: typeof backup.exportedAt === "string" ? backup.exportedAt : new Date().toISOString(),
     clients: sanitizeClients(backup.clients),
     batches: sanitizeBatches(backup.batches),
-    items: sanitizeItems(backup.items),
+    items,
     templates: sanitizeTemplates(backup.templates),
     corrections: sanitizeCorrections(backup.corrections),
     issuerMaster: sanitizeIssuerMaster(backup.issuerMaster),
     customCategories: sanitizeCustomCategories(backup.customCategories),
     lockedMonths: Object.keys(lockedMonths).length ? lockedMonths : undefined,
+    sourceDocuments: sanitizeSourceDocuments(backup.sourceDocuments, itemIds),
   };
 }
 

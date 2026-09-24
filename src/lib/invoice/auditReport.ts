@@ -8,6 +8,8 @@ export interface AuditReportInput {
   items: InvoiceItem[];
   correctionsCount: number;
   audit: { valid: number; invalid: number };
+  /** レポートを出力した操作者（未設定なら空）。 */
+  operator?: string;
 }
 
 function num(v: string | undefined): number {
@@ -43,6 +45,14 @@ export function buildAuditReportHtml(input: AuditReportInput): string {
 
   const auditOk = input.audit.invalid === 0;
   const generatedAt = new Date().toLocaleString("ja-JP");
+  // 対象月に登場した操作者（入力者）を列挙する。誰が関与したかを説明できるようにするため。
+  const operators = new Set<string>();
+  for (const item of inMonth) {
+    for (const event of item.auditEvents || []) {
+      if (event.ts.startsWith(input.month) && event.operator) operators.add(event.operator);
+    }
+  }
+  const operatorList = [...operators].sort();
 
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>
 body{font-family:'Hiragino Sans','Yu Gothic',sans-serif;color:#222;font-size:12px;padding:28px;line-height:1.6}
@@ -84,6 +94,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   ${auditOk ? `整合性OK（検証済み ${input.audit.valid} 件）` : `不整合あり（${input.audit.invalid} 件）— 要確認`}
 </p>
 <p>修正履歴: ${input.correctionsCount} 件（すべて端末内に記録・改ざん検知可能なハッシュチェーンで保護）</p>
+<p>操作者（入力者）: ${operatorList.length ? esc(operatorList.join("、")) : "未設定"}</p>
+<p>出力者: ${esc(input.operator || "未設定")}</p>
 
 <div class="footer">
 このレポートは業種AI（端末内完結）により生成されました。データは外部サーバーに送信されていません。<br>
