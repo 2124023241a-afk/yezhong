@@ -1,6 +1,12 @@
 ﻿import test from "node:test";
 import assert from "node:assert/strict";
-import { isMonthLocked, loadLockedMonths, saveLockedMonths } from "../src/lib/invoice/localDb.ts";
+import {
+  getInstallId,
+  getMetadataDeleteToken,
+  isMonthLocked,
+  loadLockedMonths,
+  saveLockedMonths,
+} from "../src/lib/invoice/localDb.ts";
 
 if (typeof globalThis.localStorage === "undefined") {
   const store = new Map();
@@ -31,6 +37,10 @@ import {
   sanitizeBackup,
   serializeBackup,
 } from "../src/lib/invoice/backup.ts";
+import {
+  collectSourceDocumentBackups,
+  sourceDocumentBackupToFile,
+} from "../src/lib/invoice/sourceFileArchive.ts";
 import { sanitizeMetadataPayload } from "../src/lib/invoice/metadata-shared.ts";
 import {
   matchRegistrationNumbers,
@@ -58,6 +68,7 @@ import {
   imageTooLarge,
 } from "../src/lib/imageGuard.ts";
 import { applyTemplate, EMPTY_INVOICE_FIELDS, extractDetailRows, extractFields, extractTaxBreakdown, matchTemplate, parseAmountText, parseDateText, reconcileAmounts } from "../src/lib/invoice/extractors.ts";
+import { auditSourceMap, findFieldAtPosition } from "../src/lib/invoice/sourceMap.ts";
 import {
   decryptBackupJson,
   encryptBackupJson,
@@ -274,6 +285,7 @@ test("metadata sanitizer rejects business fields and accepts fingerprints only",
     schemaVersion: 1,
     appVersion: "invoice-phase2",
     installId: "install-1",
+    deleteToken: "c".repeat(64),
     createdAt: "2026-08-11T00:00:00.000Z",
     fingerprint: { pageWidth: 1240, pageHeight: 1754, blockCount: 12, cells: [1, 2], hasStamp: true },
     correctionFields: ["issueDate"],
@@ -428,6 +440,116 @@ test("invoice backup sanitizer drops malformed records", () => {
   assert.equal(sanitized.corrections.length, 1);
   assert.equal(sanitized.issuerMaster.length, 1);
   assert.deepEqual(sanitized.customCategories, { "client-1": ["消耗品費"] });
+});
+
+test("install id uses cryptographic UUID entropy and persists", () => {
+  localStorage.removeItem("ft-invoice-install-id");
+  const first = getInstallId();
+  assert.match(first, /^install-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.equal(getInstallId(), first);
+});
+
+test("metadata delete token is valid, stable, and recovers from corruption", () => {
+  const key = "ft-invoice-metadata-delete-token-v1";
+  localStorage.removeItem(key);
+  const first = getMetadataDeleteToken();
+  assert.match(first, /^[A-Za-z0-9_-]{64}$/);
+  assert.equal(getMetadataDeleteToken(), first);
+
+  localStorage.setItem(key, "broken token");
+  const recovered = getMetadataDeleteToken();
+  assert.match(recovered, /^[A-Za-z0-9_-]{64}$/);
+  assert.notEqual(recovered, "broken token");
+  assert.equal(localStorage.getItem(key), recovered);
+});
+
+test("invoice backup round-trips source documents", () => {
+  const sourceDocument = {
+    itemId: "item-1",
+    name: "invoice.pdf",
+    type: "application/pdf",
+    size: 3,
+    lastModified: 123456789,
+    dataBase64: "AQID",
+  };
+  const backup = {
+    schemaVersion: 1,
+    exportedAt: "2026-08-12T00:00:00.000Z",
+    clients: [{ id: "client-1", name: "顧客A" }],
+    batches: [],
+    items: [makeItem()],
+    templates: [],
+    corrections: [],
+    issuerMaster: [],
+    customCategories: {},
+    sourceDocuments: [sourceDocument],
+  };
+  const restored = parseBackup(serializeBackup(backup));
+  assert.ok(restored);
+  assert.deepEqual(restored.sourceDocuments, [sourceDocument]);
+  assert.deepEqual(sanitizeBackup(restored).sourceDocuments, [sourceDocument]);
+});
+
+test("invoice backup sanitizer rejects unsafe and duplicate source documents", () => {
+  const valid = {
+    itemId: "item-1",
+    name: "invoice.pdf",
+    type: "application/pdf",
+    size: 3,
+    lastModified: 123456789,
+    dataBase64: "AQID",
+  };
+  const backup = {
+    schemaVersion: 1,
+    exportedAt: "2026-08-12T00:00:00.000Z",
+    clients: [{ id: "client-1", name: "顧客A" }],
+    batches: [],
+    items: [makeItem()],
+    templates: [],
+    corrections: [],
+    issuerMaster: [],
+    customCategories: {},
+    sourceDocuments: [
+      valid,
+      { ...valid, dataBase64: "not base64" },
+      { ...valid, itemId: "unknown-item" },
+      { ...valid, size: -1 },
+      { ...valid, name: "duplicate.pdf" },
+    ],
+  };
+  const sanitized = sanitizeBackup(backup);
+  assert.deepEqual(sanitized.sourceDocuments, [valid]);
+});
+
+test("source document archive preserves file bytes and metadata", async () => {
+  const item = makeItem();
+  const file = new File([Uint8Array.from([0, 1, 2, 255])], "scan.pdf", {
+    type: "application/pdf",
+    lastModified: 123456789,
+  });
+  const documents = await collectSourceDocumentBackups(
+    [item],
+    new Map([[item.id, file]]),
+  );
+  assert.equal(documents.length, 1);
+  assert.equal(documents[0].itemId, item.id);
+  assert.equal(documents[0].name, "scan.pdf");
+  assert.equal(documents[0].type, "application/pdf");
+  assert.equal(documents[0].size, 4);
+  assert.equal(documents[0].lastModified, 123456789);
+
+  const restored = sourceDocumentBackupToFile(documents[0]);
+  assert.equal(restored.name, file.name);
+  assert.equal(restored.type, file.type);
+  assert.equal(restored.lastModified, file.lastModified);
+  assert.deepEqual(
+    new Uint8Array(await restored.arrayBuffer()),
+    new Uint8Array([0, 1, 2, 255]),
+  );
+  assert.throws(
+    () => sourceDocumentBackupToFile({ ...documents[0], size: 5 }),
+    /source document size mismatch/,
+  );
 });
 
 test("pro quota counts only on successful conversion", () => {
@@ -652,6 +774,16 @@ test("tax breakdown groups rows by rate and sorts high to low", () => {
   assert.equal(buckets[0].tax, 300);
   assert.equal(buckets[1].subtotal, 500);
   assert.equal(buckets[1].tax, 40);
+});
+
+test("tax breakdown supports floor, round, and ceil per tax rate", () => {
+  const rows = [{ itemName: "端数確認", quantity: 1, unitPrice: 333, taxRate: 8 }];
+  assert.equal(draftTaxBreakdown({ ...emptyDraft(), rows, taxRounding: "floor" })[0].tax, 26);
+  assert.equal(draftTaxBreakdown({ ...emptyDraft(), rows, taxRounding: "round" })[0].tax, 27);
+  assert.equal(draftTaxBreakdown({ ...emptyDraft(), rows, taxRounding: "ceil" })[0].tax, 27);
+
+  const legacy = parseDraft(JSON.stringify({ ...emptyDraft(), rows, taxRounding: undefined }));
+  assert.equal(legacy?.taxRounding, "floor");
 });
 
 test("client master stores, applies, and removes entries", () => {
@@ -899,6 +1031,297 @@ test("OCR digit cleanup fixes common O/l/I misreads", () => {
   assert.equal(parseAmountText("1O,O0O"), "10000");
   assert.equal(parseAmountText("金額 1,000円"), "1000");
   assert.equal(parseDateText("2O26年08月01日"), "2026-08-01");
+});
+
+test("OCR registration numbers recover a quoted leading T", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("請求書", 40),
+    line("登録番号: 「3333444455556", 100),
+  ], 1000, 400);
+  assert.equal(result.fields.registrationNumber, "T3333444455556");
+
+  const unlabeled = extractFields([
+    line("請求書", 40),
+    line("「3333444455556", 100),
+  ], 1000, 400);
+  assert.equal(unlabeled.fields.registrationNumber, "");
+});
+
+test("OCR issuer names collapse duplicated kana before a long vowel", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const corrected = extractFields([
+    line("請求書", 40),
+    line("株式会社アイビピー企画", 80),
+  ], 1000, 400);
+  assert.equal(corrected.fields.issuer, "株式会社アイビー企画");
+
+  const untouched = extractFields([
+    line("請求書", 40),
+    line("株式会社カキー建設", 80),
+  ], 1000, 400);
+  assert.equal(untouched.fields.issuer, "株式会社カキー建設");
+});
+
+test("receipt date accepts R era shorthand", () => {
+  assert.equal(parseDateText("R8.2.3"), "2026-02-03");
+});
+
+test("receipt amount prefers the total over cash tendered", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("領収書", 40),
+    line("お預かり 5,000", 100),
+    line("合計 3,104", 130),
+    line("お釣り 1,896", 160),
+  ], 1000, 400);
+  assert.equal(result.fields.total, "3104");
+  assert.equal(result.fields.amount, "3104");
+});
+
+test("receipt keyword classifies receipt documents without the word 領収書", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("レシート", 40),
+    line("R8.2.3", 80),
+  ], 1000, 400);
+  assert.equal(result.fields.docType, "receipt");
+  assert.equal(result.fields.direction, "expense");
+});
+
+test("receipt total accepts the register label 現計", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("レシート", 40),
+    line("現計 3,104", 130),
+  ], 1000, 400);
+  assert.equal(result.fields.total, "3104");
+  assert.equal(result.fields.amount, "3104");
+});
+
+test("receipt tax-included status recognizes the label 内税", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("レシート", 40),
+    line("内税 282", 100),
+  ], 1000, 400);
+  assert.equal(result.fields.tax, "282");
+  assert.equal(result.fields.taxIncluded, "税込");
+});
+
+test("receipt tax-included status recognizes included-tax receipt variants", () => {
+  const line = {
+    text: "内消費税等 80円",
+    confidence: 90,
+    bbox: { x0: 120, y0: 300, x1: 620, y1: 340 },
+    page: 1,
+  };
+  const result = extractFields([line], 1000, 1000);
+  assert.equal(result.fields.taxIncluded, "税込");
+  assert.deepEqual(result.sourcePositions.taxIncluded, { x: 0.12, y: 0.3, w: 0.5, h: 0.04, page: 1 });
+});
+
+test("receipt tax-included status infers included tax from rate-object labels", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("合計額 4,090", 100),
+    line("税8%対象（軽減税率） 4,090", 130),
+  ], 1000, 400);
+  assert.equal(result.fields.taxIncluded, "税込");
+  assert.ok(result.sourcePositions.taxIncluded);
+});
+
+test("receipt total prefers the last labeled total on the page", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("レシート", 40),
+    line("合計 5,000", 100),
+    line("現計 3,104", 130),
+  ], 1000, 400);
+  assert.equal(result.fields.total, "3104");
+  assert.equal(result.fields.amount, "3104");
+});
+
+test("receipt total falls back to the single-character cash-register label", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("レシート", 40),
+    line("計 2,660", 90),
+    line("金", 120),
+    line("2.926", 150),
+  ], 1000, 400);
+  assert.equal(result.fields.total, "2926");
+  assert.equal(result.fields.amount, "2926");
+  assert.ok(result.sourcePositions.amount);
+});
+
+test("receipt date fallback accepts R era without a date label", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("レシート", 40),
+    line("R8.2.3 10:15", 80),
+  ], 1000, 400);
+  assert.equal(result.fields.issueDate, "2026-02-03");
+});
+
+test("receipt date fallback recovers a missing century digit", () => {
+  const line = {
+    text: "025/12/12（金）17:56",
+    confidence: 90,
+    bbox: { x0: 200, y0: 100, x1: 800, y1: 140 },
+    page: 1,
+  };
+  const result = extractFields([line], 1000, 1000);
+  assert.equal(result.fields.issueDate, "2025-12-12");
+  assert.deepEqual(result.sourcePositions.issueDate, { x: 0.2, y: 0.1, w: 0.6, h: 0.04, page: 1 });
+});
+
+test("receipt date inference does not read a deadline label from the previous page", () => {
+  const line = (text, page, y0) => ({
+    text,
+    confidence: 90,
+    bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 },
+    page,
+  });
+  const result = extractFields([
+    line("有効期限", 1, 700),
+    line("2026年2月3日", 2, 80),
+  ], 1000, 1000);
+  assert.equal(result.fields.issueDate, "2026-02-03");
+});
+
+test("receipt tax prefers the value attached to the tax label", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("レシート", 40),
+    line("内税 8%対象 1,000円 税額 80円", 100),
+  ], 1000, 400);
+  assert.equal(result.fields.tax, "80");
+});
+
+test("source map finds the smallest field at an image coordinate", () => {
+  const sourcePositions = {
+    issuer: { x: 0.1, y: 0.1, w: 0.5, h: 0.2, page: 1 },
+    total: { x: 0.6, y: 0.7, w: 0.3, h: 0.1, page: 2 },
+  };
+  assert.equal(findFieldAtPosition(sourcePositions, 0.72, 0.74, 2), "total");
+  assert.equal(findFieldAtPosition(sourcePositions, 0.4, 0.2, 1), "issuer");
+  assert.equal(findFieldAtPosition(sourcePositions, 0.72, 0.74, 1), null);
+});
+
+test("source map audit reports missing and invalid required fields", () => {
+  const audit = auditSourceMap(
+    {
+      issuer: { x: 0.1, y: 0.1, w: 0.5, h: 0.2 },
+      total: { x: 1.2, y: 0.7, w: 0.3, h: 0.1 },
+    },
+    ["issuer", "issueDate", "total"]
+  );
+  assert.deepEqual(audit, {
+    total: 3,
+    covered: 1,
+    percentage: 33,
+    missing: ["issueDate"],
+    invalid: ["total"],
+  });
+
+  const invalidPageAudit = auditSourceMap(
+    {
+      issuer: { x: 0.1, y: 0.1, w: 0.5, h: 0.2, page: 0 },
+      issueDate: { x: 0.1, y: 0.2, w: 0.5, h: 0.2, page: 1.5 },
+      total: { x: 0.1, y: 0.3, w: 0.5, h: 0.2, page: -2 },
+    },
+    ["issuer", "issueDate", "total"]
+  );
+  assert.deepEqual(invalidPageAudit.missing, []);
+  assert.deepEqual(invalidPageAudit.invalid, ["issuer", "issueDate", "total"]);
+});
+
+test("source map audit ignores required fields without an extracted value", () => {
+  const audit = auditSourceMap(
+    {
+      issuer: { x: 0.1, y: 0.1, w: 0.5, h: 0.2 },
+    },
+    ["issuer", "issueDate", "total"],
+    { issuer: "A社", issueDate: "", total: "1200" }
+  );
+  assert.deepEqual(audit, {
+    total: 2,
+    covered: 1,
+    percentage: 50,
+    missing: ["total"],
+    invalid: [],
+  });
+});
+
+test("extractFields normalizes OCR source boxes for the image overlay", () => {
+  const line = {
+    text: "合計 1,200",
+    confidence: 90,
+    bbox: { x0: 100, y0: 200, x1: 500, y1: 240 },
+    page: 1,
+  };
+  const result = extractFields([line], 1000, 1000);
+  assert.deepEqual(result.sourcePositions.total, { x: 0.1, y: 0.2, w: 0.4, h: 0.04, page: 1 });
+});
+
+test("extractFields clamps OCR boxes to the page bounds", () => {
+  const line = {
+    text: "合計 1,200",
+    confidence: 90,
+    bbox: { x0: -20, y0: 950, x1: 1020, y1: 1010 },
+    page: 1,
+  };
+  const result = extractFields([line], 1000, 1000);
+  assert.deepEqual(result.sourcePositions.total, { x: 0, y: 0.95, w: 1, h: 0.05, page: 1 });
+});
+
+test("extractFields normalizes each page with its own dimensions", () => {
+  const total = {
+    text: "合計 1,200",
+    confidence: 90,
+    bbox: { x0: 100, y0: 200, x1: 500, y1: 240 },
+    page: 1,
+    pageWidth: 1000,
+    pageHeight: 1000,
+  };
+  const tax = {
+    text: "消費税 100",
+    confidence: 90,
+    bbox: { x0: 200, y0: 100, x1: 600, y1: 200 },
+    page: 2,
+    pageWidth: 2000,
+    pageHeight: 1000,
+  };
+  const result = extractFields([total, tax], 1000, 1000);
+  assert.deepEqual(result.sourcePositions.total, { x: 0.1, y: 0.2, w: 0.4, h: 0.04, page: 1 });
+  assert.deepEqual(result.sourcePositions.tax, { x: 0.1, y: 0.1, w: 0.2, h: 0.1, page: 2 });
+});
+
+test("template matching never crosses page boundaries", () => {
+  const pageOneLine = {
+    text: "合計 1,200",
+    confidence: 90,
+    bbox: { x0: 100, y0: 200, x1: 500, y1: 240 },
+    page: 1,
+    pageWidth: 1000,
+    pageHeight: 1000,
+  };
+  const template = {
+    id: "tpl-page-2",
+    name: "page 2",
+    createdAt: "",
+    updatedAt: "",
+    fingerprint: { pageWidth: 1000, pageHeight: 1000, pageCount: 2, blockCount: 1, cells: [], hasStamp: false },
+    fieldMapping: { total: { x: 0.1, y: 0.2, w: 0.4, h: 0.04, page: 2 } },
+  };
+  const noPageTwo = applyTemplate([pageOneLine], template, 1000, 1000);
+  assert.equal(noPageTwo.fields.total, "");
+
+  const pageTwoLine = { ...pageOneLine, page: 2 };
+  const matched = applyTemplate([pageOneLine, pageTwoLine], template, 1000, 1000);
+  assert.equal(matched.fields.total, "1200");
+  assert.equal(matched.sourcePositions.total.page, 2);
 });
 
 test("encrypted backup round-trips with password", async () => {
@@ -1288,6 +1711,26 @@ test("tax breakdown deduplicates and skips lines without amounts", () => {
   assert.equal(breakdown[0].rate, "10%");
 });
 
+test("tax breakdown sums split subtotal and tax for the same rate", () => {
+  const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const breakdown = extractTaxBreakdown([
+    line("小計（税抜8%）", 100),
+    line("1,103", 130),
+    line("消費税等（8%）", 160),
+    line("88", 190),
+  ]);
+  assert.deepEqual(breakdown, [{ rate: "8%", amount: "1191" }]);
+});
+
+test("tax breakdown does not attach a registration number to a rate", () => {
+  const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const breakdown = extractTaxBreakdown([
+    line("8%対象", 100),
+    line("登録番号T6011201015210", 130),
+  ]);
+  assert.deepEqual(breakdown, []);
+});
+
 test("single-rate extraction sets the field taxRate", () => {
   const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
   const result = extractFields([line("消費税 8% 1,600円", 100), line("請求書", 40)], 1000, 1400);
@@ -1449,4 +1892,223 @@ test("backup round-trip preserves locked months", () => {
   assert.deepEqual(sanitized.lockedMonths, backup.lockedMonths);
   const without = parseBackup(serializeBackup({ ...backup, lockedMonths: undefined }));
   assert.equal(without.lockedMonths, undefined);
+});
+
+const ocrLine = (text, y0) => ({
+  text,
+  confidence: 85,
+  bbox: { x0: 100, y0, x1: 900, y1: y0 + 30 },
+  page: 1,
+});
+
+test("real SaaS invoice joins a split invoice number and prefers the billing issuer", () => {
+  const result = extractFields([
+    ocrLine("CloudWorks Inc.", 20),
+    ocrLine("INVOICE / 請求書", 50),
+    ocrLine("Invoice No. / 請求書番号: CW-202604-", 80),
+    ocrLine("1187", 110),
+    ocrLine("Issue Date / 発行日: 2026/04/01", 140),
+    ocrLine("Bill To / ご請求先", 170),
+    ocrLine("株式会社テクノソリューションズ 御中", 200),
+    ocrLine("From / 請求元", 230),
+    ocrLine("CloudWorks 株式会社", 260),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.invoiceNumber, "CW-202604-1187");
+  assert.equal(result.fields.issuer, "CloudWorks 株式会社");
+});
+
+test("real telecom invoice joins a split invoice number and sums multi-rate tax", () => {
+  const result = extractFields([
+    ocrLine("東日本電信電話株式会社", 20),
+    ocrLine("請求番号: NTT-", 50),
+    ocrLine("2026040123456", 80),
+    ocrLine("発行日: 2026年4月10日", 110),
+    ocrLine("支払期限: 2026年4月30日", 140),
+    ocrLine("小計（税抜）", 170),
+    ocrLine("25,418", 200),
+    ocrLine("消費税等（8%）", 230),
+    ocrLine("520", 260),
+    ocrLine("消費税等（10%）", 290),
+    ocrLine("1,892", 320),
+    ocrLine("合計", 350),
+    ocrLine("27,830", 380),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.invoiceNumber, "NTT-2026040123456");
+  assert.equal(result.fields.subtotal, "25418");
+  assert.equal(result.fields.tax, "2412");
+  assert.equal(result.fields.total, "27830");
+});
+
+test("receipt extraction never uses loyalty points as the purchase total", () => {
+  const result = extractFields([
+    ocrLine("お買上点数 15点", 40),
+    ocrLine("お買上金額 ¥4,793", 70),
+    ocrLine("獲得ポイント 476点", 100),
+    ocrLine("利用ポイント 489点", 130),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.total, "4793");
+  assert.notEqual(result.fields.total, "15");
+});
+
+test("receipt payment aliases normalize to stable values", () => {
+  const cases = [
+    ["お支払方法 iD支払", "iD"],
+    ["クレジット支払", "クレジット"],
+    ["PayPay", "PayPay"],
+    ["電子マネー", "電子マネー"],
+  ];
+  for (const [text, expected] of cases) {
+    const result = extractFields([ocrLine("領収書", 20), ocrLine(text, 50)], 1000, 1400);
+    assert.equal(result.fields.paymentMethod, expected);
+  }
+});
+
+test("hyphenated qualified invoice registration numbers are normalized", () => {
+  const result = extractFields([
+    ocrLine("請求書", 20),
+    ocrLine("登録番号 T3-0100-0107-4766", 50),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.registrationNumber, "T3010001074766");
+});
+
+test("invoice number split across an intervening labelled line is joined", () => {
+  const result = extractFields([
+    ocrLine("東日本電信電話株式会社", 20),
+    ocrLine("請求番号: NTT-", 50),
+    ocrLine("支払期限：2026年4月30日", 80),
+    ocrLine("2026040123456", 110),
+    ocrLine("ご利用月: 2026年3月", 140),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.invoiceNumber, "NTT-2026040123456");
+});
+
+test("invoice number without a trailing separator joins the next numeric fragment", () => {
+  const electricity = extractFields([
+    ocrLine("請求書", 20),
+    ocrLine("請求書番号:INV-2026", 50),
+    ocrLine("0042", 80),
+    ocrLine("請求日：2026年4月15日", 110),
+  ], 1000, 1400);
+  const saas = extractFields([
+    ocrLine("INVOICE/請求書", 20),
+    ocrLine("InvoiceNo./請求書番号:CW-202604", 50),
+    ocrLine("1187", 80),
+    ocrLine("IssueDate/発行日:2026/04/01", 110),
+  ], 1000, 1400);
+
+  assert.equal(electricity.fields.invoiceNumber, "INV-2026-0042");
+  assert.equal(saas.fields.invoiceNumber, "CW-202604-1187");
+});
+
+test("receipt title takes priority over invoice wording in the fine print", () => {
+  const result = extractFields([
+    ocrLine("納品書(領収書", 20),
+    ocrLine("合計 ¥3,104", 100),
+    ocrLine("消費税額表示のない場合は消費税を請求書にて請求いたします。", 300),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.docType, "receipt");
+});
+
+test("multi-rate invoice corrects a partial subtotal from total - tax", () => {
+  const result = extractFields([
+    ocrLine("ご利用料金請求書", 20),
+    ocrLine("10%対象税抜小計 ¥18,918", 200),
+    ocrLine("消費税(10%) ¥1,892", 230),
+    ocrLine("8%対象税抜小計 ¥6,500", 260),
+    ocrLine("消費税(8%) ¥520", 290),
+    ocrLine("合計(税込) ¥27,830", 320),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.tax, "2412");
+  assert.equal(result.fields.total, "27830");
+  assert.equal(result.fields.subtotal, "25418");
+});
+
+test("receipt inner-tax label on its own line picks up the following amount", () => {
+  const result = extractFields([
+    ocrLine("領収証", 20),
+    ocrLine("合計 ¥3,104", 100),
+    ocrLine("消費税10%対象", 130),
+    ocrLine("内消費税等", 160),
+    ocrLine("¥282", 190),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.total, "3104");
+  assert.equal(result.fields.tax, "282");
+});
+
+test("receipt inner-tax lookup skips an intervening payment line", () => {
+  const result = extractFields([
+    ocrLine("納品書(領収書", 20),
+    ocrLine("合計 ¥3,104", 100),
+    ocrLine("消費税10%対象", 130),
+    ocrLine("内消費税等", 160),
+    ocrLine("¥3,104", 190),
+    ocrLine("クレジット支払", 220),
+    ocrLine("¥282)", 250),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.tax, "282");
+});
+
+test("receipt total sharing a line with the inner-tax label keeps the smaller tax", () => {
+  const result = extractFields([
+    ocrLine("領収証", 20),
+    ocrLine("合計 ¥3,104 内消費税等 ¥282", 100),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.total, "3104");
+  assert.equal(result.fields.tax, "282");
+});
+
+test("receipt classification normalizes common OCR title variants", () => {
+  for (const title of ["頭收書", "領收書", "頭收証", "領収証"]) {
+    const result = extractFields([
+      ocrLine(title, 20),
+      ocrLine("合計 ¥3,104", 100),
+    ], 1000, 1400);
+
+    assert.equal(result.fields.docType, "receipt", title);
+    assert.equal(result.fields.total, "3104", title);
+  }
+});
+
+test("receipt title normalization does not rewrite unrelated body text", () => {
+  const result = extractFields([
+    ocrLine("請求書", 20),
+    ocrLine("頭收書発行手数料 ¥500", 100),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.docType, "invoice");
+});
+
+test("receipt classification accepts strong retail signals without a title", () => {
+  const result = extractFields([
+    ocrLine("LAWSON", 20),
+    ocrLine("登録番号：T1010701028684", 50),
+    ocrLine("026年1月30日（金）20:50", 80),
+    ocrLine("クレジット売上票", 110),
+    ocrLine("お客様控え", 140),
+    ocrLine("合計 1,200", 170),
+    ocrLine("10%対象 1,091", 200),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.docType, "receipt");
+  assert.equal(result.fields.direction, "expense");
+});
+
+test("receipt classification keeps a titleless invoice-like page unknown", () => {
+  const result = extractFields([
+    ocrLine("登録番号：T1010701028684", 20),
+    ocrLine("2026年1月30日", 50),
+    ocrLine("合計 1,200", 80),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.docType, "unknown");
 });
