@@ -1,5 +1,7 @@
 ﻿import { memo, useMemo, useState } from "react";
-import { AlertCircle, AlertTriangle, Check, CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, FileUp, Plus, RotateCcw, RotateCw, Table2, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, Check, CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, FileUp, Plus, Printer, RotateCcw, RotateCw, ScanLine, Table2, Trash2 } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { auditSourceMap, findFieldAtPosition, sourcePageNumber } from "../../lib/invoice/sourceMap";
 import { requiredFieldKeys } from "../../lib/invoice/extractors";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
 import { validateInvoice } from "../../lib/invoice/fieldValidation";
@@ -7,7 +9,7 @@ import { itemQualityStats } from "../../lib/invoice/ledger";
 import type { DuplicateMatch } from "../../lib/invoice/ledger";
 import { FIELD_LABELS } from "../../lib/invoice/fieldLabels";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
-import type { InvoiceDetailRow, InvoiceDocType, InvoiceFieldKey, InvoiceItem, InvoiceItemStatus } from "../../lib/invoice/types";
+import type { FieldPosition, InvoiceDetailRow, InvoiceDocType, InvoiceFieldKey, InvoiceItem, InvoiceItemStatus } from "../../lib/invoice/types";
 import type { InvoiceT } from "./InvoiceHeader";
 
 interface FieldDef {
@@ -90,9 +92,13 @@ interface Props {
   onBatchApply: (field: InvoiceFieldKey, value: string) => void;
   onConfirm: (itemId: string) => void;
   onRevert: (itemId: string) => void;
+  onPrint: (itemId: string) => void;
+  onDeleteItem: (itemId: string) => void;
+  onDeleteMany: (itemIds: string[]) => void;
   onConfirmAll: () => void;
   onRetry: (itemId: string) => void;
   onReplaceFile: (itemId: string, file: File) => void;
+  onRenderPagePreview: (itemId: string, page: number) => Promise<string | undefined>;
 }
 
 function ReviewPanel({
@@ -114,27 +120,130 @@ function ReviewPanel({
   onBatchApply,
   onConfirm,
   onRevert,
+  onPrint,
+  onDeleteItem,
+  onDeleteMany,
   onConfirmAll,
   onRetry,
   onReplaceFile,
+  onRenderPagePreview,
 }: Props) {
   const [statusFilter, setStatusFilter] = useState<"all" | InvoiceItemStatus>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [activeSource, setActiveSource] = useState<{ itemId: string; field: InvoiceFieldKey } | null>(null);
+  const [showSourceMap, setShowSourceMap] = useState(true);
   const [visibleCount, setVisibleCount] = useState(200);
   const [batchField, setBatchField] = useState<InvoiceFieldKey | "">("");
   const [batchValue, setBatchValue] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pagePreview, setPagePreview] = useState<{
+    itemId: string;
+    page: number;
+    url?: string;
+    loading: boolean;
+    error: boolean;
+  } | null>(null);
+  const pagePreviewCacheRef = useRef(new Map<string, string>());
   const current = items[activeIndex] || null;
+  const currentItemId = current?.id || "";
+  const currentFileType = current?.fileType;
+  const currentPreviewDataUrl = current?.previewDataUrl;
+  const activeSourceField = current && activeSource?.itemId === current.id ? activeSource.field : null;
   const currentQuality = current ? itemQualityStats(current.confidence) : { avg: 0, lowCount: 0 };
   const currentLowQuality = currentQuality.avg > 0 && currentQuality.avg < 75;
   const currentValidation = useMemo(
     () => (current ? validateInvoice(current.fields, current.confidence) : null),
     [current]
   );
+  const validationErrorFields = new Set(
+    currentValidation?.issues.filter((issue) => issue.level === "error").map((issue) => issue.field) || []
+  );
   const required = current ? requiredFieldKeys(current.fields.docType) : [];
+  const sourceAudit = current ? auditSourceMap(current.sourcePositions || {}, required, current.fields) : null;
   const visibleFields = current
     ? fieldsFor(current.fields.docType).filter((def) => !lowOnly || (current.confidence[def.key] ?? 0) < threshold)
     : [];
+  const visibleFieldKeys = new Set(visibleFields.map((field) => field.key));
+  const sourcePositionEntries = (Object.entries(current?.sourcePositions || {}) as [InvoiceFieldKey, FieldPosition][])
+    .filter(([field]) => visibleFieldKeys.has(field));
+  const pageCount = useMemo(() => {
+    if (!current) return 1;
+    return Math.max(
+      1,
+      current.fingerprint?.pageCount ?? 1,
+      ...Object.values(current.sourcePositions || {}).map((position) => sourcePageNumber(position.page))
+    );
+  }, [current]);
+  const sourcePositionEntriesOnPage = sourcePositionEntries
+    .filter(([, position]) => sourcePageNumber(position.page) === currentPage);
+  const previewCacheKey = currentItemId ? `${currentItemId}:${currentPage}` : "";
+  const directPreviewUrl =
+    currentPreviewDataUrl &&
+    (currentFileType === "image" || currentPreviewDataUrl.startsWith("data:image/"))
+      ? currentPreviewDataUrl
+      : undefined;
+  const cachedPreviewUrl = previewCacheKey
+    ? pagePreviewCacheRef.current.get(previewCacheKey)
+    : undefined;
+  const matchingPagePreview = pagePreview?.itemId === currentItemId && pagePreview.page === currentPage
+    ? pagePreview
+    : null;
+  const previewUrl = directPreviewUrl || cachedPreviewUrl || matchingPagePreview?.url;
+  const documentFallbackUrl =
+    !previewUrl && currentFileType === "pdf" && currentPreviewDataUrl?.startsWith("blob:")
+      ? currentPreviewDataUrl
+      : undefined;
+  const previewLoading = !previewUrl && !documentFallbackUrl && Boolean(matchingPagePreview?.loading);
+  const previewError = !previewUrl && !documentFallbackUrl && Boolean(matchingPagePreview?.error);
+  const hasBitmapPreview = Boolean(previewUrl);
   const visibleItems = statusFilter === "all" ? items : items.filter((item) => item.status === statusFilter);
+
+  useEffect(() => {
+    setCurrentPage(1);
+    setPagePreview(null);
+    pagePreviewCacheRef.current.clear();
+  }, [currentItemId, currentPreviewDataUrl]);
+
+  useEffect(() => {
+    if (currentPage <= pageCount) return;
+    setCurrentPage(pageCount);
+  }, [currentPage, pageCount]);
+
+  useEffect(() => {
+    if (!currentItemId || currentFileType !== "pdf") return;
+    const cacheKey = `${currentItemId}:${currentPage}`;
+    const cached = pagePreviewCacheRef.current.get(cacheKey);
+    if (cached) {
+      setPagePreview({ itemId: currentItemId, page: currentPage, url: cached, loading: false, error: false });
+      return;
+    }
+
+    let cancelled = false;
+    setPagePreview({ itemId: currentItemId, page: currentPage, loading: true, error: false });
+    void onRenderPagePreview(currentItemId, currentPage)
+      .then((url) => {
+        if (cancelled) return;
+        if (!url) {
+          setPagePreview({ itemId: currentItemId, page: currentPage, loading: false, error: true });
+          return;
+        }
+        const cache = pagePreviewCacheRef.current;
+        if (cache.size >= 6) {
+          const oldestKey = cache.keys().next().value as string | undefined;
+          if (oldestKey) cache.delete(oldestKey);
+        }
+        cache.set(cacheKey, url);
+        setPagePreview({ itemId: currentItemId, page: currentPage, url, loading: false, error: false });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPagePreview({ itemId: currentItemId, page: currentPage, loading: false, error: true });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentFileType, currentItemId, currentPage, onRenderPagePreview]);
 
   const handleKey = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && current) {
@@ -147,6 +256,33 @@ function ReviewPanel({
       e.preventDefault();
       onSelect(Math.min(items.length - 1, activeIndex + 1));
     }
+  };
+
+  const focusSourceField = (field: InvoiceFieldKey) => {
+    const holder = document.querySelector<HTMLElement>(`[data-invoice-field="${field}"]`);
+    holder?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+  };
+
+  const selectSourceField = (field: InvoiceFieldKey) => {
+    if (!current) return;
+    const position = current.sourcePositions?.[field];
+    if (position) setCurrentPage(sourcePageNumber(position.page));
+    setActiveSource({ itemId: current.id, field });
+  };
+
+  const handleSourceMapClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (!current?.sourcePositions) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const field = findFieldAtPosition(
+      current.sourcePositions,
+      (event.clientX - rect.left) / rect.width,
+      (event.clientY - rect.top) / rect.height,
+      currentPage
+    );
+    if (!field) return;
+    selectSourceField(field);
+    focusSourceField(field);
   };
 
   return (
@@ -174,6 +310,15 @@ function ReviewPanel({
               }}
             >
               <CheckCheck size={14} /> {t("bulkConfirm")}
+            </button>
+            <button
+              className="btn-secondary"
+              onClick={() => {
+                onDeleteMany(Array.from(selected));
+                setSelected(new Set());
+              }}
+            >
+              <Trash2 size={14} /> {t("bulkDelete")}
             </button>
             <button className="btn-secondary" onClick={() => setSelected(new Set())}>{t("bulkClear")}</button>
           </div>
@@ -310,6 +455,14 @@ function ReviewPanel({
                     {current.templateId ? t("matched") : t("noMatch")}
                     {current.templateId && matchScores[current.id] != null ? ` (${Math.round(matchScores[current.id] * 100)}%)` : ""}
                   </span>
+                  {sourceAudit && sourceAudit.total > 0 && sourcePositionEntries.length > 0 && (
+                    <span
+                      className={"invoice-source-coverage " + (sourceAudit.percentage === 100 ? "complete" : "partial")}
+                      title={t("sourceCoverageHint", { covered: sourceAudit.covered, total: sourceAudit.total })}
+                    >
+                      {t("sourceCoverage", { percentage: sourceAudit.percentage })}
+                    </span>
+                  )}
                   {duplicates[current.id]?.length ? (
                     <span className="invoice-duplicate-note">
                       {t("duplicate")}:{" "}
@@ -349,6 +502,12 @@ function ReviewPanel({
                       <RotateCcw size={14} /> {t("revert")}
                     </button>
                   )}
+                  <button className="btn-secondary" onClick={() => onPrint(current.id)} title={t("printHint")}>
+                    <Printer size={14} /> {t("print")}
+                  </button>
+                  <button className="btn-secondary" onClick={() => onDeleteItem(current.id)} title={t("deleteHint")}>
+                    <Trash2 size={14} /> {t("deleteItem")}
+                  </button>
                 </div>
               </div>
 
@@ -369,14 +528,106 @@ function ReviewPanel({
               )}
               <div className="invoice-detail-grid">
                 <div className="invoice-preview">
-                  {current.fileType === "pdf" && current.previewDataUrl ? (
-                    <object data={current.previewDataUrl} type="application/pdf" aria-label={current.fileName}>
+                  <div className="invoice-preview-head">
+                    <span>{t("originalDocument")}</span>
+                    <div className="invoice-preview-actions">
+                      {pageCount > 1 && (
+                        <div className="invoice-page-nav" role="group" aria-label={t("pageIndicator", { page: currentPage, pages: pageCount })}>
+                          <button
+                            type="button"
+                            onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                            onKeyDown={(event) => event.stopPropagation()}
+                            disabled={currentPage <= 1}
+                            aria-label={t("pagePrevious")}
+                            title={t("pagePrevious")}
+                          >
+                            <ChevronLeft size={14} />
+                          </button>
+                          <span className="invoice-page-indicator">
+                            {t("pageIndicator", { page: currentPage, pages: pageCount })}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
+                            onKeyDown={(event) => event.stopPropagation()}
+                            disabled={currentPage >= pageCount}
+                            aria-label={t("pageNext")}
+                            title={t("pageNext")}
+                          >
+                            <ChevronRight size={14} />
+                          </button>
+                        </div>
+                      )}
+                      {hasBitmapPreview && sourcePositionEntriesOnPage.length > 0 && (
+                        <button
+                          type="button"
+                          className={"invoice-source-toggle" + (showSourceMap ? " active" : "")}
+                          onClick={() => setShowSourceMap((visible) => !visible)}
+                          aria-pressed={showSourceMap}
+                        >
+                          <ScanLine size={13} />
+                          {t("sourceOverlay")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {previewUrl ? (
+                    <div className="invoice-preview-image-wrap">
+                      <img src={previewUrl} alt={current.fileName} draggable={false} />
+                      {showSourceMap && sourcePositionEntriesOnPage.length > 0 && (
+                        <button
+                          type="button"
+                          className="invoice-source-map"
+                          onClick={handleSourceMapClick}
+                          aria-label={t("sourceMapHint")}
+                        >
+                          {sourcePositionEntriesOnPage.map(([field, position]) => (
+                            <span
+                              key={field}
+                              className={
+                                "invoice-source-box" +
+                                (activeSourceField === field ? " active" : "") +
+                                (validationErrorFields.has(field)
+                                  ? " error"
+                                  : (current.confidence[field] ?? 0) < threshold
+                                    ? " low"
+                                    : "")
+                              }
+                              data-source-field={field}
+                              style={{
+                                left: `${position.x * 100}%`,
+                                top: `${position.y * 100}%`,
+                                width: `${position.w * 100}%`,
+                                height: `${position.h * 100}%`,
+                              }}
+                            />
+                          ))}
+                        </button>
+                      )}
+                    </div>
+                  ) : documentFallbackUrl ? (
+                    <object data={documentFallbackUrl} type="application/pdf" aria-label={current.fileName}>
                       <p>{current.fileName}</p>
                     </object>
-                  ) : current.previewDataUrl ? (
-                    <img src={current.previewDataUrl} alt={current.fileName} />
+                  ) : previewLoading ? (
+                    <div className="invoice-page-preview-state" role="status">
+                      <ScanLine size={18} />
+                      <span>{t("pagePreviewLoading")}</span>
+                    </div>
+                  ) : previewError ? (
+                    <div className="invoice-page-preview-state error" role="alert">
+                      <AlertCircle size={18} />
+                      <span>{t("pagePreviewFailed")}</span>
+                    </div>
                   ) : (
                     <p className="invoice-empty">{current.fileName}</p>
+                  )}
+                  {hasBitmapPreview && showSourceMap && sourcePositionEntriesOnPage.length > 0 && (
+                    <div className="invoice-source-legend">
+                      <span className="active">{t("sourceLegendActive")}</span>
+                      <span className="low">{t("sourceLegendLow")}</span>
+                      <span className="error">{t("sourceLegendError")}</span>
+                    </div>
                   )}
                   {current.ocrText && (
                     <details>
@@ -409,7 +660,18 @@ function ReviewPanel({
                     const missing = isRequired && !value;
                     const registration = def.key === "registrationNumber" ? validateRegistrationNumber(value) : null;
                     return (
-                      <label key={def.key} className={"invoice-field " + confidenceClass(conf, threshold) + (missing ? " missing" : "")}>
+                      <label
+                        key={def.key}
+                        className={
+                          "invoice-field " +
+                          confidenceClass(conf, threshold) +
+                          (missing ? " missing" : "") +
+                          (activeSourceField === def.key ? " source-active" : "")
+                        }
+                        data-invoice-field={def.key}
+                        onMouseEnter={() => selectSourceField(def.key)}
+                        onFocus={() => selectSourceField(def.key)}
+                      >
                         <span className="invoice-field-label">
                           {t(def.label)}
                           {isRequired && <em>{t("required")}</em>}

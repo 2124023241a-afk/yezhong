@@ -1,6 +1,7 @@
 ﻿import { validateRegistrationNumber } from "./validators.ts";
 
 export type CreatorDocType = "invoice" | "receipt" | "quotation" | "delivery";
+export type TaxRounding = "floor" | "round" | "ceil";
 
 export const DOC_TYPE_LABELS: Record<CreatorDocType, string> = {
   invoice: "請求書",
@@ -33,6 +34,8 @@ export interface InvoiceDraft {
   registrationNumber: string;
   notes: string;
   taxIncluded: boolean;
+  /** 税率ごとの消費税額に対する端数処理。 */
+  taxRounding?: TaxRounding;
   /** 源泉徴収（報酬・料金等の支払い時）を行うか。 */
   withholding?: boolean;
   rows: InvoiceDraftRow[];
@@ -68,6 +71,7 @@ export function emptyDraft(): InvoiceDraft {
     registrationNumber: "",
     notes: "",
     taxIncluded: true,
+    taxRounding: "floor",
     withholding: false,
     rows: [
       { itemName: "", quantity: 1, unitPrice: 0, taxRate: 10 },
@@ -119,9 +123,11 @@ export function draftTaxBreakdown(draft: InvoiceDraft): TaxBucket[] {
     bucket.subtotal += subtotal;
     buckets.set(rate, bucket);
   }
-  // 税率ごとに1回だけ端数処理（切捨て。切捨て/四捨五入/切上げは事業者選択制）
+  // 税率ごとに1回だけ端数処理（切捨て・四捨五入・切上げは事業者選択制）。
+  const rounding = draft.taxRounding ?? "floor";
   for (const bucket of buckets.values()) {
-    bucket.tax = Math.floor((bucket.subtotal * bucket.rate) / 100);
+    const tax = (bucket.subtotal * bucket.rate) / 100;
+    bucket.tax = rounding === "round" ? Math.round(tax) : rounding === "ceil" ? Math.ceil(tax) : Math.floor(tax);
   }
   return [...buckets.values()].sort((a, b) => b.rate - a.rate);
 }
@@ -336,6 +342,10 @@ export function parseDraft(raw: string | null): InvoiceDraft | null {
       registrationNumber: String(parsed.registrationNumber || ""),
       notes: String(parsed.notes || ""),
       taxIncluded: parsed.taxIncluded !== false,
+      taxRounding:
+        parsed.taxRounding === "round" || parsed.taxRounding === "ceil"
+          ? parsed.taxRounding
+          : "floor",
       withholding: parsed.withholding === true,
       sentAt: typeof parsed.sentAt === "string" ? parsed.sentAt : undefined,
       paidAt: typeof parsed.paidAt === "string" ? parsed.paidAt : undefined,

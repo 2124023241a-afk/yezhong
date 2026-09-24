@@ -1,6 +1,7 @@
 ﻿// 入金消込: 銀行明細CSVから未収請求と自動照合する。
 
 import type { InvoiceItem } from "./types";
+import { csvCell } from "./csv.ts";
 
 export interface BankRow {
   date: string;
@@ -75,6 +76,6 @@ export function autoReconcile(items: InvoiceItem[], rows: BankRow[]): { matched:
 export function buildReconcileCsv(matched: ReconcileMatch[]): string {
   const rows = matched.map((m) => [m.date, m.source, m.amount, "消込済み"]);
   return [["入金日", "取引先", "金額", "状態"], ...rows]
-    .map((r) => r.map((v) => (typeof v === "string" && /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : String(v))).join(","))
+    .map((r) => r.map(csvCell).join(","))
     .join("\r\n");
 }

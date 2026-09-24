@@ -1,5 +1,5 @@
 ﻿import { memo, useRef  } from "react";
-import { Camera, ClipboardPaste, Crown, Pause, Play, Trash2, Upload } from "lucide-react";
+import { ArchiveRestore, Camera, ClipboardPaste, Crown, Pause, Play, Trash2, Upload } from "lucide-react";
 import FileDropZone from "../FileDropZone";
 import type { InvoiceBatch } from "../../lib/invoice/types";
 import type { InvoiceT } from "./InvoiceHeader";
@@ -20,6 +20,8 @@ interface Props {
   onProcess: () => void;
   onTogglePause: () => void;
   onClear: () => void;
+  trashCount: number;
+  onOpenTrash: () => void;
   onUpgrade: () => void;
   onDemo: () => void;
   processing: boolean;
@@ -43,6 +45,8 @@ function UploadPanel({
   onProcess,
   onTogglePause,
   onClear,
+  trashCount,
+  onOpenTrash,
   onUpgrade,
   onDemo,
   processing,
@@ -105,6 +109,12 @@ function UploadPanel({
             }}
           />
         </label>
+        {trashCount > 0 && (
+          <button type="button" className="invoice-trash-open" onClick={onOpenTrash} title={t("trashTitle")}>
+            <ArchiveRestore size={14} />
+            <span>{t("trash")} ({trashCount})</span>
+          </button>
+        )}
       </div>
 
       {filesCount > 0 && (

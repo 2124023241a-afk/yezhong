@@ -1,9 +1,10 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Bell, BookOpen, Building2, Check, CheckCheck, CheckCircle2, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, PackageCheck, ScanLine, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, Wand2, Wrench, X } from "lucide-react";
+import { AlertTriangle, Bell, BookOpen, Building2, Check, CheckCheck, CheckCircle2, CircleDollarSign, Clock, CloudUpload, Cpu, DatabaseBackup, Download, FileUp, HelpCircle, PackageCheck, ScanLine, Server, ShieldCheck, Sparkles, Table2, Tags, Upload, UserRound, Wand2, Wrench, X } from "lucide-react";
+import { createPortal } from "react-dom";
 import { useBilling } from "../../components/BillingContext";
 import { useToast } from "../../components/useToast";
 import { DEMO_PRO_ENABLED } from "../../config/billing";
-import { htmlToPdfBlob, ocrFileDetailed } from "../../utils/converters";
+import { htmlToPdfBlob, ocrFileDetailed, pdfPageToImageDataUrl } from "../../utils/converters";
 import { translate } from "../../lib/invoice/i18n";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
 import {
@@ -117,6 +118,10 @@ import {
   type InvoiceBackup,
 } from "../../lib/invoice/backup";
 import {
+  collectSourceDocumentBackups,
+  sourceDocumentBackupToFile,
+} from "../../lib/invoice/sourceFileArchive";
+import {
   decryptBackupJson,
   encryptBackupJson,
   isEncryptedBackup,
@@ -145,6 +150,7 @@ import InvoiceHeader from "../../components/invoice/InvoiceHeader";
 import type { InvoiceT } from "../../components/invoice/InvoiceHeader";
 import UploadPanel from "../../components/invoice/UploadPanel";
 import ReviewPanel from "../../components/invoice/ReviewPanel";
+import InvoicePrintSheet from "../../components/invoice/InvoicePrintSheet";
 import TemplatePanel from "../../components/invoice/TemplatePanel";
 import ExportPanel from "../../components/invoice/ExportPanel";
 import LedgerPanel from "../../components/invoice/LedgerPanel";
@@ -163,16 +169,42 @@ import DocumentValidationModal from "../../components/DocumentValidationModal";
 import AiJournalAssistant from "../../components/AiJournalAssistant";
 import { cloudAiExtract, loadAiConfig, type AiConfig } from "../../lib/cloudAi";
 import { backupDue } from "../../lib/backupAll";
-import { stampItems, exportAuditCsv, verifyAuditIntegrity } from "../../lib/invoice/auditTrail";
+import {
+  stampItems,
+  exportAuditCsv,
+  verifyAuditIntegrity,
+  auditRecordOf,
+  hydrateAuditRecord,
+  applyAuditRecord,
+  type AuditRecordMap,
+} from "../../lib/invoice/auditTrail";
 import { recordFieldValue } from "../../lib/invoice/fieldLearning";
+import { hashFileSha256 } from "../../lib/invoice/fileHash";
+import {
+  clearSourceFilesAsync,
+  deleteSourceFilesAsync,
+  loadSourceFilesAsync,
+  saveSourceFileAsync,
+} from "../../lib/invoice/sourceFileStore";
+import { liveItems, markDeleted, markRestored, trashedItems } from "../../lib/invoice/lifecycle";
 import { buildAuditReportHtml } from "../../lib/invoice/auditReport";
 import { recordUsage, loadUsageStats, estimateHoursSaved, currentMonthStats } from "../../lib/invoice/usageStats";
 import { markNotified, notificationsEnabled, notify, requestNotifications, shouldNotify } from "../../lib/notifier";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
+import RecycleBin from "../../components/RecycleBin";
 import CompliancePanel from "../../components/invoice/CompliancePanel";
 import ImportPanel from "../../components/invoice/ImportPanel";
 import type { ImportedItem } from "../../lib/invoice/importers";
+import OperatorSettingsModal from "../../components/invoice/OperatorSettingsModal";
+import AuditTimelineModal from "../../components/invoice/AuditTimelineModal";
+import {
+  OPERATOR_ROLE_LABELS,
+  canPerformAction,
+  loadOperatorProfile,
+  operatorLabel,
+  type OperatorProfile,
+} from "../../lib/invoice/operator";
 
 function emptyConfidence(): Record<InvoiceFieldKey, number> {
   return Object.fromEntries(
@@ -227,6 +259,7 @@ export default function InvoiceWorkspace() {
   const [metadataSentCount, setMetadataSentCount] = useState(() => getMetadataSentCount());
   const [exporting, setExporting] = useState(false);
   const [reconcileOpen, setReconcileOpen] = useState(false);
+  const [recycleOpen, setRecycleOpen] = useState(false);
   const [backupAllOpen, setBackupAllOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [apiSyncOpen, setApiSyncOpen] = useState(false);
@@ -234,6 +267,8 @@ export default function InvoiceWorkspace() {
   const [accountMasterOpen, setAccountMasterOpen] = useState(false);
   const [customerMasterOpen, setCustomerMasterOpen] = useState(false);
   const [ocrSettingsOpen, setOcrSettingsOpen] = useState(false);
+  const [operatorSettingsOpen, setOperatorSettingsOpen] = useState(false);
+  const [auditTimelineOpen, setAuditTimelineOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
   const [journalPreviewOpen, setJournalPreviewOpen] = useState(false);
   const [aiReportOpen, setAiReportOpen] = useState(false);
@@ -246,11 +281,40 @@ export default function InvoiceWorkspace() {
   const [registrationLookupBusy, setRegistrationLookupBusy] = useState(false);
   const [matchReasons, setMatchReasons] = useState<Record<string, TemplateMatchReason[]>>({});
   const [closestScores, setClosestScores] = useState<Record<string, number>>({});
+  const [printJob, setPrintJob] = useState<{ item: InvoiceItem; printedAt: string } | null>(null);
 
   const fileMapRef = useRef(new Map<string, File>());
   const pausedRef = useRef(false);
   const templatesRef = useRef(templates);
   const issuerMasterRef = useRef(issuerMaster);
+  // ストレージへ書き出した監査メタデータの控え（state への書き戻しとチェーン継続に使う）。
+  const auditRecordsRef = useRef<AuditRecordMap>(new Map());
+  // 確定・差し戻し・入金などの意味付け。次の永続化で監査イベントの op として記録する。
+  const pendingAuditOpsRef = useRef(new Map<string, string>());
+  // 内容が変わらない操作（出力・印刷など）も、明示された場合だけ強制追記する。
+  const forcedAuditOpsRef = useRef(new Set<string>());
+  // 操作者（入力者）。監査イベントの operator として記録する。
+  const [operatorProfile, setOperatorProfile] = useState<OperatorProfile | null>(() => loadOperatorProfile());
+  const operatorRef = useRef<OperatorProfile | null>(operatorProfile);
+
+  const applyOperatorProfile = useCallback((profile: OperatorProfile | null) => {
+    operatorRef.current = profile;
+    setOperatorProfile(profile);
+  }, []);
+
+  // 破壊的・不可逆な操作の権限チェック（端末内の運用ルール。認証ではない）。
+  const requireAdmin = useCallback(
+    (action: "purge" | "clear-all" | "backup-restore"): boolean => {
+      const current = operatorRef.current;
+      if (canPerformAction(current, action)) return true;
+      toast(
+        "error",
+        t("operatorRequireAdmin", { role: OPERATOR_ROLE_LABELS[current?.role || "staff"] })
+      );
+      return false;
+    },
+    [t, toast]
+  );
 
   const scheduleMetadataCountRefresh = useCallback(() => {
     window.setTimeout(() => {
@@ -268,13 +332,23 @@ export default function InvoiceWorkspace() {
     [batches, activeClientId]
   );
   const clientItems = useMemo(
-    () => items.filter((item) =>
+    () => liveItems(items).filter((item) =>
       item.clientId === activeClientId && (!activeBatchId || item.batchId === activeBatchId)
     ),
     [activeBatchId, activeClientId, items]
   );
   const clientAllItems = useMemo(
-    () => items.filter((item) => item.clientId === activeClientId),
+    () => liveItems(items).filter((item) => item.clientId === activeClientId),
+    [activeClientId, items]
+  );
+  const trashEntries = useMemo(
+    () => trashedItems(items)
+      .filter((item) => item.clientId === activeClientId)
+      .map((item) => ({
+        id: item.id,
+        label: item.fileName,
+        sub: `${item.fields.issuer || "-"} / ${item.fields.issueDate || "-"} / ${(item.deletedAt || "").slice(0, 10)}`,
+      })),
     [activeClientId, items]
   );
   const duplicateMap = useMemo(
@@ -310,6 +384,7 @@ export default function InvoiceWorkspace() {
   const batchCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const item of items) {
+      if (item.deletedAt) continue;
       if (item.batchId) counts[item.batchId] = (counts[item.batchId] || 0) + 1;
     }
     return counts;
@@ -325,9 +400,31 @@ export default function InvoiceWorkspace() {
       loadCorrectionsAsync(),
       loadIssuerMasterAsync(),
       loadCustomCategoryMapAsync(),
-    ]).then(([loadedItems, loadedBatches, loadedTemplates, loadedClients, loadedCorrections, loadedIssuerMaster, loadedCustomCategories]) => {
+    ]).then(async ([loadedItems, loadedBatches, loadedTemplates, loadedClients, loadedCorrections, loadedIssuerMaster, loadedCustomCategories]) => {
       if (cancelled) return;
-      setItems(loadedItems);
+      const sourceFiles = await loadSourceFilesAsync(
+        loadedItems.map((item) => item.id)
+      ).catch((err) => {
+        console.error("source file load failed", err);
+        return new Map<string, File>();
+      });
+      if (cancelled) return;
+      fileMapRef.current.clear();
+      for (const [itemId, file] of sourceFiles) fileMapRef.current.set(itemId, file);
+      const restoredItems = loadedItems.map((item) => {
+        const file = sourceFiles.get(item.id);
+        if (file && !item.deletedAt) {
+          return {
+            ...item,
+            previewDataUrl: URL.createObjectURL(file),
+            sourceFileSize: file.size,
+            sourceFileMime: file.type || item.sourceFileMime,
+          };
+        }
+        if (!item.previewDataUrl?.startsWith("blob:")) return item;
+        return { ...item, previewDataUrl: undefined };
+      });
+      setItems(restoredItems);
       setBatches(loadedBatches);
       setTemplates(loadedTemplates);
       setClients(loadedClients);
@@ -425,9 +522,97 @@ export default function InvoiceWorkspace() {
     toast("success", t("sampleRemoved"));
   }, [t, toast]);
 
+  // 意味付けしたい操作の直前に呼ぶ。次の永続化で該当アイテムの監査イベントに op が入る。
+  const markAuditOp = useCallback((ids: string | string[], op: string, force = false) => {
+    const list = Array.isArray(ids) ? ids : [ids];
+    for (const id of list) {
+      pendingAuditOpsRef.current.set(id, op);
+      if (force) forcedAuditOpsRef.current.add(id);
+      else forcedAuditOpsRef.current.delete(id);
+    }
+  }, []);
+
+  // 出力に成功した文書へ、内容変更なしの監査イベントを追記する。
+  // state を一度だけ差し替えて既存の debounce / バックアップ処理に載せる。
+  const queueForcedAudit = useCallback((ids: string[], op: string) => {
+    const list = [...new Set(ids.filter(Boolean))];
+    if (!list.length) return;
+    markAuditOp(list, op, true);
+    const target = new Set(list);
+    setItems((prev) => prev.map((item) => (target.has(item.id) ? { ...item } : item)));
+  }, [markAuditOp]);
+
+  const printItem = useCallback((itemId: string) => {
+    const item = clientItems.find((candidate) => candidate.id === itemId);
+    if (!item) return;
+    setPrintJob({ item, printedAt: new Date().toISOString() });
+  }, [clientItems]);
+
+  useEffect(() => {
+    if (!printJob) return;
+    const frame = window.requestAnimationFrame(() => {
+      try {
+        window.print();
+        queueForcedAudit([printJob.item.id], "print");
+        toast("success", t("printed"));
+        trackEvent("invoice_print", { docType: printJob.item.fields.docType });
+      } finally {
+        setPrintJob(null);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [printJob, queueForcedAudit, t, toast]);
+
   const persistItems = useCallback((next: InvoiceItem[]) => {
-    void stampItems(next)
-      .then((stamped) => saveInvoiceItemsAsync(stamped))
+    // 1) 前回の監査チェーンを state 側へ引き継ぐ（未同期でも履歴を分断しない）。
+    const hydrated = next.map((item) => hydrateAuditRecord(item, auditRecordsRef.current));
+    const usedOps = new Map<string, string>();
+    // ハッシュ計算が使えない環境（secure context 外など）でも保存自体は継続する。
+    const stampedPromise = stampItems(hydrated, (item) => {
+      const op = pendingAuditOpsRef.current.get(item.id);
+      if (op) usedOps.set(item.id, op);
+      return op;
+    }, (item) => forcedAuditOpsRef.current.has(item.id), {
+      operator: operatorLabel(operatorRef.current),
+      operatorRole: operatorRef.current?.role,
+    }).catch((err) => {
+      console.error("audit stamp failed; saving without audit stamp", err);
+      return null;
+    });
+    void stampedPromise
+      .then(async (stampedResult) => {
+        // スタンプに失敗した場合は監査情報を付けられないので、内容の差分にかかわらず保存する。
+        const stampFailed = stampedResult === null;
+        const stamped = stampedResult ?? hydrated;
+        // 2) 生成された監査イベントを控えとして保持する。
+        stamped.forEach((item) => {
+          const record = auditRecordOf(item);
+          if (record) auditRecordsRef.current.set(item.id, record);
+        });
+        // 削除済みアイテムの控えは破棄する。
+        const liveIds = new Set(next.map((item) => item.id));
+        for (const id of [...auditRecordsRef.current.keys()]) {
+          if (!liveIds.has(id)) auditRecordsRef.current.delete(id);
+        }
+        // 3) 内容が変化した場合のみ書き込む（変更なしの再保存で履歴を増やさない）。
+        const dirty = stampFailed || stamped.some((item, index) => item !== next[index]);
+        if (dirty) await saveInvoiceItemsAsync(stamped);
+        // 4) 監査メタデータを React 状態へ戻す。同期中に編集された行は内容不一致で除外される。
+        setItems((prev) => {
+          let changed = false;
+          const merged = prev.map((item) => {
+            const withAudit = applyAuditRecord(item, auditRecordsRef.current);
+            if (withAudit !== item) changed = true;
+            return withAudit;
+          });
+          return changed ? merged : prev;
+        });
+        // 5) 使用済みの意味付けを片付ける（処理中に上書きされた新しい op は残す）。
+        for (const [id, op] of usedOps) {
+          if (pendingAuditOpsRef.current.get(id) === op) pendingAuditOpsRef.current.delete(id);
+          forcedAuditOpsRef.current.delete(id);
+        }
+      })
       .catch((err) => console.error("audit persist failed", err));
   }, []);
 
@@ -513,7 +698,10 @@ export default function InvoiceWorkspace() {
       return;
     }
     setClients((prev) => prev.filter((client) => client.id !== id));
-    setItems((prev) => prev.filter((item) => item.clientId !== id));
+    // 顧客を削除しても取引記録は残す（監査チェーンを切らない）。ゴミ箱として保持する。
+    const deletedIds = items.filter((item) => item.clientId === id && !item.deletedAt).map((item) => item.id);
+    if (deletedIds.length) markAuditOp(deletedIds, "delete");
+    setItems((prev) => markDeleted(prev, deletedIds, new Date().toISOString()));
     setBatches((prev) => prev.filter((batch) => batch.clientId !== id));
     setTemplates((prev) => prev.filter((template) => template.clientId !== id));
     const nextCorrections = corrections.filter((entry) => entry.clientId !== id);
@@ -538,9 +726,9 @@ export default function InvoiceWorkspace() {
     setMatchReasons({});
     setClosestScores({});
     toast("success", t("clientDeleted"));
-  }, [activeClientId, clients, corrections, issuerMaster, t, toast]);
+  }, [activeClientId, clients, corrections, issuerMaster, items, markAuditOp, t, toast]);
 
-  const addFiles = useCallback((files: File[]) => {
+  const addFiles = useCallback(async (files: File[]) => {
     const supported = files.filter(isInvoiceFileSupported);
     if (!supported.length) {
       toast("error", t("invalidFileType"));
@@ -556,7 +744,7 @@ export default function InvoiceWorkspace() {
     const invoiceUnlimited = isPro || isTrial || invoicePlan === "invoice_pro" || (invoicePlan === "invoice_tokens" && invoiceTokenBalance > 0);
     const maxBatch = invoiceBatchSizeLimit(invoiceUnlimited);
     const batchItemCount = activeBatchId && batches.some((batch) => batch.id === activeBatchId)
-      ? items.filter((item) => item.batchId === activeBatchId).length
+      ? items.filter((item) => item.batchId === activeBatchId && !item.deletedAt).length
       : 0;
     const room = Math.max(0, maxBatch - batchItemCount);
     const accepted = acceptedFiles.slice(0, room);
@@ -571,7 +759,9 @@ export default function InvoiceWorkspace() {
     const batchId = activeBatchId && batches.some((batch) => batch.id === activeBatchId)
       ? activeBatchId
       : createBatch(batchName, activeClientId);
-    const created: InvoiceItem[] = accepted.map((file) => {
+    // 原票の同一性を後から検証できるよう、読み込み時に SHA-256 を算出して保持する。
+    const hashes = await Promise.all(accepted.map((file) => hashFileSha256(file)));
+    const created: InvoiceItem[] = accepted.map((file, index) => {
       const id = uid("inv");
       fileMapRef.current.set(id, file);
       return {
@@ -585,8 +775,19 @@ export default function InvoiceWorkspace() {
         fields: { ...EMPTY_INVOICE_FIELDS },
         confidence: emptyConfidence(),
         previewDataUrl: URL.createObjectURL(file),
+        sourceFileHash: hashes[index] || undefined,
+        sourceFileSize: file.size,
+        sourceFileMime: file.type || undefined,
       };
     });
+    for (const item of created) {
+      const file = fileMapRef.current.get(item.id);
+      if (file) {
+        void saveSourceFileAsync(item.id, file).catch((err) => {
+          console.error("source file save failed", err);
+        });
+      }
+    }
     setItems((prev) => [...prev, ...created]);
     setBatches((prev) => prev.map((batch) =>
       batch.id === batchId
@@ -713,6 +914,7 @@ export default function InvoiceWorkspace() {
               issuerMasterApplied: appliedMaster?.applied,
               templateId: matched?.template.id,
               fingerprint,
+              previewDataUrl: result.previewDataUrl || item.previewDataUrl,
               sourcePositions: extracted.sourcePositions,
               error: undefined,
               qualityHint,
@@ -815,7 +1017,7 @@ export default function InvoiceWorkspace() {
     }
   }, [consumeInvoiceToken, invoicePlan, isPro, isTrial, openUpgrade, processOne, t, toast, itemLocked, items]);
 
-  const replaceItemFile = useCallback((itemId: string, file: File) => {
+  const replaceItemFile = useCallback(async (itemId: string, file: File) => {
     if (!isInvoiceFileSupported(file)) {
       toast("error", t("invalidFileType"));
       return;
@@ -825,27 +1027,42 @@ export default function InvoiceWorkspace() {
       toast("error", t("fileTooLarge", { count: 1, limit: fileSizeMB }));
       return;
     }
+    const sourceFileHash = await hashFileSha256(file);
+    await saveSourceFileAsync(itemId, file).catch((err) => {
+      console.error("source file replace failed", err);
+    });
     fileMapRef.current.set(itemId, file);
-    setItems((prev) => prev.map((item) =>
-      item.id === itemId
-        ? {
-            ...item,
-            fileName: file.name,
-            fileType: file.type === "application/pdf" || /\.pdf$/i.test(file.name) ? "pdf" : "image",
-            previewDataUrl: URL.createObjectURL(file),
-            status: "queued",
-            error: undefined,
-            ocrText: "",
-            fields: { ...EMPTY_INVOICE_FIELDS },
-            confidence: emptyConfidence(),
-            fingerprint: undefined,
-            sourcePositions: undefined,
-            templateId: undefined,
-          }
-        : item
-    ));
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== itemId) return item;
+      if (item.previewDataUrl?.startsWith("blob:")) URL.revokeObjectURL(item.previewDataUrl);
+      return {
+        ...item,
+        fileName: file.name,
+        fileType: file.type === "application/pdf" || /\.pdf$/i.test(file.name) ? "pdf" : "image",
+        previewDataUrl: URL.createObjectURL(file),
+        status: "queued",
+        error: undefined,
+        ocrText: "",
+        fields: { ...EMPTY_INVOICE_FIELDS },
+        confidence: emptyConfidence(),
+        fingerprint: undefined,
+        sourcePositions: undefined,
+        templateId: undefined,
+        sourceFileHash: sourceFileHash || undefined,
+        sourceFileSize: file.size,
+        sourceFileMime: file.type || undefined,
+      };
+    }));
     toast("success", t("fileReplaced"));
   }, [fileSizeMB, t, toast]);
+
+  const renderPagePreview = useCallback(async (itemId: string, page: number): Promise<string | undefined> => {
+    const file = fileMapRef.current.get(itemId);
+    if (!file) return undefined;
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    if (!isPdf) return undefined;
+    return pdfPageToImageDataUrl(file, page);
+  }, []);
 
   const processAll = useCallback(async () => {
     const unlimited = isPro || isTrial || invoicePlan === "invoice_pro";
@@ -913,7 +1130,7 @@ export default function InvoiceWorkspace() {
 
   const syncBatchStatuses = useCallback((nextItems: InvoiceItem[]) => {
     setBatches((prev) => prev.map((batch) => {
-      const batchItems = nextItems.filter((item) => item.batchId === batch.id);
+      const batchItems = nextItems.filter((item) => item.batchId === batch.id && !item.deletedAt);
       const allConfirmed = batchItems.length > 0 && batchItems.every((item) => item.status === "confirmed");
       return allConfirmed
         ? { ...batch, status: "done", updatedAt: new Date().toISOString() }
@@ -973,6 +1190,7 @@ export default function InvoiceWorkspace() {
     const nextItems: InvoiceItem[] = items.map((item) =>
       item.id === itemId ? { ...item, status: "confirmed", correctedAt: new Date().toISOString() } : item
     );
+    markAuditOp(itemId, "confirm");
     setItems(nextItems);
     syncBatchStatuses(nextItems);
     const confirmed = nextItems.find((item) => item.id === itemId);
@@ -986,7 +1204,7 @@ export default function InvoiceWorkspace() {
     if (confirmed) learnLayout(confirmed);
     recordUsage("processed");
     celebrateMilestone(nextItems.filter((item) => item.status === "confirmed").length);
-  }, [celebrateMilestone, itemLocked, items, learnLayout, syncBatchStatuses, t, toast]);
+  }, [celebrateMilestone, itemLocked, items, learnLayout, markAuditOp, syncBatchStatuses, t, toast]);
 
   // 差し戻し: 確定済みを確認待ちへ戻す（監査可能な状態遷移）。
   const revertItem = useCallback((itemId: string) => {
@@ -998,10 +1216,81 @@ export default function InvoiceWorkspace() {
     const nextItems: InvoiceItem[] = items.map((item) =>
       item.id === itemId ? { ...item, status: "review" } : item
     );
+    markAuditOp(itemId, "revert");
     setItems(nextItems);
     syncBatchStatuses(nextItems);
     toast("info", t("reverted"));
-  }, [itemLocked, items, syncBatchStatuses, t, toast]);
+  }, [itemLocked, items, markAuditOp, syncBatchStatuses, t, toast]);
+
+  // 論理削除（ゴミ箱へ移動）。記録は残し、削除した事実を監査イベントに追記する。
+  const deleteItems = useCallback((ids: string[]) => {
+    const list = ids.filter(Boolean);
+    if (!list.length) return;
+    const targets = list
+      .map((id) => items.find((item) => item.id === id))
+      .filter((item): item is InvoiceItem => !!item && !item.deletedAt);
+    if (!targets.length) return;
+    if (targets.some((item) => itemLocked(item))) {
+      toast("error", t("monthLockedError"));
+      return;
+    }
+    const targetIds = targets.map((item) => item.id);
+    markAuditOp(targetIds, "delete");
+    const nextItems = markDeleted(items, targetIds, new Date().toISOString());
+    setItems(nextItems);
+    syncBatchStatuses(nextItems);
+    toast("info", t("movedToTrash"));
+    trackEvent("invoice_items_deleted", { count: targetIds.length });
+  }, [itemLocked, items, markAuditOp, syncBatchStatuses, t, toast]);
+
+  const restoreTrashedItems = useCallback(async (ids: string[]) => {
+    const list = ids.filter(Boolean);
+    if (!list.length) return;
+    const missingIds = list.filter((id) => !fileMapRef.current.has(id));
+    if (missingIds.length) {
+      const loaded = await loadSourceFilesAsync(missingIds).catch((err) => {
+        console.error("source file restore load failed", err);
+        return new Map<string, File>();
+      });
+      for (const [itemId, file] of loaded) fileMapRef.current.set(itemId, file);
+    }
+    markAuditOp(list, "restore");
+    const targetIds = new Set(list);
+    const nextItems = markRestored(items, list).map((item) => {
+      if (!targetIds.has(item.id) || item.previewDataUrl) return item;
+      const file = fileMapRef.current.get(item.id);
+      if (!file) return item;
+      return {
+        ...item,
+        previewDataUrl: URL.createObjectURL(file),
+        sourceFileSize: file.size,
+        sourceFileMime: file.type || item.sourceFileMime,
+      };
+    });
+    setItems(nextItems);
+    syncBatchStatuses(nextItems);
+    toast("success", t("restoredFromTrash"));
+  }, [items, markAuditOp, syncBatchStatuses, t, toast]);
+
+  // 完全削除: 監査記録ごと破棄するため、確認した上で実行する。
+  const purgeTrashedItems = useCallback((ids: string[]) => {
+    const list = ids.filter(Boolean);
+    if (!list.length) return;
+    if (!requireAdmin("purge")) return;
+    if (!window.confirm(t("purgeConfirm"))) return;
+    const target = new Set(list);
+    for (const id of list) {
+      auditRecordsRef.current.delete(id);
+      fileMapRef.current.delete(id);
+      const preview = items.find((item) => item.id === id)?.previewDataUrl;
+      if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
+    }
+    void deleteSourceFilesAsync(list).catch((err) => {
+      console.error("source file purge failed", err);
+    });
+    setItems((prev) => prev.filter((item) => !target.has(item.id)));
+    toast("info", t("purged"));
+  }, [items, requireAdmin, t, toast]);
 
   const togglePayment = useCallback((itemId: string, paid: boolean) => {
     const target = items.find((item) => item.id === itemId);
@@ -1012,11 +1301,13 @@ export default function InvoiceWorkspace() {
     setItems((prev) => prev.map((item) =>
       item.id === itemId ? { ...item, paymentStatus: paid ? "paid" : "unpaid", paidDate: paid ? item.paidDate || new Date().toISOString().slice(0, 10) : undefined } : item
     ));
+    markAuditOp(itemId, "payment");
     trackEvent("invoice_payment_toggle", { paid });
-  }, [itemLocked, items, t, toast]);
+  }, [itemLocked, items, markAuditOp, t, toast]);
 
   const applyReconcile = useCallback((matches: { itemId: string; date: string; amount: number; source: string }[]) => {
     const now = new Date().toISOString().slice(0, 10);
+    markAuditOp(matches.map((m) => m.itemId), "reconcile");
     setItems((prev) =>
       prev.map((item) => {
         const m = matches.find((x) => x.itemId === item.id);
@@ -1026,7 +1317,7 @@ export default function InvoiceWorkspace() {
     setReconcileOpen(false);
     toast("success", t("reconcileApplied"));
     trackEvent("invoice_reconcile", { count: matches.length });
-  }, [setReconcileOpen, t, toast]);
+  }, [markAuditOp, setReconcileOpen, t, toast]);
 
   const enableNotifications = useCallback(() => {
     void requestNotifications().then((ok) => {
@@ -1040,7 +1331,7 @@ export default function InvoiceWorkspace() {
     const d = new Date();
     const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     const monthItems = items.filter(
-      (i) => i.status === "confirmed" && i.clientId === activeClientId && (i.fields?.issueDate || "").startsWith(month)
+      (i) => !i.deletedAt && i.status === "confirmed" && i.clientId === activeClientId && (i.fields?.issueDate || "").startsWith(month)
     );
     const income = monthItems.filter((i) => i.fields?.direction === "income").reduce((s, i) => s + parseInt(i.fields?.amount || "0", 10), 0);
     const expense = monthItems.filter((i) => i.fields?.direction === "expense").reduce((s, i) => s + parseInt(i.fields?.amount || "0", 10), 0);
@@ -1059,7 +1350,7 @@ export default function InvoiceWorkspace() {
     if (!notificationsEnabled()) return;
     const today = new Date().toISOString().slice(0, 10);
     const overdue = items.filter(
-      (i) => i.fields?.direction === "income" && i.paymentStatus !== "paid" && i.fields?.dueDate && i.fields.dueDate < today
+      (i) => !i.deletedAt && i.fields?.direction === "income" && i.paymentStatus !== "paid" && i.fields?.dueDate && i.fields.dueDate < today
     );
     if (overdue.length > 0 && shouldNotify("overdue")) {
       notify("支払期日が過ぎた請求があります", `${overdue.length}件（端末内データ）`);
@@ -1108,6 +1399,7 @@ export default function InvoiceWorkspace() {
           items: clientAllItems,
           correctionsCount: clientCorrections.length,
           audit: { valid: audit.valid, invalid: audit.invalid },
+          operator: operatorLabel(operatorProfile),
         });
         const blob = await htmlToPdfBlob(html);
         const url = URL.createObjectURL(blob);
@@ -1122,7 +1414,7 @@ export default function InvoiceWorkspace() {
         toast("error", t("auditReportError"));
       }
     })();
-  }, [activeClient, clientAllItems, clientCorrections, t, toast]);
+  }, [activeClient, clientAllItems, clientCorrections, operatorProfile, t, toast]);
 
   const confirmHighConfidence = useCallback(() => {
     const targetIds = new Set(clientItems.map((item) => item.id));
@@ -1359,7 +1651,12 @@ export default function InvoiceWorkspace() {
   }, [t, templates, toast]);
 
   const clearAll = useCallback(() => {
-    setItems((prev) => prev.filter((item) => item.clientId !== activeClientId));
+    // 一覧からは消すが記録は残す（誤操作からの復元と、削除事実の監査のため）。
+    const deletedIds = items
+      .filter((item) => item.clientId === activeClientId && !item.deletedAt)
+      .map((item) => item.id);
+    if (deletedIds.length) markAuditOp(deletedIds, "delete");
+    setItems((prev) => markDeleted(prev, deletedIds, new Date().toISOString()));
     setBatches((prev) => prev.filter((batch) => batch.clientId !== activeClientId));
     setIssuerMaster((prev) => {
       const next = prev.filter((profile) => profile.clientId !== activeClientId);
@@ -1378,7 +1675,7 @@ export default function InvoiceWorkspace() {
     setMatchReasons({});
     setClosestScores({});
     setProgress({ done: 0, total: 0 });
-  }, [activeClientId]);
+  }, [activeClientId, items, markAuditOp]);
 
   const exportBaseName = useMemo(() => {
     const parts = [activeClient?.name, activeBatch?.name].filter(Boolean);
@@ -1401,9 +1698,10 @@ export default function InvoiceWorkspace() {
       return;
     }
     exportInvoiceCsv(exportable, `${exportBaseName}.csv`);
+    queueForcedAudit(exportable.map((item) => item.id), "export-csv");
     toast("success", t("exported"));
     trackEvent("invoice_export", { format: "csv" });
-  }, [exportBaseName, exportable, t, toast]);
+  }, [exportBaseName, exportable, queueForcedAudit, t, toast]);
 
   const exportExcel = useCallback(async () => {
     if (!exportable.length) {
@@ -1412,12 +1710,13 @@ export default function InvoiceWorkspace() {
     }
     try {
       await exportInvoiceExcel(exportable, `${exportBaseName}.xlsx`);
+      queueForcedAudit(exportable.map((item) => item.id), "export-excel");
       toast("success", t("exported"));
       trackEvent("invoice_export", { format: "excel" });
     } catch (e: any) {
       toast("error", e.message || t("exportFailed"));
     }
-  }, [exportBaseName, exportable, t, toast]);
+  }, [exportBaseName, exportable, queueForcedAudit, t, toast]);
 
   const exportFreee = useCallback(() => {
     if (!exportable.length) {
@@ -1425,9 +1724,10 @@ export default function InvoiceWorkspace() {
       return;
     }
     exportInvoiceFreeeCsv(exportable, `${exportBaseName}-freee.csv`);
+    queueForcedAudit(exportable.map((item) => item.id), "export-csv");
     toast("success", t("exported"));
     trackEvent("invoice_export", { format: "freee" });
-  }, [exportBaseName, exportable, t, toast]);
+  }, [exportBaseName, exportable, queueForcedAudit, t, toast]);
 
   const exportMoneyForward = useCallback(() => {
     if (!exportable.length) {
@@ -1435,9 +1735,10 @@ export default function InvoiceWorkspace() {
       return;
     }
     exportInvoiceMoneyForwardCsv(exportable, `${exportBaseName}-moneyforward.csv`);
+    queueForcedAudit(exportable.map((item) => item.id), "export-csv");
     toast("success", t("exported"));
     trackEvent("invoice_export", { format: "moneyforward" });
-  }, [exportBaseName, exportable, t, toast]);
+  }, [exportBaseName, exportable, queueForcedAudit, t, toast]);
 
   const exportKintone = useCallback(() => {
     if (!exportable.length) {
@@ -1445,9 +1746,10 @@ export default function InvoiceWorkspace() {
       return;
     }
     exportInvoiceKintoneCsv(exportable, `${exportBaseName}-kintone.csv`);
+    queueForcedAudit(exportable.map((item) => item.id), "export-csv");
     toast("success", t("exported"));
     trackEvent("invoice_export", { format: "kintone" });
-  }, [exportBaseName, exportable, t, toast]);
+  }, [exportBaseName, exportable, queueForcedAudit, t, toast]);
 
   const exportYayoi = useCallback(() => {
     if (!exportable.length) {
@@ -1455,9 +1757,10 @@ export default function InvoiceWorkspace() {
       return;
     }
     exportInvoiceYayoiCsv(exportable, `${exportBaseName}-yayoi.csv`);
+    queueForcedAudit(exportable.map((item) => item.id), "export-csv");
     toast("success", t("exported"));
     trackEvent("invoice_export", { format: "yayoi" });
-  }, [exportBaseName, exportable, t, toast]);
+  }, [exportBaseName, exportable, queueForcedAudit, t, toast]);
 
   const exportSummary = useCallback(() => {
     if (!exportable.length) {
@@ -1471,9 +1774,10 @@ export default function InvoiceWorkspace() {
     const csv = invoiceSummaryCsv(buildInvoiceSummary(exportable));
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     saveAs(blob, `${exportBaseName}-summary.csv`);
+    queueForcedAudit(exportable.map((item) => item.id), "export-csv");
     toast("success", t("exported"));
     trackEvent("invoice_export", { format: "summary" });
-  }, [exportBaseName, exportable, openUpgrade, summaryAllowed, t, toast]);
+  }, [exportBaseName, exportable, openUpgrade, queueForcedAudit, summaryAllowed, t, toast]);
 
   const exportLedger = useCallback((rows: LedgerRow[]) => {
     if (!rows.length) {
@@ -1487,9 +1791,10 @@ export default function InvoiceWorkspace() {
     const csv = ledgerCsv(rows);
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     saveAs(blob, `${exportBaseName}-ledger.csv`);
+    queueForcedAudit(rows.map((row) => row.id), "export-csv");
     toast("success", t("exported"));
     trackEvent("invoice_export", { format: "ledger" });
-  }, [exportBaseName, openUpgrade, summaryAllowed, t, toast]);
+  }, [exportBaseName, openUpgrade, queueForcedAudit, summaryAllowed, t, toast]);
 
   const exportAllClientsLedger = useCallback(() => {
     if (!summaryAllowed) {
@@ -1515,9 +1820,10 @@ export default function InvoiceWorkspace() {
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     const date = new Date().toISOString().slice(0, 10);
     saveAs(blob, `invoice-ai-all-ledger-${date}.csv`);
+    queueForcedAudit(rows.map((row) => row.id), "export-csv");
     toast("success", t("allClientsExported", { count: rows.length }));
     trackEvent("invoice_export", { format: "all-ledger" });
-  }, [clients, items, openUpgrade, summaryAllowed, templates, t, toast]);
+  }, [clients, items, openUpgrade, queueForcedAudit, summaryAllowed, templates, t, toast]);
 
   const exportUnpaidSchedule = useCallback((rows: UnpaidScheduleRow[]) => {
     if (!rows.length) {
@@ -1531,9 +1837,13 @@ export default function InvoiceWorkspace() {
     const csv = unpaidScheduleCsv(rows);
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     saveAs(blob, `${exportBaseName}-unpaid-schedule.csv`);
+    queueForcedAudit(
+      clientAllItems.filter((item) => item.paymentStatus !== "paid").map((item) => item.id),
+      "export-csv"
+    );
     toast("success", t("exported"));
     trackEvent("invoice_export", { format: "unpaid_schedule" });
-  }, [exportBaseName, openUpgrade, summaryAllowed, t, toast]);
+  }, [clientAllItems, exportBaseName, openUpgrade, queueForcedAudit, summaryAllowed, t, toast]);
 
   const exportMonthlyClose = useCallback((month: string) => {
     const monthRows = clientAllItems
@@ -1548,9 +1858,10 @@ export default function InvoiceWorkspace() {
     });
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     saveAs(blob, `monthly-close-${month}.csv`);
+    queueForcedAudit(rows.map((row) => row.id), "export-csv");
     toast("success", t("monthlyCloseExport"));
     trackEvent("invoice_export", { format: "monthly_close", month });
-  }, [activeClient, clientAllItems, t, templates, toast]);
+  }, [activeClient, clientAllItems, queueForcedAudit, t, templates, toast]);
 
   const exportMonthlyClosePdfCb = useCallback(async (month: string) => {
     const monthRows = clientAllItems.filter(
@@ -1561,9 +1872,10 @@ export default function InvoiceWorkspace() {
       clientName: activeClient?.name || t("clients"),
       month,
     });
+    queueForcedAudit(rows.map((row) => row.id), "export-pdf");
     toast("success", t("monthlyCloseExport"));
     trackEvent("invoice_export", { format: "monthly_close_pdf", month });
-  }, [activeClient, clientAllItems, t, templates, toast]);
+  }, [activeClient, clientAllItems, queueForcedAudit, t, templates, toast]);
 
   // 月次締めパック: 締め → 月報CSV/PDF → 仕訳CSV を一括実行
   const monthlyPack = useCallback(() => {
@@ -1581,6 +1893,7 @@ export default function InvoiceWorkspace() {
 
   const applyIssuerMasterToAll = useCallback(() => {
     let changed = 0;
+    const changedIds: string[] = [];
     const nextItems = items.map((item) => {
       if (item.clientId !== activeClientId || (item.status !== "review" && item.status !== "confirmed") || itemLocked(item)) {
         return item;
@@ -1590,6 +1903,7 @@ export default function InvoiceWorkspace() {
       const applied = applyIssuerProfile(item.fields, profile);
       if (!applied.applied.length) return item;
       changed++;
+      changedIds.push(item.id);
       return {
         ...item,
         fields: applied.fields,
@@ -1604,10 +1918,11 @@ export default function InvoiceWorkspace() {
       toast("info", t("issuerMasterNothingToFill"));
       return;
     }
+    markAuditOp(changedIds, "issuer-master-apply");
     setItems(nextItems);
     toast("success", t("fileCount", { count: changed }));
     trackEvent("issuer_master_batch_apply", { count: changed });
-  }, [activeClientId, itemLocked, items, t, toast]);
+  }, [activeClientId, itemLocked, items, markAuditOp, t, toast]);
 
   const exportEbunsho = useCallback(async () => {
     if (!exportable.length) {
@@ -1621,7 +1936,9 @@ export default function InvoiceWorkspace() {
         client: activeClient,
         batch: activeBatch,
         generatedAt: new Date().toISOString(),
+        sourceFiles: fileMapRef.current,
       });
+      queueForcedAudit(exportable.map((item) => item.id), "export-ebunsho");
       toast("success", t("exported"));
       trackEvent("invoice_export", { format: "ebunsho" });
     } catch (e: any) {
@@ -1629,7 +1946,7 @@ export default function InvoiceWorkspace() {
     } finally {
       setExporting(false);
     }
-  }, [activeBatch, activeClient, exportable, t, toast]);
+  }, [activeBatch, activeClient, exportable, queueForcedAudit, t, toast]);
 
   const toggleMetadata = useCallback((enabled: boolean) => {
     storeMetadataConsent(enabled);
@@ -1644,10 +1961,16 @@ export default function InvoiceWorkspace() {
   }, []);
 
   const deleteMetadataData = useCallback(() => {
-    clearMetadataQueue();
-    storeMetadataSentCount(0);
-    setMetadataSentCount(0);
-    void deleteSharedMetadata().then(() => toast("success", t("metadataDeleted")));
+    void deleteSharedMetadata().then((result) => {
+      if (!result.ok) {
+        toast("error", t("metadataError"));
+        return;
+      }
+      clearMetadataQueue();
+      storeMetadataSentCount(0);
+      setMetadataSentCount(0);
+      toast("success", t("metadataDeleted"));
+    });
   }, [t, toast]);
 
   const clearCorrections = useCallback(() => {
@@ -1683,6 +2006,7 @@ export default function InvoiceWorkspace() {
   }, [activeClientId]);
 
   const clearAllData = useCallback(() => {
+    if (!requireAdmin("clear-all")) return;
     if (!window.confirm(t("clearAllDataConfirm"))) return;
     const keys = [
       "ft-invoice-items-v1",
@@ -1699,10 +2023,14 @@ export default function InvoiceWorkspace() {
       "ft-invoice-install-id",
     ];
     for (const key of keys) localStorage.removeItem(key);
-    void clearInvoiceDatabase().finally(() => window.location.reload());
-  }, [t]);
+    void Promise.allSettled([
+      clearInvoiceDatabase(),
+      clearSourceFilesAsync(),
+    ]).finally(() => window.location.reload());
+  }, [requireAdmin, t]);
 
-  const backupData = useCallback(() => {
+  const backupData = useCallback(async () => {
+    const sourceDocuments = await collectSourceDocumentBackups(items, fileMapRef.current);
     const payload: InvoiceBackup = {
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
@@ -1714,6 +2042,7 @@ export default function InvoiceWorkspace() {
       issuerMaster,
       customCategories: customCategoryMap,
       lockedMonths,
+      sourceDocuments: sourceDocuments.length ? sourceDocuments : undefined,
     };
     const date = new Date().toISOString().slice(0, 10);
     downloadBackupFile(payload, `invoice-ai-backup-${date}.json`);
@@ -1725,6 +2054,7 @@ export default function InvoiceWorkspace() {
   }, [batches, clients, corrections, customCategoryMap, items, issuerMaster, lockedMonths, t, templates, toast]);
 
   const applyRestoredBackup = useCallback(async (backup: InvoiceBackup) => {
+    if (!requireAdmin("backup-restore")) return;
     const sanitized = sanitizeBackup(backup);
     const restoredClients = sanitized.clients as InvoiceClient[];
     const restoredBatches = sanitized.batches as InvoiceBatch[];
@@ -1733,10 +2063,48 @@ export default function InvoiceWorkspace() {
     const restoredCorrections = sanitized.corrections as CorrectionLogEntry[];
     const restoredIssuerMaster = sanitized.issuerMaster as IssuerProfile[];
     const restoredCustomCategories = sanitized.customCategories as CustomCategoryMap;
+    const restoredSourceFiles = new Map<string, File>();
+    for (const document of sanitized.sourceDocuments || []) {
+      try {
+        restoredSourceFiles.set(document.itemId, sourceDocumentBackupToFile(document));
+      } catch (err) {
+        console.error("source document restore failed", err);
+      }
+    }
+    for (const item of items) {
+      if (item.previewDataUrl?.startsWith("blob:")) {
+        URL.revokeObjectURL(item.previewDataUrl);
+      }
+    }
     fileMapRef.current.clear();
+    for (const [itemId, file] of restoredSourceFiles) fileMapRef.current.set(itemId, file);
+    // 復元データは別の監査チェーンを持つため、メモリ側の控えを破棄してから
+    // 「復元した」操作を各チェーンへ追記する（内容が同一でも記録を残す）。
+    auditRecordsRef.current.clear();
+    pendingAuditOpsRef.current.clear();
+    forcedAuditOpsRef.current.clear();
+    const restoredWithAudit = await stampItems(
+      restoredItems,
+      () => "backup-restore",
+      () => true,
+      { operator: operatorLabel(operatorRef.current), operatorRole: operatorRef.current?.role },
+    ).catch(() => restoredItems);
+    restoredWithAudit.forEach((item) => {
+      const record = auditRecordOf(item);
+      if (record) auditRecordsRef.current.set(item.id, record);
+    });
     setClients(restoredClients);
     setBatches(restoredBatches);
-    setItems(restoredItems);
+    setItems(restoredWithAudit.map((item) => {
+      const file = restoredSourceFiles.get(item.id);
+      if (!file) return item;
+      return {
+        ...item,
+        previewDataUrl: URL.createObjectURL(file),
+        sourceFileSize: file.size,
+        sourceFileMime: file.type || item.sourceFileMime,
+      };
+    }));
     setTemplates(restoredTemplates);
     setCorrections(restoredCorrections);
     setIssuerMaster(restoredIssuerMaster);
@@ -1748,17 +2116,27 @@ export default function InvoiceWorkspace() {
     await Promise.all([
       saveInvoiceClientsAsync(restoredClients),
       saveInvoiceBatchesAsync(restoredBatches),
-      saveInvoiceItemsAsync(restoredItems),
+      saveInvoiceItemsAsync(restoredWithAudit),
       saveInvoiceTemplatesAsync(restoredTemplates),
       saveCorrectionsAsync(restoredCorrections),
       saveIssuerMasterAsync(restoredIssuerMaster),
       saveCustomCategoryMapAsync(restoredCustomCategories),
     ]);
+    await clearSourceFilesAsync().catch((err) => {
+      console.error("source file clear failed", err);
+    });
+    await Promise.all(
+      Array.from(restoredSourceFiles).map(([itemId, file]) =>
+        saveSourceFileAsync(itemId, file).catch((err) => {
+          console.error("source file restore failed", err);
+        })
+      )
+    );
     setActiveClientId(restoredClients[0]?.id || DEFAULT_CLIENT_ID);
     setActiveBatchId("");
     setActiveIndex(0);
     toast("success", t("restoreComplete"));
-  }, [t, toast]);
+  }, [items, requireAdmin, t, toast]);
 
   const restoreData = useCallback(async (file: File) => {
     const text = await file.text();
@@ -1774,6 +2152,7 @@ export default function InvoiceWorkspace() {
   const backupEncrypted = useCallback(async () => {
     const password = window.prompt(t("backupPasswordPrompt"));
     if (!password) return;
+    const sourceDocuments = await collectSourceDocumentBackups(items, fileMapRef.current);
     const payload: InvoiceBackup = {
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
@@ -1784,6 +2163,8 @@ export default function InvoiceWorkspace() {
       corrections,
       issuerMaster,
       customCategories: customCategoryMap,
+      lockedMonths,
+      sourceDocuments: sourceDocuments.length ? sourceDocuments : undefined,
     };
     const encrypted = await encryptBackupJson(serializeBackup(payload), password);
     const date = new Date().toISOString().slice(0, 10);
@@ -1796,7 +2177,7 @@ export default function InvoiceWorkspace() {
     try {
       localStorage.setItem("ft-invoice-last-backup", String(Date.now()));
     } catch {}
-  }, [batches, clients, corrections, customCategoryMap, items, issuerMaster, t, templates, toast]);
+  }, [batches, clients, corrections, customCategoryMap, items, issuerMaster, lockedMonths, t, templates, toast]);
 
   const restoreEncrypted = useCallback(async (file: File) => {
     const text = await file.text();
@@ -1879,6 +2260,14 @@ export default function InvoiceWorkspace() {
   })();
   const isSampleData = clients.some((c) => c.id === "sample");
   const isEmptyWorkspace = dataReady && items.length === 0 && !isSampleData;
+  const hasClientItems = clientItems.length > 0;
+  const hasConfirmedItems = clientItems.some((item) => item.status === "confirmed");
+  const quicknavItems: [string, string][] = [[".invoice-upload", t("uploadTitle")]];
+  if (hasClientItems) quicknavItems.push([".invoice-review", t("review")]);
+  if (hasClientItems || clientTemplates.length) quicknavItems.push([".invoice-templates", t("templates")]);
+  if (hasClientItems) quicknavItems.push([".invoice-export", t("exportGroupFile")]);
+  if (hasConfirmedItems) quicknavItems.push([".invoice-ledger", t("ledger")]);
+  if (hasConfirmedItems) quicknavItems.push([".invoice-compliance", t("complianceTitle")]);
   const scrollToPanel = (selector: string) => {
     document.querySelector(selector)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -1894,18 +2283,19 @@ export default function InvoiceWorkspace() {
 
   return (
     <div className="invoice-workspace">
-      <InvoiceHeader t={t} clientName={clientName} planLabel={planLabel} quotaLabel={quotaLabel} />
+      <InvoiceHeader
+        t={t}
+        clientName={clientName}
+        planLabel={planLabel}
+        quotaLabel={quotaLabel}
+        operatorLabel={operatorLabel(operatorProfile)}
+        operatorRoleLabel={operatorProfile ? OPERATOR_ROLE_LABELS[operatorProfile.role] : ""}
+        onOpenOperator={() => setOperatorSettingsOpen(true)}
+      />
       <nav className="invoice-quicknav" aria-label={t("quicknav")}>
-        {[
-          [".invoice-upload", t("uploadTitle")],
-          [".invoice-review", t("review")],
-          [".invoice-templates", t("templates")],
-          [".invoice-export", t("exportGroupFile")],
-          [".invoice-ledger", t("ledger")],
-          [".invoice-compliance", t("complianceTitle")],
-        ].map(([selector, label]) => (
-          <button key={selector as string} type="button" onClick={() => scrollToPanel(selector as string)}>
-            {label as string}
+        {quicknavItems.map(([selector, label]) => (
+          <button key={selector} type="button" onClick={() => scrollToPanel(selector)}>
+            {label}
           </button>
         ))}
       </nav>
@@ -1952,6 +2342,31 @@ export default function InvoiceWorkspace() {
           </p>
         );
       })()}
+
+      <UploadPanel
+        t={t}
+        filesCount={clientAllItems.length}
+        batchName={batchName}
+        batches={clientBatches}
+        batchCounts={batchCounts}
+        activeBatchId={activeBatchId}
+        onBatchNameChange={setBatchName}
+        onSelectBatch={selectBatch}
+        onCreateBatch={() => { createBatch(batchName, activeClientId); toast("success", t("batchCreated")); }}
+        onFiles={addFiles}
+        onPaste={addFiles}
+        onProcess={processAll}
+        onTogglePause={togglePause}
+        onClear={clearAll}
+        trashCount={trashEntries.length}
+        onOpenTrash={() => setRecycleOpen(true)}
+        onUpgrade={openUpgrade}
+        onDemo={() => { if (DEMO_PRO_ENABLED) activatePro(); else openUpgrade(); }}
+        processing={processing}
+        paused={paused}
+        quotaLabel={quotaLabel}
+        progress={progress}
+      />
 
       <details className="invoice-help">
         <summary><HelpCircle size={14} /> {t("helpTitle")}</summary>
@@ -2019,83 +2434,74 @@ export default function InvoiceWorkspace() {
         onDelete={deleteClient}
         onError={(message) => toast("error", message)}
       />
-      <UploadPanel
-        t={t}
-        filesCount={items.filter((item) => item.clientId === activeClientId).length}
-        batchName={batchName}
-        batches={clientBatches}
-        batchCounts={batchCounts}
-        activeBatchId={activeBatchId}
-        onBatchNameChange={setBatchName}
-        onSelectBatch={selectBatch}
-        onCreateBatch={() => { createBatch(batchName, activeClientId); toast("success", t("batchCreated")); }}
-        onFiles={addFiles}
-        onPaste={addFiles}
-        onProcess={processAll}
-        onTogglePause={togglePause}
-        onClear={clearAll}
-        onUpgrade={openUpgrade}
-        onDemo={() => { if (DEMO_PRO_ENABLED) activatePro(); else openUpgrade(); }}
-        processing={processing}
-        paused={paused}
-        quotaLabel={quotaLabel}
-        progress={progress}
-      />
-      <ReviewPanel
-        t={t}
-        items={clientItems}
-        duplicates={duplicateMap}
-        categoryOptions={categoryOptions}
-        activeIndex={activeIndex}
-        matchScores={matchScores}
-        threshold={threshold}
-        lowOnly={lowOnly}
-        onThresholdChange={setThreshold}
-        onLowOnlyChange={setLowOnly}
-        onSelect={setActiveIndex}
-        onFieldChange={updateField}
-        onDetailRowChange={updateDetailRow}
-        onDetailRowAdd={addDetailRow}
-        onDetailRowRemove={removeDetailRow}
-        onBatchApply={batchApplyField}
-        onConfirm={confirmItem}
-        onRevert={revertItem}
-        onConfirmAll={confirmHighConfidence}
-        onRetry={retryItem}
-        onReplaceFile={replaceItemFile}
-      />
-      <TemplatePanel
-        t={t}
-        templates={clientTemplates}
-        clients={clients}
-        currentItem={clientItems[activeIndex] || null}
-        matchScores={matchScores}
-        matchReasons={matchReasons}
-        closestScores={closestScores}
-        onSaveTemplate={saveTemplate}
-        onDeleteTemplate={deleteTemplate}
-        onCopyTemplate={copyTemplate}
-      />
-      <ExportPanel
-        t={t}
-        items={clientItems}
-        defaultExportFormat={activeClient?.defaultExportFormat ?? "csv"}
-        accountingSoftware={activeClient?.accountingSoftware ?? "none"}
-        onExportCsv={exportCsv}
-        onExportExcel={exportExcel}
-        onExportFreee={exportFreee}
-        onExportMoneyForward={exportMoneyForward}
-        onExportKintone={exportKintone}
-        onExportYayoi={exportYayoi}
-        onExportEbunsho={exportEbunsho}
-        onExportSummary={exportSummary}
-        summaryAllowed={summaryAllowed}
-        exporting={exporting}
-      />
-      <ImportPanel t={t} onImportItems={importCsvItems} />
-      <details className="invoice-tools">
-        <summary><Wrench size={14} /> {t("toolsTitle")}</summary>
-        <div className="invoice-payment-bar">
+      {hasClientItems && (
+        <ReviewPanel
+          t={t}
+          items={clientItems}
+          duplicates={duplicateMap}
+          categoryOptions={categoryOptions}
+          activeIndex={activeIndex}
+          matchScores={matchScores}
+          threshold={threshold}
+          lowOnly={lowOnly}
+          onThresholdChange={setThreshold}
+          onLowOnlyChange={setLowOnly}
+          onSelect={setActiveIndex}
+          onFieldChange={updateField}
+          onDetailRowChange={updateDetailRow}
+          onDetailRowAdd={addDetailRow}
+          onDetailRowRemove={removeDetailRow}
+          onBatchApply={batchApplyField}
+          onConfirm={confirmItem}
+          onRevert={revertItem}
+          onPrint={printItem}
+          onDeleteItem={(itemId) => deleteItems([itemId])}
+          onDeleteMany={deleteItems}
+          onConfirmAll={confirmHighConfidence}
+          onRetry={retryItem}
+          onReplaceFile={replaceItemFile}
+          onRenderPagePreview={renderPagePreview}
+        />
+      )}
+      {(hasClientItems || clientTemplates.length > 0) && (
+        <TemplatePanel
+          t={t}
+          templates={clientTemplates}
+          clients={clients}
+          currentItem={clientItems[activeIndex] || null}
+          matchScores={matchScores}
+          matchReasons={matchReasons}
+          closestScores={closestScores}
+          onSaveTemplate={saveTemplate}
+          onDeleteTemplate={deleteTemplate}
+          onCopyTemplate={copyTemplate}
+        />
+      )}
+      {hasClientItems && (
+        <>
+          <ExportPanel
+            t={t}
+            items={clientItems}
+            defaultExportFormat={activeClient?.defaultExportFormat ?? "csv"}
+            accountingSoftware={activeClient?.accountingSoftware ?? "none"}
+            onExportCsv={exportCsv}
+            onExportExcel={exportExcel}
+            onExportFreee={exportFreee}
+            onExportMoneyForward={exportMoneyForward}
+            onExportKintone={exportKintone}
+            onExportYayoi={exportYayoi}
+            onExportEbunsho={exportEbunsho}
+            onExportSummary={exportSummary}
+            summaryAllowed={summaryAllowed}
+            exporting={exporting}
+          />
+          <ImportPanel t={t} onImportItems={importCsvItems} />
+        </>
+      )}
+      {hasClientItems && (
+        <details className="invoice-tools">
+          <summary><Wrench size={14} /> {t("toolsTitle")}</summary>
+          <div className="invoice-payment-bar">
         <button type="button" className="btn-secondary" onClick={() => setReconcileOpen(true)}>
           <CircleDollarSign size={14} /> {t("reconcileTitle")}
         </button>
@@ -2114,6 +2520,9 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={exportAudit}>
           <ShieldCheck size={14} /> {t("auditExport")}
         </button>
+        <button type="button" className="btn-secondary" onClick={() => setAuditTimelineOpen(true)}>
+          <Clock size={14} /> {t("auditTimeline")}
+        </button>
         <button type="button" className="btn-secondary" onClick={verifyAudit}>
           <CheckCircle2 size={14} /> {t("auditVerify")}
         </button>
@@ -2128,6 +2537,13 @@ export default function InvoiceWorkspace() {
         </button>
         <button type="button" className="btn-secondary" onClick={() => setOcrSettingsOpen(true)}>
           <ScanLine size={14} /> {t("ocrSettingsShort")}
+        </button>
+        <button
+          type="button"
+          className={"btn-secondary" + (operatorProfile ? "" : " invoice-operator-unset")}
+          onClick={() => setOperatorSettingsOpen(true)}
+        >
+          <UserRound size={14} /> {t("operatorShort")}{operatorProfile ? " ✓" : ""}
         </button>
         <button type="button" className="btn-secondary" onClick={() => setValidationOpen(true)}>
           <ShieldCheck size={14} /> {t("validationShort")}
@@ -2147,8 +2563,9 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={enableNotifications}>
           <Bell size={14} /> {t("notifyShort")}{notificationsEnabled() ? " ✓" : ""}
         </button>
-        </div>
-      </details>
+          </div>
+        </details>
+      )}
       {backupDue() && !backupRemindDismissed && (
         <div className="invoice-backup-remind">
           <span>{t("backupRemind")}</span>
@@ -2156,54 +2573,61 @@ export default function InvoiceWorkspace() {
           <button type="button" className="cons-photo-delete" onClick={() => setBackupRemindDismissed(true)}><X size={14} /></button>
         </div>
       )}
-      <LedgerPanel
-        t={t}
-        items={clientAllItems}
-        templates={clientTemplates}
-        duplicateMap={duplicateMap}
-        clientId={activeClientId}
-        lockedMonths={lockedMonths}
-        onToggleLockMonth={toggleLockMonth}
-        onExportCsv={exportLedger}
-        onOpenItem={(itemId) => {
-          const idx = clientItems.findIndex((item) => item.id === itemId);
-          if (idx >= 0) {
-            setActiveIndex(idx);
-            scrollToPanel(".invoice-review");
-          }
-        }}
-        onExportSchedule={exportUnpaidSchedule}
-        onTogglePayment={togglePayment}
-        onExportAllClients={exportAllClientsLedger}
-        onExportMonthlyClose={exportMonthlyClose}
-        onExportMonthlyClosePdf={(month) => void exportMonthlyClosePdfCb(month)}
-      />
-      <CompliancePanel
-        t={t}
-        items={clientItems}
-        corrections={clientCorrections}
-        issuerMaster={clientIssuerMaster}
-        customCategories={clientCustomCategories}
-        onAddCustomCategory={addCustomCategory}
-        onRemoveCustomCategory={removeCustomCategory}
-        metadataConsent={metadataConsent}
-        metadataSentCount={metadataSentCount}
-        exporting={exporting}
-        registrationMatches={registrationMatches}
-        registrationLookupBusy={registrationLookupBusy}
-        onToggleMetadata={toggleMetadata}
-        onDeleteMetadataData={deleteMetadataData}
-        onClearCorrections={clearCorrections}
-        onDeleteIssuer={deleteIssuer}
-        onApplyIssuerMaster={applyIssuerMasterToAll}
-        onClearAllData={clearAllData}
-        onBackupData={backupData}
-        onEncryptedBackup={() => void backupEncrypted()}
-        onRestoreData={(file) => void restoreData(file)}
-        onEncryptedRestore={(file) => void restoreEncrypted(file)}
-        onLookupRegistration={(file) => void lookupRegistration(file)}
-        onExportEbunsho={() => void exportEbunsho()}
-      />
+      {hasConfirmedItems && (
+        <>
+          <LedgerPanel
+            t={t}
+            items={clientAllItems}
+            templates={clientTemplates}
+            duplicateMap={duplicateMap}
+            clientId={activeClientId}
+            lockedMonths={lockedMonths}
+            onToggleLockMonth={toggleLockMonth}
+            onExportCsv={exportLedger}
+            onOpenItem={(itemId) => {
+              const idx = clientItems.findIndex((item) => item.id === itemId);
+              if (idx >= 0) {
+                setActiveIndex(idx);
+                scrollToPanel(".invoice-review");
+              }
+            }}
+            onExportSchedule={exportUnpaidSchedule}
+            onTogglePayment={togglePayment}
+            onExportAllClients={exportAllClientsLedger}
+            onExportMonthlyClose={exportMonthlyClose}
+            onExportMonthlyClosePdf={(month) => void exportMonthlyClosePdfCb(month)}
+          />
+          <CompliancePanel
+            t={t}
+            items={clientItems}
+            corrections={clientCorrections}
+            issuerMaster={clientIssuerMaster}
+            customCategories={clientCustomCategories}
+            onAddCustomCategory={addCustomCategory}
+            onRemoveCustomCategory={removeCustomCategory}
+            metadataConsent={metadataConsent}
+            metadataSentCount={metadataSentCount}
+            exporting={exporting}
+            operatorName={operatorLabel(operatorProfile)}
+            operatorRoleLabel={operatorProfile ? OPERATOR_ROLE_LABELS[operatorProfile.role] : ""}
+            registrationMatches={registrationMatches}
+            registrationLookupBusy={registrationLookupBusy}
+            onToggleMetadata={toggleMetadata}
+            onDeleteMetadataData={deleteMetadataData}
+            onClearCorrections={clearCorrections}
+            onDeleteIssuer={deleteIssuer}
+            onApplyIssuerMaster={applyIssuerMasterToAll}
+            onClearAllData={clearAllData}
+            onBackupData={backupData}
+            onEncryptedBackup={() => void backupEncrypted()}
+            onRestoreData={(file) => void restoreData(file)}
+            onEncryptedRestore={(file) => void restoreEncrypted(file)}
+            onLookupRegistration={(file) => void lookupRegistration(file)}
+            onExportEbunsho={() => void exportEbunsho()}
+            onOpenOperator={() => setOperatorSettingsOpen(true)}
+          />
+        </>
+      )}
       {reconcileOpen && (
         <PaymentReconcile t={t} items={clientAllItems} onApply={applyReconcile} onClose={() => setReconcileOpen(false)} />
       )}
@@ -2238,6 +2662,26 @@ export default function InvoiceWorkspace() {
           onOpenAiSettings={() => { setOcrSettingsOpen(false); setAiSettingsOpen(true); }}
         />
       )}
+      {operatorSettingsOpen && (
+        <OperatorSettingsModal
+          t={t}
+          profile={operatorProfile}
+          onSaved={(next) => {
+            applyOperatorProfile(next);
+            toast("success", next ? t("operatorSaved") : t("operatorCleared"));
+          }}
+          onClose={() => setOperatorSettingsOpen(false)}
+        />
+      )}
+      {auditTimelineOpen && (
+        <AuditTimelineModal
+          t={t}
+          items={clientAllItems}
+          onExportCsv={exportAudit}
+          onVerify={verifyAudit}
+          onClose={() => setAuditTimelineOpen(false)}
+        />
+      )}
       {validationOpen && (
         <DocumentValidationModal t={t} items={clientAllItems} onClose={() => setValidationOpen(false)} />
       )}
@@ -2259,6 +2703,25 @@ export default function InvoiceWorkspace() {
           }}
           onClose={() => setAiJournalOpen(false)}
         />
+      )}
+      {recycleOpen && (
+        <RecycleBin
+          items={trashEntries}
+          onRestore={(id) => void restoreTrashedItems([id])}
+          onPurge={(id) => purgeTrashedItems([id])}
+          onClose={() => setRecycleOpen(false)}
+          confirmPurge={false}
+        />
+      )}
+      {printJob && createPortal(
+        <InvoicePrintSheet
+          t={t}
+          item={printJob.item}
+          clientName={activeClient?.name || t("clients")}
+          printedAt={printJob.printedAt}
+          operator={operatorLabel(operatorProfile)}
+        />,
+        document.body
       )}
       <footer className="invoice-disclaimer">
         <p>{t("disclaimer")}</p>

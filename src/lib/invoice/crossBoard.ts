@@ -5,6 +5,7 @@ import { EMPTY_INVOICE_FIELDS } from "./extractors";
 import { DEFAULT_CLIENT_ID } from "./localDb";
 import { suggestJournal } from "./journals";
 import type { InvoiceBatch, InvoiceItem } from "./types";
+import { stampItem } from "./auditTrail";
 import {
   loadInvoiceBatchesAsync,
   loadInvoiceItemsAsync,
@@ -64,9 +65,11 @@ export async function pushToLedger(e: BoardLedgerEntry): Promise<void> {
     fields,
     confidence,
   };
+  // 他ボードからの取込も監査チェーンの起点として記録する（算出不可の環境では素のまま保存）。
+  const auditedItem = await stampItem(item, "board-sync").catch(() => item);
   const [items, batches] = await Promise.all([loadInvoiceItemsAsync(), loadInvoiceBatchesAsync()]);
   await Promise.all([
-    saveInvoiceItemsAsync([item, ...items]),
+    saveInvoiceItemsAsync([auditedItem, ...items]),
     saveInvoiceBatchesAsync([batch, ...batches]),
   ]);
 }

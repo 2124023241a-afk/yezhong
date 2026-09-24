@@ -1,5 +1,5 @@
 ﻿import { memo, useState } from "react";
-import { Archive, Building2, CheckCircle2, Database, Download, Lock, Plus, ShieldCheck, Tag, Trash2, Upload, Wand2 } from "lucide-react";
+import { Archive, Building2, CheckCircle2, Database, Download, Lock, Plus, ShieldCheck, Tag, Trash2, Upload, UserRound, Wand2 } from "lucide-react";
 import type { InvoiceItem } from "../../lib/invoice/types";
 import type { CorrectionLogEntry } from "../../lib/invoice/localDb";
 import type { IssuerProfile } from "../../lib/invoice/issuerMaster";
@@ -17,6 +17,8 @@ interface Props {
   metadataConsent: boolean;
   metadataSentCount: number;
   exporting: boolean;
+  operatorName: string;
+  operatorRoleLabel: string;
   registrationMatches: RegistrationLookupResult | null;
   registrationLookupBusy: boolean;
   onToggleMetadata: (enabled: boolean) => void;
@@ -33,6 +35,7 @@ interface Props {
   onEncryptedRestore: (file: File) => void;
   onLookupRegistration: (file: File) => void;
   onExportEbunsho: () => void;
+  onOpenOperator: () => void;
 }
 
 function CompliancePanel({
@@ -44,6 +47,8 @@ function CompliancePanel({
   metadataConsent,
   metadataSentCount,
   exporting,
+  operatorName,
+  operatorRoleLabel,
   registrationMatches,
   registrationLookupBusy,
   onToggleMetadata,
@@ -60,6 +65,7 @@ function CompliancePanel({
   onEncryptedRestore,
   onLookupRegistration,
   onExportEbunsho,
+  onOpenOperator,
 }: Props) {
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [categoryInput, setCategoryInput] = useState("");
@@ -86,6 +92,17 @@ function CompliancePanel({
         <div className="invoice-compliance-block">
           <h3><Archive size={14} /> {t("complianceTitle")}</h3>
           <p className="invoice-compliance-note">{t("complianceSummary")}</p>
+          <div className="invoice-operator-row">
+            <span className={"invoice-operator-status" + (operatorName ? "" : " unset")}>
+              <UserRound size={13} />
+              <span>{operatorName || t("operatorUnset")}</span>
+              {operatorRoleLabel && <em>{operatorRoleLabel}</em>}
+            </span>
+            <button type="button" className="cons-btn ghost" onClick={onOpenOperator}>
+              {t("operatorSet")}
+            </button>
+          </div>
+          <p className="invoice-compliance-note">{t("operatorComplianceNote")}</p>
           <div className="invoice-check-list">
             <details>
               <summary>{t("complianceChecklist")}</summary>
