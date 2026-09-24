@@ -83,7 +83,9 @@ PDF 不包含 OCR 文本或原文件内容，只显示整理后的字段摘要�
 前端在用户显式开启共享后，把只含版式特征和字段名的记录放入队列并 POST 到
 `/api/metadata`。未配置服务端时接口返回 `{ ok: true, disabled: true }`，应用
 不会报错。用户关闭开关后停止收集；点击“删除已共享数据”会清空本地队列并调用
-`DELETE /api/metadata?installId=...`。
+`DELETE /api/metadata?installId=...`。删除请求还必须携带
+`X-Metadata-Delete-Token`，该令牌由浏览器首次共享时生成，服务端仅保存其
+SHA-256 哈希，因此知道安装 ID 也无法删除其他安装的记录。
 
 环境变量：
 
@@ -102,6 +104,7 @@ create table public.invoice_metadata (
   schema_version integer not null default 1,
   app_version text,
   install_id text not null,
+  delete_token_hash text not null,
   created_at timestamptz not null default now(),
   fingerprint jsonb not null,
   correction_fields jsonb not null default '[]'::jsonb,
@@ -109,11 +112,24 @@ create table public.invoice_metadata (
   industry text
 );
 create index invoice_metadata_install_id_idx on public.invoice_metadata (install_id);
+create index invoice_metadata_delete_token_idx on public.invoice_metadata (delete_token_hash);
 ```
+
+已有表需要补充删除令牌哈希列：
+
+```sql
+alter table public.invoice_metadata
+  add column if not exists delete_token_hash text not null default '';
+create index if not exists invoice_metadata_delete_token_idx
+  on public.invoice_metadata (delete_token_hash);
+```
+
+`default ''` 仅用于兼容迁移前的历史记录；这些旧记录无法从客户端删除，需要
+管理员按 `install_id` 单独处理。迁移后新建的记录都会保存有效的令牌哈希。
 
 服务端会拒绝任何包含未允许字段的 payload；允许字段只有：
 `id`、`schemaVersion`、`appVersion`、`installId`、`createdAt`、
-`fingerprint`、`correctionFields`、`formatChanges`、`industry`。
+`deleteToken`、`fingerprint`、`correctionFields`、`formatChanges`、`industry`。
 
 ## 测试
 

@@ -25,7 +25,7 @@ same values the app displays on the pricing page（日元）。
 | Pro Monthly | 業種AI Pro 月額 | Recurring | ¥980 | Every month | Enabled |
 | Pro Annual | 業種AI Pro 年額 | Recurring | ¥9,800 | Every year | Enabled |
 | 50 Conversions | 業種AI 50回パック | One-time | ¥1,980 | - | Enabled |
-| Lifetime | 業種AI Lifetime | One-time | ¥9,800 | - | Enabled |
+| Lifetime | 業種AI Lifetime | One-time | ¥29,800 | - | Enabled |
 
 For every product:
 
