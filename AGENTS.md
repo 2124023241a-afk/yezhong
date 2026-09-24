@@ -4,6 +4,11 @@ This project is a client-side tooling web app (Vite + React + TypeScript). File
 processing happens in the browser; `server.cjs` only serves static `dist/` and
 the small license/analytics APIs.
 
+## Language
+
+Reply to the user in Simplified Chinese unless they explicitly ask for another
+language. Code, comments, and user-facing UI strings in this repo stay Japanese.
+
 ## Development loop (use this, do NOT invent your own)
 
 1. Edit source under `src/`.
@@ -43,6 +48,8 @@ Run `npm test` and `npm run lint` for quick feedback; run the full list above
 only when finishing a task. The E2E scripts spawn their own `vite preview`
 server on ports 4180-4183 and their own headless Edge instance; they do not
 conflict with the 4173 server, so do not kill it to run tests.
+Run the E2E suites serially. They share the same browser/CDP discovery path and
+can race if launched in parallel even though their preview ports differ.
 
 ## Environment / config
 

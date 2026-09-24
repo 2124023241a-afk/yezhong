@@ -33,6 +33,19 @@ async function waitForJson(url, attempts = 40) {
 }
 
 async function connectCdp() {
+  let lastError = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return await connectCdpOnce();
+    } catch (error) {
+      lastError = error;
+      await sleep(300);
+    }
+  }
+  throw lastError || new Error("connectCdp failed");
+}
+
+async function connectCdpOnce() {
   await waitForJson(`http://127.0.0.1:${DEBUG_PORT}/json/version`);
   let list = [];
   for (let i = 0; i < 40; i++) {
@@ -40,7 +53,9 @@ async function connectCdp() {
     if (list.length) break;
     await sleep(250);
   }
-  const page = list.find((target) => target.type === "page");
+  const viable = list.filter((target) => target.type === "page" && target.webSocketDebuggerUrl);
+  const page =
+    viable.find((target) => target.url === "about:blank") || viable[0];
   if (!page) throw new Error("no page target");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   let seq = 0;
@@ -49,7 +64,12 @@ async function connectCdp() {
     new Promise((resolve, reject) => {
       const id = ++seq;
       pending.set(id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
+      try {
+        ws.send(JSON.stringify({ id, method, params }));
+      } catch (error) {
+        pending.delete(id);
+        reject(error);
+      }
     });
   ws.onmessage = (event) => {
     const msg = JSON.parse(event.data);
@@ -58,6 +78,10 @@ async function connectCdp() {
     pending.delete(msg.id);
     if (msg.error) item.reject(new Error(msg.error.message));
     else item.resolve(msg.result);
+  };
+  ws.onclose = () => {
+    for (const item of pending.values()) item.reject(new Error("debugger target closed"));
+    pending.clear();
   };
   await new Promise((resolve, reject) => {
     ws.onopen = resolve;
@@ -109,10 +133,21 @@ async function main() {
     const { ws, send } = await connectCdp();
     await send("Page.navigate", { url: `${BASE_URL}/#/create` });
     await waitFor(send, `!!document.querySelector(".create-workspace")`);
+    await waitFor(send, `document.querySelectorAll(".create-draft-select option").length >= 1`);
+    await waitFor(send, `!!document.querySelector(".create-preview")`);
 
     const draftSelect = await evaluate(send, `document.querySelectorAll(".create-draft-select option").length`);
     const preview = await evaluate(send, `!!document.querySelector(".create-preview")`);
     if (draftSelect < 1 || !preview) throw new Error("creator workspace did not render");
+    const toolbar = JSON.parse(
+      await evaluate(
+        send,
+        `JSON.stringify({
+          primary: document.querySelectorAll(".create-toolbar-primary > button").length,
+          hasMore: !!document.querySelector(".create-more-menu")
+        })`
+      )
+    );
 
     await evaluate(
       send,
@@ -179,8 +214,10 @@ async function main() {
       parsed.rows === 2 &&
       parsed.dueDate === "2026-09-30" &&
       parsed.clients >= 1 &&
+      toolbar.primary <= 3 &&
+      toolbar.hasMore === true &&
       parsed.error === false;
-    console.log(JSON.stringify({ passed, draftSelect, preview, parsed }, null, 2));
+    console.log(JSON.stringify({ passed, draftSelect, preview, toolbar, parsed }, null, 2));
     if (!passed) process.exitCode = 1;
     ws.close();
 
