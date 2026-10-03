@@ -38,7 +38,8 @@ function base(url: string): string {
 }
 
 export async function pushApiSync(cfg: ApiSyncConfig): Promise<void> {
-  const data = await collectAllBackup();
+  // API 同期はデータ分析・CSV 公開用の軽量データ。原票 base64 は含めない。
+  const data = await collectAllBackup({ includeSourceDocuments: false });
   const res = await fetch(base(cfg.url) + "/api/sync", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-Token": cfg.token },

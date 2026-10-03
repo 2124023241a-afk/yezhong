@@ -15,12 +15,15 @@ import {
 import { loadClientsAsync, loadRecordsAsync, loadChecksAsync, saveClientsAsync, saveRecordsAsync, saveChecksAsync } from "./care/storage";
 import { loadVehiclesAsync, loadTripsAsync, saveVehiclesAsync, saveTripsAsync } from "./logistics/storage";
 import { loadExpensesAsync, saveExpensesAsync } from "./retail/storage";
+import type { SourceDocumentBackup } from "./invoice/backup";
+import { collectSourceDocumentBackups, sourceDocumentBackupToFile } from "./invoice/sourceFileArchive";
+import { loadSourceFilesAsync, saveSourceFileAsync } from "./invoice/sourceFileStore";
 
 export const LAST_BACKUP_KEY = "ft-last-backup";
 export const BACKUP_REMIND_DAYS = 14;
 
 export interface AllBackup {
-  version: 1;
+  version: 1 | 2;
   exportedAt: string;
   invoice: Record<string, unknown>;
   construction: Record<string, unknown>;
@@ -29,7 +32,15 @@ export interface AllBackup {
   retail: Record<string, unknown>;
 }
 
-export async function collectAllBackup(): Promise<AllBackup> {
+const ALL_BACKUP_VERSION = 2;
+
+export interface CollectAllBackupOptions {
+  // 原票は容量が大きいため、軽量な同期（API 連携など）では除外できる。
+  includeSourceDocuments?: boolean;
+}
+
+export async function collectAllBackup(options: CollectAllBackupOptions = {}): Promise<AllBackup> {
+  const includeSourceDocuments = options.includeSourceDocuments !== false;
   const [invoiceItems, invoiceBatches, invoiceClients, invoiceTemplates, corrections, issuerMaster, customCategories,
     constructionProjects, constructionPhotos, constructionLogs, constructionPhases, constructionInspections,
     careClients, careRecords, careChecks,
@@ -42,10 +53,21 @@ export async function collectAllBackup(): Promise<AllBackup> {
     loadVehiclesAsync(), loadTripsAsync(),
     loadExpensesAsync(),
   ]);
+  const sourceDocuments = includeSourceDocuments
+    ? await loadSourceFilesAsync().catch((err) => {
+      console.error("source document collect failed", err);
+      return new Map<string, File>();
+    }).then((sourceFiles) => collectSourceDocumentBackups(invoiceItems, sourceFiles))
+    : [];
   return {
-    version: 1,
+    version: ALL_BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
-    invoice: { items: invoiceItems, batches: invoiceBatches, clients: invoiceClients, templates: invoiceTemplates, corrections, issuerMaster, customCategories },
+    invoice: {
+      items: invoiceItems, batches: invoiceBatches, clients: invoiceClients, templates: invoiceTemplates,
+      corrections, issuerMaster, customCategories,
+      // 原票は復元時に itemId で紐付けるため、invoice 側にも参照を残す。
+      sourceDocuments: sourceDocuments.length ? sourceDocuments : undefined,
+    },
     construction: { projects: constructionProjects, photos: constructionPhotos, logs: constructionLogs, phases: constructionPhases, inspections: constructionInspections },
     care: { clients: careClients, records: careRecords, checks: careChecks },
     logistics: { vehicles: logisticsVehicles, trips: logisticsTrips },
@@ -73,11 +95,37 @@ function sanitizeArraySafe<T>(raw: unknown): T[] {
   return Array.isArray(raw) ? (raw as T[]) : [];
 }
 
+function sanitizeSourceDocuments(raw: unknown): SourceDocumentBackup[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const doc = entry as Partial<SourceDocumentBackup>;
+    if (
+      typeof doc.itemId !== "string" || !doc.itemId ||
+      typeof doc.name !== "string" ||
+      typeof doc.dataBase64 !== "string" ||
+      typeof doc.size !== "number" || !Number.isFinite(doc.size) || doc.size < 0
+    ) {
+      return [];
+    }
+    return [{
+      itemId: doc.itemId,
+      name: doc.name,
+      type: typeof doc.type === "string" ? doc.type : "",
+      size: doc.size,
+      lastModified: typeof doc.lastModified === "number" && Number.isFinite(doc.lastModified) ? doc.lastModified : 0,
+      dataBase64: doc.dataBase64,
+    }];
+  });
+}
+
 export async function restoreAllFromPayload(payload: EncryptedBackupPayload, password: string): Promise<boolean> {
   const json = await decryptBackupJson(payload, password);
   if (!json) throw new Error("パスワードが違うか、ファイルが壊れています");
   const parsed = JSON.parse(json) as AllBackup;
   const inv = parsed.invoice as Record<string, unknown>;
+  // v1 のバックアップには原票が含まれないため、空配列として扱い既存データを壊さない。
+  const sourceDocuments = sanitizeSourceDocuments(inv.sourceDocuments);
   await Promise.all([
     saveInvoiceItemsAsync(sanitizeArraySafe(inv.items)),
     saveInvoiceBatchesAsync(sanitizeArraySafe(inv.batches)),
@@ -87,6 +135,14 @@ export async function restoreAllFromPayload(payload: EncryptedBackupPayload, pas
     saveIssuerMasterAsync(sanitizeArraySafe(inv.issuerMaster)),
     saveCustomCategoryMapAsync((inv.customCategories as Record<string, string[]>) || {}),
   ]);
+  // 原票は itemId 単位で上書き保存する。壊れた base64 はスキップし、他の原票の復元を止めない。
+  await Promise.all(sourceDocuments.map(async (document) => {
+    try {
+      await saveSourceFileAsync(document.itemId, sourceDocumentBackupToFile(document));
+    } catch (err) {
+      console.error("source document restore failed", document.itemId, err);
+    }
+  }));
   const con = parsed.construction as Record<string, unknown>;
   await Promise.all([
     saveProjectsAsync(sanitizeArraySafe(con.projects)),

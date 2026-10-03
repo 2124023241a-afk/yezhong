@@ -41,6 +41,7 @@ import {
   collectSourceDocumentBackups,
   sourceDocumentBackupToFile,
 } from "../src/lib/invoice/sourceFileArchive.ts";
+import { retentionStatus } from "../src/lib/invoice/retention.ts";
 import { sanitizeMetadataPayload } from "../src/lib/invoice/metadata-shared.ts";
 import {
   matchRegistrationNumbers,
@@ -519,6 +520,41 @@ test("invoice backup sanitizer rejects unsafe and duplicate source documents", (
   };
   const sanitized = sanitizeBackup(backup);
   assert.deepEqual(sanitized.sourceDocuments, [valid]);
+});
+
+test("retention status protects recent documents and releases expired ones", () => {
+  const recent = makeItem();
+  const now = new Date("2026-10-03T00:00:00Z");
+
+  const within = retentionStatus(recent, now);
+  assert.equal(within.protectedFromPurge, true);
+  assert.equal(within.reason, "within-retention");
+  assert.equal(within.basisDate, "2026-08-01");
+  assert.equal(within.expiresOn, "2033-08-01");
+
+  const expiredItem = makeItem({ fields: { ...makeItem().fields, issueDate: "2015-01-01" } });
+  const expired = retentionStatus(expiredItem, now);
+  assert.equal(expired.protectedFromPurge, false);
+  assert.equal(expired.reason, "expired");
+  assert.equal(expired.expiresOn, "2022-01-01");
+
+  // 起算日ちょうど（7年後同日）も保存期間内として保守的に保護する。
+  const boundaryItem = makeItem({ fields: { ...makeItem().fields, issueDate: "2019-10-03" } });
+  const boundary = retentionStatus(boundaryItem, now);
+  assert.equal(boundary.protectedFromPurge, true);
+  assert.equal(boundary.reason, "within-retention");
+
+  // 日付が空または不正な場合は判定不能として削除を止める。
+  const missing = retentionStatus(makeItem({ fields: { ...makeItem().fields, issueDate: "" } }), now);
+  assert.equal(missing.protectedFromPurge, true);
+  assert.equal(missing.reason, "missing-date");
+  assert.equal(missing.expiresOn, null);
+
+  const invalid = retentionStatus(makeItem({ fields: { ...makeItem().fields, issueDate: "2026-13-40" } }), now);
+  assert.equal(invalid.protectedFromPurge, true);
+  assert.equal(invalid.reason, "missing-date");
+
+  assert.equal(retentionStatus(null, now).protectedFromPurge, true);
 });
 
 test("source document archive preserves file bytes and metadata", async () => {

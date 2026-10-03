@@ -99,6 +99,7 @@ const ja = {
   restoredFromTrash: "復元しました",
   purged: "完全削除しました",
   purgeConfirm: "完全削除すると監査記録も削除され、元に戻せません。実行しますか？",
+  purgeRetentionBlocked: "発行日から7年以内、または発行日が未設定の書証が{count}件あるため、完全削除を中止しました。発行日を確認し、保存期間の経過後に再実行してください。",
   trash: "ゴミ箱",
   trashTitle: "ゴミ箱を開く",
   required: "必須",

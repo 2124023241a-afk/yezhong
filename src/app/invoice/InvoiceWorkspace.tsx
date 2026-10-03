@@ -121,6 +121,7 @@ import {
   collectSourceDocumentBackups,
   sourceDocumentBackupToFile,
 } from "../../lib/invoice/sourceFileArchive";
+import { retentionStatus } from "../../lib/invoice/retention";
 import {
   decryptBackupJson,
   encryptBackupJson,
@@ -1277,6 +1278,13 @@ export default function InvoiceWorkspace() {
     const list = ids.filter(Boolean);
     if (!list.length) return;
     if (!requireAdmin("purge")) return;
+    const itemById = new Map(items.map((item) => [item.id, item]));
+    const protectedIds = list.filter((id) => retentionStatus(itemById.get(id)).protectedFromPurge);
+    if (protectedIds.length) {
+      toast("error", t("purgeRetentionBlocked", { count: String(protectedIds.length) }));
+      trackEvent("invoice_items_purge_blocked", { count: protectedIds.length });
+      return;
+    }
     if (!window.confirm(t("purgeConfirm"))) return;
     const target = new Set(list);
     for (const id of list) {
