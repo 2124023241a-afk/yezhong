@@ -15,6 +15,7 @@ import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
+import ModalShell from "../../components/ModalShell";
 import BoardOcrButton from "../../components/BoardOcrButton";
 import { appendOcrNote, buildOcrAuditNote, mapRetailOcr } from "../../lib/boardOcrMapping";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
@@ -532,8 +533,7 @@ export default function RetailWorkspace() {
 
       {/* modal */}
       {modal && (
-        <div className="cons-modal-backdrop" onClick={() => setModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("retailAddExpense")} onClose={() => setModal(false)}>
             <div className="cons-modal-head">
               <h3>{t("retailAddExpense")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setModal(false)}><X size={16} /></button>
@@ -601,8 +601,7 @@ export default function RetailWorkspace() {
               <button className="cons-btn ghost" onClick={() => setModal(false)}>{t("retailCancel")}</button>
               <button className="btn-primary" onClick={saveExpense}><Save size={14} /> {t("retailSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {recycleOpen && (
@@ -610,8 +609,7 @@ export default function RetailWorkspace() {
       )}
 
       {salesModal && (
-        <div className="cons-modal-backdrop" onClick={() => setSalesModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("retailAddSale")} onClose={() => setSalesModal(false)}>
             <div className="cons-modal-head">
               <h3>{t("retailAddSale")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setSalesModal(false)}><X size={16} /></button>
@@ -636,8 +634,7 @@ export default function RetailWorkspace() {
               <button className="cons-btn ghost" onClick={() => setSalesModal(false)}>{t("retailCancel")}</button>
               <button className="btn-primary" onClick={saveRevenue}><Save size={14} /> {t("retailSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
     </div>
   );

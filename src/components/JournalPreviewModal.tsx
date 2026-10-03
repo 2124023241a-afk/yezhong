@@ -4,6 +4,7 @@ import type { InvoiceItem } from "../lib/invoice/types";
 import { journalLabel, suggestJournal } from "../lib/invoice/journals";
 import { csvCell } from "../lib/invoice/csv.ts";
 import type { InvoiceT } from "./invoice/InvoiceHeader";
+import { useModalA11y } from "./useModalA11y";
 
 interface Props {
   t: InvoiceT;
@@ -19,6 +20,7 @@ function amountOf(item: InvoiceItem): number {
 
 // 仕訳プレビュー: 取引ごとの借方/貸方を表示し、CSVで書き出す。
 export default function JournalPreviewModal({ t, items, onClose }: Props) {
+  const dialog = useModalA11y();
   const [exported, setExported] = useState(false);
 
   const rows = useMemo(() => {
@@ -63,7 +65,7 @@ export default function JournalPreviewModal({ t, items, onClose }: Props) {
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("journalPreviewTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3>{t("journalPreviewTitle")} ({rows.length})</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>

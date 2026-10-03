@@ -5,6 +5,7 @@ import {
   type ApiSyncConfig,
 } from "../lib/apiSync";
 import { useAppLocale } from "./useAppLocale";
+import { useModalA11y } from "./useModalA11y";
 import { useToast } from "./useToast";
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
 // 自托管 API 連携: データをサーバーへ送り、取引先・会計システム向けに CSV を公開。
 export default function ApiSyncModal({ onClose }: Props) {
   const { t } = useAppLocale();
+  const dialog = useModalA11y();
   const { toast } = useToast();
   const saved = loadApiSyncConfig();
   const [url, setUrl] = useState(saved?.url || "");
@@ -65,7 +67,7 @@ export default function ApiSyncModal({ onClose }: Props) {
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("apiSyncTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3><Server size={16} /> {t("apiSyncTitle")}</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>

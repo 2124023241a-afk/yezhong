@@ -16,6 +16,7 @@ import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
+import ModalShell from "../../components/ModalShell";
 import BoardOcrButton from "../../components/BoardOcrButton";
 import { appendOcrNote, buildOcrAuditNote, mapLogisticsOcr } from "../../lib/boardOcrMapping";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
@@ -617,8 +618,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
 
       {/* vehicle modal */}
       {vehicleModal && (
-        <div className="cons-modal-backdrop" onClick={() => setVehicleModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("logAddVehicle")} onClose={() => setVehicleModal(false)}>
             <div className="cons-modal-head">
               <h3>{t("logAddVehicle")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setVehicleModal(false)}><X size={16} /></button>
@@ -642,14 +642,12 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn ghost" onClick={() => setVehicleModal(false)}>{t("logCancel")}</button>
               <button className="btn-primary" onClick={saveVehicle}><Save size={14} /> {t("logSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* trip modal */}
       {tripModal && (
-        <div className="cons-modal-backdrop" onClick={() => setTripModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("logAddTrip")} onClose={() => setTripModal(false)}>
             <div className="cons-modal-head">
               <h3>{t("logAddTrip")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setTripModal(false)}><X size={16} /></button>
@@ -726,8 +724,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn ghost" onClick={() => setTripModal(false)}>{t("logCancel")}</button>
               <button className="btn-primary" onClick={saveTrip}><Save size={14} /> {t("logSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {recycleOpen && (

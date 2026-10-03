@@ -27,6 +27,7 @@ import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
+import ModalShell from "../../components/ModalShell";
 import { applyBlackboard } from "../../lib/construction/blackboard";
 import { isHeaderRow, parseBoardCsv, pick, pickNum } from "../../lib/boardCsv";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
@@ -761,8 +762,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
         )}
 
         {projectModal && (
-          <div className="cons-modal-backdrop" onClick={() => setProjectModal(false)}>
-            <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+          <ModalShell ariaLabel={t("consNewProject")} onClose={() => setProjectModal(false)}>
               <div className="cons-modal-head">
                 <h3>{editProjectId ? t("consEditProject") : t("consNewProject")}</h3>
                 <button type="button" className="cons-modal-close" onClick={() => setProjectModal(false)}><X size={16} /></button>
@@ -795,8 +795,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
                 <button className="cons-btn ghost" onClick={() => setProjectModal(false)}>{t("consCancel")}</button>
                 <button className="btn-primary" onClick={saveProject}><Save size={14} /> {t("consSave")}</button>
               </div>
-            </div>
-          </div>
+          </ModalShell>
         )}
 
         {recycleOpen && (
@@ -1152,8 +1151,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       )}
 
       {projectModal && (
-        <div className="cons-modal-backdrop" onClick={() => setProjectModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("consNewProject")} onClose={() => setProjectModal(false)}>
             <div className="cons-modal-head">
               <h3>{editProjectId ? t("consEditProject") : t("consNewProject")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setProjectModal(false)}><X size={16} /></button>
@@ -1200,13 +1198,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn ghost" onClick={() => setProjectModal(false)}>{t("consCancel")}</button>
               <button className="btn-primary" onClick={saveProject}><Save size={14} /> {t("consSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {photoModal && (
-        <div className="cons-modal-backdrop" onClick={() => setPhotoModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("consAddPhoto")} onClose={() => setPhotoModal(false)}>
             <div className="cons-modal-head">
               <h3>{t("consAddPhoto")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setPhotoModal(false)}><X size={16} /></button>
@@ -1266,13 +1262,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
             <div className="cons-modal-actions">
               <button className="cons-btn ghost" onClick={() => setPhotoModal(false)}>{t("consCancel")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {logModal && (
-        <div className="cons-modal-backdrop" onClick={() => setLogModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("consAddLog")} onClose={() => setLogModal(false)}>
             <div className="cons-modal-head">
               <h3>{t("consAddLog")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setLogModal(false)}><X size={16} /></button>
@@ -1307,13 +1301,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn ghost" onClick={() => setLogModal(false)}>{t("consCancel")}</button>
               <button className="btn-primary" onClick={saveLog}><Save size={14} /> {t("consSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {phaseModal && (
-        <div className="cons-modal-backdrop" onClick={() => setPhaseModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("consAddPhase")} onClose={() => setPhaseModal(false)}>
             <div className="cons-modal-head">
               <h3>{t("consAddPhase")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setPhaseModal(false)}><X size={16} /></button>
@@ -1335,13 +1327,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn ghost" onClick={() => setPhaseModal(false)}>{t("consCancel")}</button>
               <button className="btn-primary" onClick={savePhase}><Save size={14} /> {t("consSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {insModal && (
-        <div className="cons-modal-backdrop" onClick={() => setInsModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("consAddInspection")} onClose={() => setInsModal(false)}>
             <div className="cons-modal-head">
               <h3>{t("consAddInspection")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setInsModal(false)}><X size={16} /></button>
@@ -1369,13 +1359,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn ghost" onClick={() => setInsModal(false)}>{t("consCancel")}</button>
               <button className="btn-primary" onClick={saveInspection}><Save size={14} /> {t("consSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {costModal && (
-        <div className="cons-modal-backdrop" onClick={() => setCostModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("consCostNew")} onClose={() => setCostModal(false)}>
             <div className="cons-modal-head">
               <h3>{editCostId ? t("consCostEdit") : t("consCostNew")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setCostModal(false)}><X size={16} /></button>
@@ -1418,13 +1406,11 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn ghost" onClick={() => setCostModal(false)}>{t("consCancel")}</button>
               <button className="btn-primary" onClick={saveCost}><Save size={14} /> {t("consSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {bbOpen && (
-        <div className="cons-modal-backdrop" onClick={() => setBbOpen(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("consBlackboard")} onClose={() => setBbOpen(false)}>
             <div className="cons-modal-head">
               <h3><Type size={16} /> {t("consBlackboard")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setBbOpen(false)}><X size={16} /></button>
@@ -1447,8 +1433,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn ghost" onClick={() => setBbOpen(false)}>{t("consCancel")}</button>
               <button className="btn-primary" onClick={() => void applyBlackboardToPhoto()}><Save size={14} /> {t("consBlackboardApply")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {recycleOpen && (

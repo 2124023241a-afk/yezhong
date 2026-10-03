@@ -4,6 +4,7 @@ import type { InvoiceItem } from "../lib/invoice/types";
 import { suggestForItem } from "../lib/invoice/aiSuggest";
 import { DEFAULT_EXPENSE_ACCOUNTS } from "../lib/invoice/journals";
 import type { InvoiceT } from "./invoice/InvoiceHeader";
+import { useModalA11y } from "./useModalA11y";
 import { useToast } from "./useToast";
 
 interface Props {
@@ -21,6 +22,7 @@ function amountOf(item: InvoiceItem): number {
 
 // AI仕訳アシスト: 科目候補・信頼度・根拠を提示し、ユーザーが確定/変更する。
 export default function AiJournalAssistant({ t, items, onApply, onClose }: Props) {
+  const dialog = useModalA11y();
   const { toast } = useToast();
   const [decided, setDecided] = useState<Record<string, string>>({});
   const [changed, setChanged] = useState<Record<string, string>>({});
@@ -45,7 +47,7 @@ export default function AiJournalAssistant({ t, items, onApply, onClose }: Props
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("aiJournalTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3>{t("aiJournalTitle")} ({suggestions.length})</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>

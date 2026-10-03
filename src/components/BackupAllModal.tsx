@@ -2,6 +2,7 @@
 import { DatabaseBackup, Download, Upload, X } from "lucide-react";
 import { backupAllEncrypted, restoreAllFromEncrypted } from "../lib/backupAll";
 import { useAppLocale } from "./useAppLocale";
+import { useModalA11y } from "./useModalA11y";
 import { useToast } from "./useToast";
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
 // 全ボードの暗号化バックアップ/復元（端末内・パスワードは端末のみ）。
 export default function BackupAllModal({ onClose, onRestored }: Props) {
   const { t } = useAppLocale();
+  const dialog = useModalA11y();
   const { toast } = useToast();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,7 +62,7 @@ export default function BackupAllModal({ onClose, onRestored }: Props) {
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("backupAllTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3><DatabaseBackup size={16} /> {t("backupAllTitle")}</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>

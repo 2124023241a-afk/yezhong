@@ -15,7 +15,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test scripts/build-bizdocvqa-labels.test.mjs scripts/invoice-phase2.test.mjs scripts/server-core.test.mjs scripts/audit-trail.test.mjs scripts/operator.test.mjs scripts/file-hash.test.mjs scripts/ebunsho-plan.test.mjs scripts/lifecycle.test.mjs scripts/ocr-pages.test.mjs scripts/board-ocr-mapping.test.mjs scripts/board-core.test.mjs scripts/accounting-core.test.mjs scripts/ai-customers.test.mjs scripts/validation.test.mjs scripts/field-learning.test.mjs scripts/service-worker.test.mjs scripts/seo-pages.test.mjs",
+    "test": "node --test scripts/build-bizdocvqa-labels.test.mjs scripts/invoice-phase2.test.mjs scripts/server-core.test.mjs scripts/audit-trail.test.mjs scripts/operator.test.mjs scripts/file-hash.test.mjs scripts/ebunsho-plan.test.mjs scripts/lifecycle.test.mjs scripts/ocr-pages.test.mjs scripts/board-ocr-mapping.test.mjs scripts/board-core.test.mjs scripts/accounting-core.test.mjs scripts/ai-customers.test.mjs scripts/validation.test.mjs scripts/field-learning.test.mjs scripts/service-worker.test.mjs scripts/seo-pages.test.mjs scripts/modal-a11y.test.mjs",
     "test:api": "node scripts/api-smoke.mjs",
     "test:e2e": "node scripts/e2e-invoice.mjs",
     "test:e2e:tools": "node scripts/e2e-tools.mjs",

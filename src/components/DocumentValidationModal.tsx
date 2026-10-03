@@ -3,6 +3,7 @@ import { AlertCircle, AlertTriangle, CheckCircle2, X } from "lucide-react";
 import { validateInvoice } from "../lib/invoice/fieldValidation";
 import type { InvoiceItem } from "../lib/invoice/types";
 import type { InvoiceT } from "./invoice/InvoiceHeader";
+import { useModalA11y } from "./useModalA11y";
 
 interface Props {
   t: InvoiceT;
@@ -12,6 +13,7 @@ interface Props {
 
 // 帳票の検証結果: 誤読・不整合・低信頼を一覧化し、自動確定を防ぐ。
 export default function DocumentValidationModal({ t, items, onClose }: Props) {
+  const dialog = useModalA11y();
   const results = useMemo(
     () =>
       items
@@ -25,7 +27,7 @@ export default function DocumentValidationModal({ t, items, onClose }: Props) {
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("validationTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3><CheckCircle2 size={16} /> {t("validationTitle")}</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>

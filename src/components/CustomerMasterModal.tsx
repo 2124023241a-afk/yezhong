@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Building2, Plus, Save, Trash2, X } from "lucide-react";
 import type { InvoiceT } from "./invoice/InvoiceHeader";
 import { loadCustomers, saveCustomers, type Customer } from "../lib/customers";
+import { useModalA11y } from "./useModalA11y";
 import { useToast } from "./useToast";
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
 
 // 横断取引先マスタ（住所・連絡先・備考を持つ業務マスタ）。
 export default function CustomerMasterModal({ t, onClose }: Props) {
+  const dialog = useModalA11y();
   const { toast } = useToast();
   const [customers, setCustomers] = useState<Customer[]>(() => loadCustomers());
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -46,7 +48,7 @@ export default function CustomerMasterModal({ t, onClose }: Props) {
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("custTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3><Building2 size={16} /> {t("custTitle")}</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>

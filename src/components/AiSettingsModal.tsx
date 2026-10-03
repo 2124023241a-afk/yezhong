@@ -2,6 +2,7 @@
 import { Cpu, Trash2, X } from "lucide-react";
 import { clearAiConfig, loadAiConfig, saveAiConfig } from "../lib/cloudAi";
 import { useAppLocale } from "./useAppLocale";
+import { useModalA11y } from "./useModalA11y";
 import { useToast } from "./useToast";
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
 // AI高精度抽出の設定（デフォルトは端内OCR。有効化時のみ画像を送信）。
 export default function AiSettingsModal({ onClose, onSaved }: Props) {
   const { t } = useAppLocale();
+  const dialog = useModalA11y();
   const { toast } = useToast();
   const saved = loadAiConfig();
   const [enabled, setEnabled] = useState(saved?.enabled ?? false);
@@ -38,7 +40,7 @@ export default function AiSettingsModal({ onClose, onSaved }: Props) {
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("aiSettingsTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3><Cpu size={16} /> {t("aiSettingsTitle")}</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>

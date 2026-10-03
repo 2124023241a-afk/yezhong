@@ -1,5 +1,6 @@
 ﻿import { ArchiveRestore, Trash2, X } from "lucide-react";
 import { useAppLocale } from "./useAppLocale";
+import { useModalA11y } from "./useModalA11y";
 
 export interface RecycleEntry {
   id: string;
@@ -18,6 +19,7 @@ interface Props {
 // 各ボード共通のゴミ箱（誤削除から復元・完全削除）。
 export default function RecycleBin({ items, onRestore, onPurge, onClose, confirmPurge = true }: Props) {
   const { t } = useAppLocale();
+  const dialog = useModalA11y();
 
   const purge = (id: string) => {
     if (confirmPurge && !window.confirm(t("recyclePurgeConfirm"))) return;
@@ -26,7 +28,7 @@ export default function RecycleBin({ items, onRestore, onPurge, onClose, confirm
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("recycleTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3>{t("recycleTitle")} ({items.length})</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>

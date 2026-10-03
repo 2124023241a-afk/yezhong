@@ -7,6 +7,7 @@ import { loadVehiclesAsync, loadTripsAsync } from "../lib/logistics/storage";
 import { loadExpensesAsync } from "../lib/retail/storage";
 import { loadInvoiceItemsAsync } from "../lib/invoice/localDbAsync";
 import { useAppLocale } from "./useAppLocale";
+import { useModalA11y } from "./useModalA11y";
 
 interface Result {
   key: string;
@@ -25,6 +26,7 @@ interface Props {
 // 全ボード横断のグローバル検索（端末内データのみ）。
 export default function GlobalSearch({ open, onClose }: Props) {
   const { t } = useAppLocale();
+  const dialog = useModalA11y();
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Result[]>([]);
   const [busy, setBusy] = useState(false);
@@ -122,7 +124,7 @@ export default function GlobalSearch({ open, onClose }: Props) {
 
   return (
     <div className="cons-modal-backdrop gs-backdrop" onClick={onClose}>
-      <div className="gs-panel" onClick={(e) => e.stopPropagation()}>
+      <div className="gs-panel" {...dialog} aria-label={t("globalSearchPlaceholder")} onClick={(e) => e.stopPropagation()}>
         <div className="gs-head">
           <Search size={14} className="gs-head-icon" />
           <input

@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, Download, FileText, Filter, ShieldCheck, UserRound
 import type { InvoiceT } from "./InvoiceHeader";
 import type { InvoiceItem } from "../../lib/invoice/types";
 import { auditOpLabel, collectAuditEvents, type AuditTimelineEntry } from "../../lib/invoice/auditTrail";
+import { useModalA11y } from "../useModalA11y";
 
 interface Props {
   t: InvoiceT;
@@ -31,6 +32,7 @@ function amountOf(item: InvoiceItem): string {
 
 // 監査イベントの閲覧タイムライン。記録・検証の結果をその場で確認できる。
 export default function AuditTimelineModal({ t, items, onExportCsv, onVerify, onClose }: Props) {
+  const dialog = useModalA11y();
   const entries = useMemo(() => collectAuditEvents(items).reverse(), [items]);
   const operators = useMemo(
     () => [...new Set(entries.map(({ event }) => event.operator || "").filter(Boolean))].sort(),
@@ -68,7 +70,7 @@ export default function AuditTimelineModal({ t, items, onExportCsv, onVerify, on
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal invoice-audit-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal invoice-audit-modal" {...dialog} aria-label={t("auditTimelineTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <div>
             <h3><Clock size={16} /> {t("auditTimelineTitle")}</h3>

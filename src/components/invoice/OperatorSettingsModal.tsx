@@ -8,6 +8,7 @@ import {
   saveOperatorProfile,
   clearOperatorProfile,
 } from "../../lib/invoice/operator";
+import { useModalA11y } from "../useModalA11y";
 
 interface Props {
   t: InvoiceT;
@@ -18,6 +19,7 @@ interface Props {
 
 // 操作者（入力者）の設定。監査イベントの operator として記録される。
 export default function OperatorSettingsModal({ t, profile, onSaved, onClose }: Props) {
+  const dialog = useModalA11y();
   const [name, setName] = useState(profile?.name || "");
   const [department, setDepartment] = useState(profile?.department || "");
   const [role, setRole] = useState<OperatorRole>(profile?.role || "staff");
@@ -41,7 +43,7 @@ export default function OperatorSettingsModal({ t, profile, onSaved, onClose }: 
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("operatorTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3><UserRound size={16} /> {t("operatorTitle")}</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>

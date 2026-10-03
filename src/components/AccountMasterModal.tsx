@@ -2,6 +2,7 @@
 import { Save, X } from "lucide-react";
 import { DEFAULT_EXPENSE_ACCOUNTS, DEFAULT_PAY_ACCOUNTS, loadAccountMaster, saveAccountMaster, type AccountMaster } from "../lib/invoice/journals";
 import type { InvoiceT } from "./invoice/InvoiceHeader";
+import { useModalA11y } from "./useModalA11y";
 import { useToast } from "./useToast";
 
 const CAT_LABELS: Record<string, string> = {
@@ -30,6 +31,7 @@ interface Props {
 
 // 勘定科目マスタの編集（仕訳の借方/貸方・カテゴリ/支払方法の科目）。
 export default function AccountMasterModal({ t, onClose }: Props) {
+  const dialog = useModalA11y();
   const { toast } = useToast();
   const [master, setMaster] = useState<AccountMaster>(() => loadAccountMaster());
 
@@ -43,7 +45,7 @@ export default function AccountMasterModal({ t, onClose }: Props) {
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("accountMasterTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3>{t("accountMasterTitle")}</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>

@@ -4,6 +4,7 @@ import type { InvoiceItem } from "../../lib/invoice/types";
 import { autoReconcile, buildReconcileCsv, parseBankCsv, type BankRow, type ReconcileMatch } from "../../lib/invoice/payment";
 import { fetchBankRowsFromApi, loadApiSyncConfig } from "../../lib/apiSync";
 import type { InvoiceT } from "./InvoiceHeader";
+import { useModalA11y } from "../useModalA11y";
 import { useToast } from "../useToast";
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
 
 // 入金消込: 銀行明細CSVを読み込み、未収請求と自動照合して入金済みにする。
 export default function PaymentReconcile({ t, items, onApply, onClose }: Props) {
+  const dialog = useModalA11y();
   const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -86,7 +88,7 @@ export default function PaymentReconcile({ t, items, onApply, onClose }: Props) 
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("reconcileTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3>{t("reconcileTitle")}</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>

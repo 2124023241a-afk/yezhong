@@ -40,6 +40,7 @@ import { isBoardSubscribed } from "../../lib/subscriptions";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
 import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
+import ModalShell from "../../components/ModalShell";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
 import { detectBonusFromRecords } from "../../lib/care/bonusDetect";
 import BoardOcrButton from "../../components/BoardOcrButton";
@@ -811,8 +812,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
 
       {/* client modal */}
       {clientModal && (
-        <div className="cons-modal-backdrop" onClick={() => setClientModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("careNewClient")} onClose={() => setClientModal(false)}>
             <div className="cons-modal-head">
               <h3>{editClientId ? t("careEditClient") : t("careNewClient")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setClientModal(false)}><X size={16} /></button>
@@ -842,14 +842,12 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn ghost" onClick={() => setClientModal(false)}>{t("careCancel")}</button>
               <button className="btn-primary" onClick={saveClient}><Save size={14} /> {t("careSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* record modal */}
       {recordModal && selectedClient && (
-        <div className="cons-modal-backdrop" onClick={() => setRecordModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("careAddRecord")} onClose={() => setRecordModal(false)}>
             <div className="cons-modal-head">
               <h3>{t("careAddRecord")} <span className="care-modal-client">{selectedClient.name}</span></h3>
               <button type="button" className="cons-modal-close" onClick={() => setRecordModal(false)}><X size={16} /></button>
@@ -889,14 +887,12 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn ghost" onClick={() => setRecordModal(false)}>{t("careCancel")}</button>
               <button className="btn-primary" onClick={saveRecord}><Save size={14} /> {t("careSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* billing document modal */}
       {billingModal && (
-        <div className="cons-modal-backdrop" onClick={() => setBillingModal(false)}>
-          <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalShell ariaLabel={t("careBillingNew")} onClose={() => setBillingModal(false)}>
             <div className="cons-modal-head">
               <h3>{editBillingId ? t("careBillingEdit") : t("careBillingNew")}</h3>
               <button type="button" className="cons-modal-close" onClick={() => setBillingModal(false)}><X size={16} /></button>
@@ -949,8 +945,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
               <button className="cons-btn ghost" onClick={() => setBillingModal(false)}>{t("careCancel")}</button>
               <button className="btn-primary" onClick={saveBilling}><Save size={14} /> {t("careSave")}</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {recycleOpen && (

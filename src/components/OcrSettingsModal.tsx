@@ -3,6 +3,7 @@ import { Check, Cpu, Download, Gauge, ScanLine, X } from "lucide-react";
 import { getOcrEngine, isPaddleModelReady, markPaddleModelReady, setOcrEngine, type OcrEngine } from "../lib/ocrSettings";
 import { loadAiConfig } from "../lib/cloudAi";
 import { useAppLocale } from "./useAppLocale";
+import { useModalA11y } from "./useModalA11y";
 import { useToast } from "./useToast";
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
 // OCRエンジン設定。端内で完結。高精度= PaddleOCR PP-OCRv6（モデルDL要）、高速= Tesseract。
 export default function OcrSettingsModal({ onClose, onOpenAiSettings }: Props) {
   const { t } = useAppLocale();
+  const dialog = useModalA11y();
   const { toast } = useToast();
   const [engine, setEngineState] = useState<OcrEngine>(getOcrEngine());
   const [ready, setReady] = useState(isPaddleModelReady());
@@ -55,7 +57,7 @@ export default function OcrSettingsModal({ onClose, onOpenAiSettings }: Props) {
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal" {...dialog} aria-label={t("ocrSettingsTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3><ScanLine size={16} /> {t("ocrSettingsTitle")}</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>
