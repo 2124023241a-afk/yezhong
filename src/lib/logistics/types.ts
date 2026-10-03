@@ -1,4 +1,4 @@
-// 物流・運送ボード: 車両台账・運行記録・運賃集計
+// 物流・運送ボード: 車両台帳・運行記録・運賃集計
 // データは端末内（IndexedDB）にのみ保存される。
 
 export interface LogisticsVehicle {

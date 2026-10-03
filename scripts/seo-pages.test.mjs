@@ -30,9 +30,27 @@ test("every SEO landing page uses the current brand and required metadata", asyn
   for (const file of files) {
     const html = await readFile(new URL(file, seoDir), "utf8");
     assert.doesNotMatch(html, /書類AI/, `${file} contains the retired brand`);
+    assert.doesNotMatch(html, /InvoiceAI/, `${file} contains the retired plan brand`);
     assert.doesNotMatch(html, /業種AIの業種AI/, `${file} contains duplicated brand copy`);
     assert.match(html, /<meta name="description" content="[^"]+" \/>/, `${file} is missing a description`);
     assert.match(html, new RegExp(`<link rel="canonical" href="%SITE_URL%/seo/${file.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}" />`), `${file} is missing its canonical URL`);
     assert.match(html, /<div class="brand">業種<span>AI<\/span><\/div>/, `${file} is missing the current brand mark`);
+  }
+});
+
+test("homepage structured data prices match the billing plans", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const offers = [
+    ["Pro 月額", "980"],
+    ["Pro 年額", "9800"],
+    ["50回パック", "1980"],
+    ["Lifetime", "29800"],
+  ];
+  for (const [name, price] of offers) {
+    assert.match(
+      html,
+      new RegExp(`"name": "${name}"[\\s\\S]*?"price": "${price}"`),
+      `${name} has a stale structured-data price`
+    );
   }
 });

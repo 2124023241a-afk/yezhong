@@ -1,5 +1,5 @@
-// 各ボード → 会計台账への連携（跨板块データの一元化）。
-// 会計ボードのデフォルト顧客に取引として書き込み、OCR台账に合流させる。
+// 各ボード → 会計台帳への連携（跨板块データの一元化）。
+// 会計ボードのデフォルト顧客に取引として書き込み、OCR台帳に合流させる。
 
 import { EMPTY_INVOICE_FIELDS } from "./extractors";
 import { DEFAULT_CLIENT_ID } from "./localDb";

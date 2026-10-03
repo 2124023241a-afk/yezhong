@@ -1,4 +1,4 @@
-// 建設業ボード: 工事台账（工事プロジェクト・工事写真・施工日誌）
+// 建設業ボード: 工事台帳（工事プロジェクト・工事写真・施工日誌）
 // データは端末内（IndexedDB）にのみ保存される。
 
 export type PhotoCategory = "progress" | "safety" | "quality" | "other";

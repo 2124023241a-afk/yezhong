@@ -31,7 +31,7 @@
 
 - [ ] Vercel 或 Netlify 导入仓库,设置全部环境变量
 - [ ] `npm run preflight` 通过后 `npm run deploy -- --platform vercel|netlify`
-- [ ] 验证:首页/業種AI/定价/隐私页 全部正常;`sitemap.xml` 可访问(17 个 SEO 页)
+- [ ] 验证:首页/業種AI/定价/隐私页 全部正常;`sitemap.xml` 可访问(25 个 SEO 页)
 - [ ] 绑定正式域名;`VITE_SITE_URL` 指向它后重新部署
 
 ## 5. 上线后(第一周)

@@ -1,4 +1,4 @@
-// 介護事業所ボード: 利用者台账・ケア記録・加算チェック
+// 介護事業所ボード: 利用者台帳・ケア記録・加算チェック
 // データは端末内（IndexedDB）にのみ保存される。
 
 export type CareServiceType = "home" | "daycare" | "facility" | "other";

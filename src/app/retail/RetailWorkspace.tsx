@@ -263,7 +263,7 @@ export default function RetailWorkspace() {
     const rows = monthExpenses.map((e) => [e.date, CATEGORY_LABELS[e.category], PAY_LABELS[e.payMethod], e.amount, e.vendor, e.taxRate === "none" ? "なし" : e.taxRate ? e.taxRate + "%" : "", e.note]);
     const csv = [["日付", "区分", "支払方法", "金額(円)", "取引先", "消費税", "備考"], ...rows]
       .map((r) => r.map(csvCell).join(",")).join("\r\n");
-    downloadCsv(`経費台账_${month}.csv`, csv);
+    downloadCsv(`経費台帳_${month}.csv`, csv);
     toast("success", t("retailExported"));
   };
 

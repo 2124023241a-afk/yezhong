@@ -469,7 +469,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
         </div>
       )}
 
-      {/* 車両台账 */}
+      {/* 車両台帳 */}
       {tab === "vehicles" && (
         <div className="cons-photos">
           <div className="cons-section-head">

@@ -28,7 +28,7 @@
 - 多客户、模板匹配、修正履历、IndexedDB 本地持久化、备份/恢复完整。
 - 日语默认界面，并保留英/中 i18n 字典；本轮已恢复顶栏语言切换并接入请求书工作区。
 - Creem License API、PWA、SEO 落地页、sitemap/robots/security.txt 都已就绪。
-- 自动化质量门禁完整：lint、tsc、17 项单测、3 套 E2E、UI 布局审计全部通过。
+- 自动化质量门禁完整：lint、tsc、265 项单测、5 套 E2E、UI 布局审计全部通过。
 
 ### 2.2 缺点与风险
 

@@ -4,7 +4,7 @@
 
 ## プロジェクト概要
 
-- 名前: **業種AI**（旧 業種AI / 業種AI）— 業種別業務書類プラットフォーム
+- 名前: **業種AI**（旧 書類AI / InvoiceAI）— 業種別業務書類プラットフォーム
 - 技術: Vite + React + TS。**すべてブラウザ内処理**（OCR=tesseract wasm、PDF=pdf-lib/qpdf wasm）。`server.cjs` は `dist/` の静的配信 + license/analytics API のみ。
 - データ: IndexedDB（`ft-invoice-ai` / `ft-construction-ai` / `ft-care-ai` / `ft-logistics-ai` / `ft-retail-ai`）+ localStorage。サーバーへ送信しない（＝プライバシー売り）。
 
@@ -13,10 +13,10 @@
 | ボード | ステータス | ルート | DB | 差別化機能 |
 |---|---|---|---|---|
 | 会計・記帳代行版 | 正式 | `#/invoice` | ft-invoice-ai | OCR→仕訳CSV（freee/弥生/MF/kintone）→台帳→月次締め→月報、入金消込、電子帳簿、暗号化バックアップ |
-| 建設業版 | β | `#/construction` | ft-construction-ai | 工事台账/写真/日誌/工程表/検査、請負金額→利益、見積・請求書作成、会計へ送る |
+| 建設業版 | β | `#/construction` | ft-construction-ai | 工事台帳/写真/日誌/工程表/検査、請負金額→利益、見積・請求書作成、会計へ送る |
 | 介護事業所版 | β | `#/care` | ft-care-ai | 利用者/記録/加算チェック（記録から加算自動検出）、利用料請求書、**端内プライバシー約束** |
 | 物流・運送版 | β | `#/logistics` | ft-logistics-ai | 車両/運行記録（OCR納品書取込）、ドライバー別・車両別集計、運賃請求書 |
-| 小売・飲食経費版 | β | `#/retail` | ft-retail-ai | 経費台账（レシートOCR）、消費税区分、仕入先補完、月別推移、会計へ送る |
+| 小売・飲食経費版 | β | `#/retail` | ft-retail-ai | 経費台帳（レシートOCR）、消費税区分、仕入先補完、月別推移、会計へ送る |
 
 - 全ボード: 無料トライアル50件 → 硬ゲート → 正式プラン（`src/lib/subscriptions.ts` で購読状態管理、`markBoardSubscribed` で解除）。Creem 購入コールバック接続待ち。
 - ボード追加 = `src/config/boards.ts` に1エントリ（core は不変）。routeForBoard / 業種メニュー / 価格ページ / 検索が自動対応。
@@ -48,7 +48,7 @@ npm run ocr-accuracy   # サンプルOCR精度（samples/ocr に labels.json 必
 - 入金消込（銀行CSV照合）、エコシステム（ボード購読ペイウォール、プライバシー約束）
 - リブランド 業種AI + 統合（ホーム重複削除、業種テンプレートを作成に統合）
 - 業務フロー最適化（月次締めパック・定期請求・バッチ会計送信・クイック入力・各ボード月報）
-- 品質: CI（GitHub Actions）/ README 刷新 / 単体テスト 116件（監査チェーン・銀行CSV・仕訳・帳簿）
+- 品質: CI（GitHub Actions）/ README 刷新 / 単体テスト 265件（監査チェーン・銀行CSV・仕訳・帳簿）
 
 ## 次にやること（優先順）
 
