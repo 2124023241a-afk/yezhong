@@ -312,13 +312,14 @@ async function main() {
         send,
         `(async () => {
           const mod = await import("${BASE_URL}/src/lib/invoice/extractors.ts");
-          const { extractFields, extractDetailRows, extractTaxBreakdown, reconcileAmounts } = mod;
+          const { extractFields, extractDetailRows, extractTaxBreakdown, extractTaxableAmounts, reconcileAmounts } = mod;
           const data = ${JSON.stringify(ocr)};
           const fields = extractFields(data.lines, data.pageWidth || 1240, data.pageHeight || 1754);
           const detailRows = extractDetailRows(data.lines);
           const reconciled = reconcileAmounts(fields.fields, detailRows);
           const breakdown = extractTaxBreakdown(data.lines);
-          return JSON.stringify({ fields: reconciled.fields, detailRows, breakdown });
+          const taxableAmounts = extractTaxableAmounts(data.lines);
+          return JSON.stringify({ fields: { ...reconciled.fields, ...taxableAmounts }, detailRows, breakdown });
         })()`,
         true
       );

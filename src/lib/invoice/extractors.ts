@@ -1212,6 +1212,225 @@ export function extractTaxBreakdown(lines: OcrLineData[]): TaxBreakdownEntry[] {
   return out.slice(0, 4);
 }
 
+export type TaxableAmountField = "taxable8Amount" | "taxable10Amount";
+
+const RATE_MARK = "[%％め效放]";
+// Some receipts print "8.0%" / "10.0%"; allow the decimal tail before the mark.
+const RATE_TOKEN = new RegExp(`(\\d{1,2})(?:\\.0+)?\\s*${RATE_MARK}`);
+
+/**
+ * Find the rate that a taxable-object label refers to. Receipts print both
+ * "10%対象" and "税率10%対象", and OCR sometimes reads the percent sign as a
+ * lookalike or drops it entirely. Return the 8/10 rate together with the
+ * position where the rate token ends so amounts after it can be scanned.
+ */
+function matchTaxableRate(value: string): { rate: string; index: number; end: number } | null {
+  const normalized = normalizeText(value);
+  const patterns = [RATE_TOKEN, /税率[^\d]*(\d{1,2})/];
+  for (const pattern of patterns) {
+    const match = normalized.match(pattern);
+    if (!match || match.index === undefined) continue;
+    const rate = match[1];
+    if (rate !== "8" && rate !== "10") continue;
+    return { rate, index: match.index, end: match.index + match[0].length };
+  }
+  return null;
+}
+
+/**
+ * Some POS receipts print the light-rate base as "税対象額(軽)" without a
+ * numeric percent sign, while the standard-rate row is a bare "税対象額".
+ * Treat the qualifier as an implicit 8%/10% only when the label itself
+ * carries that vocabulary.
+ */
+function matchQualifiedTaxableRate(value: string): { rate: string; index: number; end: number } | null {
+  const normalized = normalizeText(value);
+  if (!/(税対象額|税抜対象額|課税対象額|税込金額)/.test(normalized)) return null;
+  if (/[（(]?\s*軽\s*[）)]?/.test(normalized)) {
+    const index = normalized.indexOf("軽");
+    return { rate: "8", index, end: index + 1 };
+  }
+  return null;
+}
+
+/**
+ * Normalize a taxable-object amount the same way other money fields are
+ * handled: OCR writes "1.191" for 1191, "€1.100" for 1100, and scanned
+ * receipts sometimes prefix the amount with "+".
+ */
+function taxableAmountToken(value: string): string | null {
+  return parseAmountText(value.replace(/^[+＋]\s*/, ""));
+}
+
+/**
+ * Extract tax-exclusive taxable-object amounts separately from the tax
+ * breakdown. Receipt labels such as "10%対象" and "小計（税抜8%）" describe
+ * the taxable base; the final tax-inclusive subtotal is a different field.
+ */
+export function extractTaxableAmounts(lines: OcrLineData[]): Partial<Record<TaxableAmountField, string>> {
+  const direct = new Map<string, string>();
+  const subtotal = new Map<string, string>();
+  const isAmountOnlyLine = (text: string): boolean => {
+    const cleaned = normalizeText(text).replace(/^[+＋]\s*/, "");
+    // OCR writes a thousands separator as a leading comma/dot when the first
+    // digit is lost: ".624" / ",624". Accept those only when a separator is
+    // present, so unrelated short numbers are not treated as amounts.
+    return /^[¥￥€]?\s*([\d,]*\d|\d,\d+)\s*円?\s*[)）]?$/.test(cleaned) && /[\d]/.test(cleaned);
+  };
+  // A plausible money value, used when scanning neighboring rows backwards.
+  // Long pure-digit runs are identifiers (e.g. card/registration fragments such
+  // as "0000000031010"), not amounts, and must not be adopted as a taxable base.
+  const isPlausibleMoneyLine = (text: string): boolean => {
+    const cleaned = normalizeText(text).replace(/^[+＋]\s*/, "");
+    if (!isAmountOnlyLine(cleaned)) return false;
+    const digits = cleaned.replace(/[^\d]/g, "");
+    return digits.length > 0 && digits.length <= 7;
+  };
+
+  // "税率8%対象" is printed above its amount, while "10%対象" sometimes
+  // follows a line whose amount sits to the left of the label. Track the
+  // nearest preceding bare amount so the reverse association is available.
+  let previousAmount: string | null = null;
+  const previousAmounts: Array<string | null> = [];
+  // A bare "小計" amount is the tax-exclusive base for the next rate-labeled
+  // object row on receipts that do not repeat the rate on the subtotal line.
+  let pendingSubtotalBase: string | null = null;
+  let pendingSubtotalLabelIndex = -1;
+
+  for (let index = 0; index < lines.length; index++) {
+    const normalized = normalizeText(lines[index].text);
+    if (/^小計$/.test(normalized)) {
+      pendingSubtotalLabelIndex = index;
+    } else if (
+      pendingSubtotalLabelIndex >= 0 &&
+      index - pendingSubtotalLabelIndex <= 3 &&
+      isAmountOnlyLine(normalized)
+    ) {
+      pendingSubtotalBase = taxableAmountToken(normalized) || pendingSubtotalBase;
+    }
+    const rateMatch = matchTaxableRate(normalized) || matchQualifiedTaxableRate(normalized);
+    if (!rateMatch) {
+      previousAmount = isPlausibleMoneyLine(normalized)
+        ? taxableAmountToken(normalized) || previousAmount
+        : previousAmount;
+      previousAmounts.push(previousAmount);
+      continue;
+    }
+    previousAmounts.push(null);
+    const rateValue = rateMatch.rate;
+
+    // Accept common OCR misreads of 対象 such as "对家" / "内机", and the
+    // light-rate marker "軽8%" that Omnichannel receipts print before the
+    // taxable amount.
+    const isTaxObject =
+      /対象|对象|对家|內机|内机|内税[对対]|效对象|放对象|税対象額/.test(normalized) ||
+      /軽\s*\d{1,2}\s*%/.test(normalized);
+    const isTaxLine =
+      /内消費税|消費税[等额額]|税額|内税/.test(normalized) &&
+      !/対象|对[象家]|内税[対对]|課税|税込金額/.test(normalized);
+    // "外税8%" is the tax amount line. "外8%" is ambiguous: it follows a
+    // 小計 as the tax-exclusive base, but repeats later to introduce the tax
+    // amount. Only treat it as a base when the immediately preceding row was
+    // the subtotal amount.
+    const previousWasSubtotal = [1, 2].some(
+      (offset) => index - offset >= 0 && /小計/.test(normalizeText(lines[index - offset].text))
+    );
+    const isSubtotalBase =
+      /小計|税抜|税拔|税別|税込金額/.test(normalized) ||
+      (/^外?\s*\d{1,2}\s*[%％]?\s*[)）]?$/.test(normalized) &&
+        !/外税/.test(normalized) &&
+        previousWasSubtotal);
+    if (isTaxLine) continue;
+    if (!isTaxObject && !isSubtotalBase) continue;
+
+    const afterRateText = normalized.slice(rateMatch.end);
+    // A bare "外8%" / "外X%" line has no inline amount; its amount is the
+    // preceding 小計 value. Prefer that over a trailing tax line.
+    const bareExteriorRate = /^外?\s*\d{1,2}\s*[%％]\s*[)）]?$/.test(normalized);
+    let amount = bareExteriorRate ? null : taxableAmountToken(afterRateText);
+    if (bareExteriorRate && previousAmount) amount = previousAmount;
+    if (!amount) {
+      // OCR often reads "消費税等" as "消費税达/消費税込", where the trailing
+      // lookalike is followed by no amount. Strip a small set of known tax
+      // vocabulary after the rate rather than scanning arbitrary trailing
+      // text (which would pick up registration numbers further down).
+      const afterRate = afterRateText.replace(/(消費税|内税|外税)[等达込込]?/g, " ");
+      amount = taxableAmountToken(afterRate);
+    }
+    if (!amount) {
+      for (let offset = 1; offset <= 2 && index + offset < lines.length; offset++) {
+        const candidate = normalizeText(lines[index + offset].text);
+        // "0.00%" / ".00%" rows are zero-rate placeholders printed before
+        // the object amount, not a new rate label that should stop the scan.
+        const isZeroRateNoise = /^[.．]?0*\.?0*%$/.test(candidate);
+        if (!isZeroRateNoise && RATE_TOKEN.test(candidate)) break;
+        if (isZeroRateNoise) continue;
+        if (isTaxObject && /内消費税|消費税等|消費税額|税額|内税/.test(candidate)) break;
+        // A line that starts with an amount and then tax vocabulary is still
+        // the amount for this rate (e.g. "2,926消費税"); reject arbitrary
+        // alphanumeric tails such as registration numbers.
+        if (!isAmountOnlyLine(candidate) && !/^[¥￥€]?\s*[\d,.]+[\s)）]*[^\d\s]{0,4}$/.test(candidate)) continue;
+        amount = taxableAmountToken(candidate);
+        if (amount) break;
+      }
+    }
+    if (!amount && previousAmount) {
+      // A label can sit one or two rows below the amount column, e.g. a taxi
+      // fare followed by "合計金額" and then "税率10%対象". Only look back a
+      // couple of rows, and never jump across another rate or tax line.
+      amount = previousAmount;
+      for (let offset = 1; offset <= 2 && index - offset >= 0; offset++) {
+        const candidate = normalizeText(lines[index - offset].text);
+        if (RATE_TOKEN.test(candidate)) break;
+        if (isPlausibleMoneyLine(candidate)) {
+          amount = taxableAmountToken(candidate) || amount;
+          break;
+        }
+        if (previousAmounts[index - offset]) {
+          amount = previousAmounts[index - offset] as string;
+          break;
+        }
+      }
+    }
+    if (!amount) continue;
+
+    if (isTaxObject) {
+      // A preceding bare 小計 is the tax-exclusive base only when the object
+      // row is a tax-inclusive figure ("税達8.0%対象額") and no explicit
+      // tax-exclusive object row ("税8%対象額") has set the direct base.
+      const objectLooksInclusive = /税[达込]|税込|内税/.test(normalized);
+      if (pendingSubtotalBase && !subtotal.has(rateValue)) {
+        const objectValue = Number(taxableAmountToken(amount) || "0");
+        const subtotalValue = Number(pendingSubtotalBase);
+        // Treat 小計 as the base when the object row is explicitly inclusive
+        // or when it is a larger (tax-inclusive) figure than the subtotal.
+        if (objectLooksInclusive || (objectValue > 0 && subtotalValue > 0 && objectValue > subtotalValue)) {
+          subtotal.set(rateValue, pendingSubtotalBase);
+          previousAmount = pendingSubtotalBase;
+          pendingSubtotalBase = null;
+        }
+      }
+      if (!direct.has(rateValue)) direct.set(rateValue, amount);
+    } else if (!subtotal.has(rateValue)) {
+      subtotal.set(rateValue, amount);
+      pendingSubtotalBase = null;
+    }
+
+    previousAmount = amount;
+  }
+
+  const out: Partial<Record<TaxableAmountField, string>> = {};
+  for (const rate of ["8", "10"] as const) {
+    // "小計（税抜X%）" is the explicit tax-exclusive base. Prefer it over a
+    // later generic "X%対象" line, which can be an adjacent subtotal that
+    // includes tax in some POS layouts.
+    const amount = subtotal.get(rate) || direct.get(rate);
+    const field: TaxableAmountField = rate === "8" ? "taxable8Amount" : "taxable10Amount";
+    if (amount) out[field] = amount;
+  }
+  return out;
+}
+
 export function extractDetailRows(lines: OcrLineData[]): InvoiceDetailRow[] {
   const candidates = lines.filter((line) => line.words && line.words.length > 1);
   if (!candidates.length) return [];

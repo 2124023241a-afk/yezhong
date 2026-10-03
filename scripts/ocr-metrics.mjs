@@ -13,6 +13,8 @@ export const ACCURACY_FIELDS = [
   "subtotal",
   "tax",
   "total",
+  "taxable8Amount",
+  "taxable10Amount",
   "registrationNumber",
   "paymentMethod",
   "amount",
@@ -70,7 +72,7 @@ export function normalizePaymentMethod(value) {
 
 export function normalizeFieldValue(field, value) {
   if (["issueDate", "dueDate"].includes(field)) return normalizeDate(value);
-  if (["subtotal", "tax", "total", "amount"].includes(field)) return normalizeAmount(value);
+  if (["subtotal", "tax", "total", "taxable8Amount", "taxable10Amount", "amount"].includes(field)) return normalizeAmount(value);
   if (field === "registrationNumber") {
     const compact = normalize(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
     return compact && !compact.startsWith("T") ? `T${compact}` : compact;
@@ -88,7 +90,7 @@ export function fieldMatch(field, expected, actual) {
   if (!e && !a) return "empty";
   if (!e && a) return "extra"; // unlabelled field that was extracted — not a miss
   if (e === a) return "hit";
-  if (["subtotal", "tax", "total", "amount"].includes(field)) {
+  if (["subtotal", "tax", "total", "taxable8Amount", "taxable10Amount", "amount"].includes(field)) {
     const en = Number(e.replace(/,/g, "")) || 0;
     const an = Number(a.replace(/,/g, "")) || 0;
     if (en > 0 && an > 0 && (Math.abs(en - an) <= 1 || Math.abs(en - an) / en <= 0.01)) return "close";

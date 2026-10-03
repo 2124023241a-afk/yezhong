@@ -68,7 +68,7 @@ import {
   estimateBatchMemoryMB,
   imageTooLarge,
 } from "../src/lib/imageGuard.ts";
-import { applyTemplate, EMPTY_INVOICE_FIELDS, extractDetailRows, extractFields, extractTaxBreakdown, matchTemplate, parseAmountText, parseDateText, reconcileAmounts } from "../src/lib/invoice/extractors.ts";
+import { applyTemplate, EMPTY_INVOICE_FIELDS, extractDetailRows, extractFields, extractTaxBreakdown, extractTaxableAmounts, matchTemplate, parseAmountText, parseDateText, reconcileAmounts } from "../src/lib/invoice/extractors.ts";
 import { auditSourceMap, findFieldAtPosition } from "../src/lib/invoice/sourceMap.ts";
 import {
   decryptBackupJson,
@@ -1806,6 +1806,88 @@ test("tax breakdown does not attach a registration number to a rate", () => {
     line("登録番号T6011201015210", 130),
   ]);
   assert.deepEqual(breakdown, []);
+});
+
+test("taxable amounts stay tax-exclusive and rate-specific", () => {
+  const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const amounts = extractTaxableAmounts([
+    line("10%課税対象", 100),
+    line("450)", 130),
+    line("10%課税客", 160),
+    line("40)", 190),
+    line("8%対象", 220),
+    line("1,200", 250),
+  ]);
+  assert.deepEqual(amounts, { taxable10Amount: "450", taxable8Amount: "1200" });
+});
+
+test("taxable subtotal extraction excludes the tax amount", () => {
+  const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const amounts = extractTaxableAmounts([
+    line("小計（税抜8%）", 100),
+    line("1,103", 130),
+    line("消費税等（8%）", 160),
+    line("88", 190),
+  ]);
+  assert.deepEqual(amounts, { taxable8Amount: "1103" });
+});
+
+test("taxable amounts normalize OCR thousands and plus prefixes", () => {
+  const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  assert.deepEqual(
+    extractTaxableAmounts([line("税率8%対象", 100), line("1.191)", 130)]),
+    { taxable8Amount: "1191" }
+  );
+  assert.deepEqual(
+    extractTaxableAmounts([line("10%標準対象", 100), line("€1.100)", 130)]),
+    { taxable10Amount: "1100" }
+  );
+  assert.deepEqual(
+    extractTaxableAmounts([line("8%内機対象", 100), line("+460", 130)]),
+    { taxable8Amount: "460" }
+  );
+});
+
+test("taxable amounts associate preceding subtotals and rate variants", () => {
+  const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  assert.deepEqual(
+    extractTaxableAmounts([line("小計", 100), line("4,718", 130), line("外8%", 160)]),
+    { taxable8Amount: "4718" }
+  );
+  assert.deepEqual(
+    extractTaxableAmounts([line("軽8%", 100), line("317", 130)]),
+    { taxable8Amount: "317" }
+  );
+  assert.deepEqual(
+    extractTaxableAmounts([line("10%内税対", 100), line("2.630)", 130)]),
+    { taxable10Amount: "2630" }
+  );
+});
+
+test("taxable subtotal wins over an adjacent tax-inclusive object line", () => {
+  const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  assert.deepEqual(
+    extractTaxableAmounts([
+      line("小計（税抜8%）", 100),
+      line("894", 130),
+      line("税率8%対象", 160),
+      line("965)", 190),
+    ]),
+    { taxable8Amount: "894" }
+  );
+});
+
+test("taxable amount lookback ignores long identifier-like digit runs", () => {
+  const line = (text, y0) => ({ text, confidence: 85, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  assert.deepEqual(
+    extractTaxableAmounts([
+      line("5,200円", 100),
+      line("5,200H", 130),
+      line("0000000031010", 160),
+      line("消費税率10%対象 消費税等", 190),
+    ]),
+    { taxable10Amount: "5200" }
+  );
 });
 
 test("single-rate extraction sets the field taxRate", () => {

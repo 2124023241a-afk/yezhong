@@ -133,8 +133,9 @@ async function main() {
           const f = new File([blob], "${file}", { type: blob.type || "image/jpeg" });
           const t0 = performance.now();
           const r = await ocrFileDetailed(f, "jpn");
-          const { extractFields, requiredFieldKeys } = await import("${BASE_URL}/src/lib/invoice/extractors.ts");
+          const { extractFields, extractTaxableAmounts, requiredFieldKeys } = await import("${BASE_URL}/src/lib/invoice/extractors.ts");
           const ex = extractFields(r.lines, r.pageWidth, r.pageHeight);
+          const fields = { ...ex.fields, ...extractTaxableAmounts(r.lines) };
           const { auditSourceMap } = await import("${BASE_URL}/src/lib/invoice/sourceMap.ts");
           const requiredSourceFields = requiredFieldKeys(ex.fields.docType);
           const sourceAudit = auditSourceMap(ex.sourcePositions, requiredSourceFields);
@@ -145,7 +146,7 @@ async function main() {
             value: ex.fields[field],
             position: ex.sourcePositions[field],
           }));
-          return JSON.stringify({ text: r.text, lineCount: r.lines.length, ms: Math.round(performance.now() - t0), fields: ex.fields, sourceAudit, sourceFields, vErrors: vr.errors, vWarns: vr.warns });
+          return JSON.stringify({ text: r.text, lineCount: r.lines.length, ms: Math.round(performance.now() - t0), fields, sourceAudit, sourceFields, vErrors: vr.errors, vWarns: vr.warns });
         } catch (e) { return JSON.stringify({ error: String(e && e.message || e) }); }
       })()`, true);
       console.log(`\n===== ${file} (${res.ms || "?"} ms) =====`);
