@@ -112,6 +112,33 @@ async function waitFor(send, selector) {
   throw new Error(`Timed out waiting for ${selector}`);
 }
 
+async function waitForRoute(send, selector, hash = "") {
+  for (let i = 0; i < 40; i++) {
+    const ready = await evaluate(
+      send,
+      `JSON.stringify({
+        ready: !!document.querySelector(${JSON.stringify(selector)}) && location.hash === ${JSON.stringify(hash)},
+        hash: location.hash,
+        selector: !!document.querySelector(${JSON.stringify(selector)})
+      })`
+    );
+    if (ready.ready) {
+      await evaluate(
+        send,
+        `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve("stable"))))`
+      );
+      return;
+    }
+    await sleep(250);
+  }
+  throw new Error(`Timed out waiting for route ${hash || "(root)"} and ${selector}`);
+}
+
+const routeHash = (route) => {
+  const index = route.indexOf("#");
+  return index === -1 ? "" : route.slice(index);
+};
+
 const AUDIT_JS = (scope) => `(() => {
   const vw = window.innerWidth;
   const all = Array.from(document.querySelectorAll(${JSON.stringify(scope)}));
@@ -125,6 +152,8 @@ const AUDIT_JS = (scope) => `(() => {
   };
   const text = (el) => (el.textContent || "").replace(/\\s+/g, " ").trim();
   const cls = (el) => String(el.className || "").slice(0, 80);
+  const clipsHorizontally = (cs) =>
+    cs.overflowX === "hidden" || cs.overflowX === "clip" || cs.overflowX === "scroll";
   const scrollableAncestor = (el) => {
     let node = el.parentElement;
     while (node && node !== document.body) {
@@ -157,7 +186,7 @@ const AUDIT_JS = (scope) => `(() => {
     if (inClip && !scrollableAncestor(el) && (r.left < -1 || r.right > vw + 1)) {
       issues.push({ type: "out-of-viewport", tag: el.tagName, cls: cls(el), left: Math.round(r.left), right: Math.round(r.right), text: txt.slice(0, 40) });
     }
-    if (inClip && cs.overflowX !== "visible" && el.scrollWidth > el.clientWidth + 2 && txt) {
+    if (inClip && clipsHorizontally(cs) && el.scrollWidth > el.clientWidth + 2 && txt) {
       issues.push({ type: "text-clip", tag: el.tagName, cls: cls(el), client: el.clientWidth, scroll: el.scrollWidth, text: txt.slice(0, 60) });
     }
     if (inClip && cs.whiteSpace === "nowrap" && el.scrollWidth > el.clientWidth + 2 && txt) {
@@ -412,10 +441,10 @@ async function main() {
     });
     for (const page of desktop.slice(0, 6)) {
       await send("Page.navigate", { url: `${BASE_URL}${page.route}` });
-      await waitFor(send, page.selector);
-    await sleep(350);
-    await evaluate(send, `document.querySelector(".main")?.scrollTo(0,0); window.scrollTo(0,0); "ok"`);
-    report[page.name + "-mobile"] = await evaluate(send, AUDIT_JS("body *"));
+      await waitForRoute(send, page.selector, routeHash(page.route));
+      await sleep(350);
+      await evaluate(send, `document.querySelector(".main")?.scrollTo(0,0); window.scrollTo(0,0); "ok"`);
+      report[page.name + "-mobile"] = await evaluate(send, AUDIT_JS("body *"));
     }
     await send("Page.navigate", { url: `${BASE_URL}/?gate=1#/tool/ocr` });
     await waitFor(send, ".tool-page");
@@ -437,7 +466,7 @@ async function main() {
         { name: "tool-ocr", route: "/#/tool/ocr", selector: ".tool-page" },
       ]) {
         await send("Page.navigate", { url: `${BASE_URL}${page.route}` });
-        await waitFor(send, page.selector);
+        await waitForRoute(send, page.selector, routeHash(page.route));
         await sleep(300);
         await evaluate(send, `document.querySelector(".main")?.scrollTo(0,0); window.scrollTo(0,0); "ok"`);
         report[page.name + "-" + width] = await evaluate(send, AUDIT_JS("body *"));

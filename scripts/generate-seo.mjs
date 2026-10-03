@@ -96,7 +96,7 @@ function pageHtml(p) {
   <body>
     <div class="wrap">
       <header class="top">
-        <div class="brand">書類<span>AI</span></div>
+        <div class="brand">業種<span>AI</span></div>
         <nav class="nav">
           <a href="%SITE_URL%/">すべてのツール</a>
           <a href="%SITE_URL%/#/pricing">料金</a>
@@ -341,7 +341,7 @@ const PAGES = [
     title: "請求書 OCR 無料｜Excel・CSVに変換（アップロード不要）",
     description: "請求書をブラウザ内で読み取り、仕入先・金額・日付などをExcel/CSV形式で書き出します。ファイルは端末から出ません。",
     h1: "請求書を読み取ってExcel・CSVに変換",
-    lead: "業種AIの業種AIは、請求書の仕入先、請求番号、日付、金額、税額、登録番号をブラウザ内で読み取り、会計ソフトに取り込みやすい形式で書き出します。",
+    lead: "業種AIは、請求書の仕入先、請求番号、日付、金額、税額、登録番号をブラウザ内で読み取り、会計ソフトに取り込みやすい形式で書き出します。",
     cta: "%SITE_URL%/#/invoice",
     ctaLabel: "業種AIを開く",
     bullets: [
@@ -371,7 +371,7 @@ const PAGES = [
     title: "領収書 OCR 無料｜文字を読み取ってCSV・Excel化",
     description: "領収書をブラウザ内で読み取り、日付・金額・事業者名などをCSV/Excelに変換。ファイルをアップロードしません。",
     h1: "領収書の文字を読み取ってデータ化",
-    lead: "業種AIの業種AIは領収書にも対応し、発行元、日付、金額、税額などを読み取って会計ソフト用CSVなどに書き出します。",
+    lead: "業種AIは領収書にも対応し、発行元、日付、金額、税額などを読み取って会計ソフト用CSVなどに書き出します。",
     cta: "%SITE_URL%/#/invoice",
     ctaLabel: "領収書を読み取る",
     bullets: [
@@ -400,7 +400,7 @@ const PAGES = [
     title: "マネーフォワード CSV取り込み 無料｜請求書・領収書をCSV化",
     description: "請求書・領収書を読み取り、マネーフォワードに取り込みやすいCSV形式で書き出します。ファイルをアップロードしません。",
     h1: "マネーフォワードに取り込みやすいCSVを作る",
-    lead: "業種AIの業種AIは、読み取った請求書・領収書をマネーフォワード向けCSV（借方・貸方が釣り合う仕訳形式）で書き出します。",
+    lead: "業種AIは、読み取った請求書・領収書をマネーフォワード向けCSV（借方・貸方が釣り合う仕訳形式）で書き出します。",
     cta: "%SITE_URL%/#/invoice",
     ctaLabel: "業種AIを開く",
     bullets: [
@@ -424,7 +424,7 @@ const PAGES = [
     title: "kintone CSV取り込み 無料｜請求書・領収書をデータ化",
     description: "請求書・領収書を読み取り、kintoneに取り込みやすいフィールド名・データ型付きCSVで書き出します。",
     h1: "kintoneに取り込みやすい請求書・領収書CSVを作る",
-    lead: "業種AIの業種AIは、kintone用CSV（フィールド名行・データ型行・明細行）で書き出せるため、アプリへの取り込みを効率化できます。",
+    lead: "業種AIは、kintone用CSV（フィールド名行・データ型行・明細行）で書き出せるため、アプリへの取り込みを効率化できます。",
     cta: "%SITE_URL%/#/invoice",
     ctaLabel: "業種AIを開く",
     bullets: [
@@ -448,7 +448,7 @@ const PAGES = [
     title: "インボイス登録番号 照合 無料｜T+13桁をブラウザ内で確認",
     description: "適格請求書（インボイス）の登録番号形式をチェックし、国税庁のCSVとローカルで照合します。ファイルをアップロードしません。",
     h1: "インボイス登録番号をブラウザ内で照合",
-    lead: "業種AIの業種AIは、登録番号（T+13桁）の形式チェックと、国税庁公表CSVを使ったローカル照合に対応します。登録済み・未登録・照合対象外を表示します。",
+    lead: "業種AIは、登録番号（T+13桁）の形式チェックと、国税庁公表CSVを使ったローカル照合に対応します。登録済み・未登録・照合対象外を表示します。",
     cta: "%SITE_URL%/#/invoice",
     ctaLabel: "業種AIを開く",
     bullets: [

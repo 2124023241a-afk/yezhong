@@ -1,5 +1,5 @@
 ﻿/* ============================================================
-   書類AI design-v2 - coherent light workbench system
+   業種AI design-v2 - coherent light workbench system
    Loaded after design.css so it wins the cascade.
    ============================================================ */
 
@@ -1539,7 +1539,7 @@ button.home-upgrade:hover {
 }
 
 .invoice-header::before {
-  content: "書類AI";
+  content: "業種AI";
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5305,7 +5305,7 @@ button.btn-secondary.invoice-operator-unset {
 }
 
 .home-head-copy::before {
-  content: "書類AI";
+  content: "業種AI";
   position: absolute;
   left: 0;
   top: 8px;
@@ -13651,5 +13651,55 @@ button.board-card.featured {
 
   button.home-utility-btn:last-child {
     grid-column: auto;
+  }
+}
+
+/* 2026-10-03 keep the invoice action bar readable on narrow phones. */
+@media (max-width: 640px) {
+  .invoice-mobile-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .invoice-mobile-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 8px;
+    font-size: 12px;
+    line-height: 1.3;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .invoice-mobile-actions button svg {
+    flex: 0 0 auto;
+  }
+
+  .invoice-workspace {
+    padding-bottom: 118px;
+  }
+}
+
+@media (max-width: 360px) {
+  .invoice-mobile-actions {
+    gap: 4px;
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .invoice-mobile-actions button {
+    min-height: 42px;
+    padding-right: 5px;
+    padding-left: 5px;
+    font-size: 11px;
   }
 }

@@ -2594,7 +2594,7 @@ button.back-btn {
 }
 
 .invoice-header::before {
-  content: "書類AI";
+  content: "業種AI";
   display: inline-flex;
   align-items: center;
   align-self: stretch;

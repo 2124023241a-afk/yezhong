@@ -23,3 +23,16 @@ test("sitemap includes every SEO landing page", async () => {
     assert.ok(sitemap.includes(`%SITE_URL%/seo/${file}`), `${file} is missing from sitemap.xml`);
   }
 });
+
+test("every SEO landing page uses the current brand and required metadata", async () => {
+  const seoDir = new URL("seo/", publicUrl);
+  const files = (await readdir(seoDir)).filter((file) => file.endsWith(".html"));
+  for (const file of files) {
+    const html = await readFile(new URL(file, seoDir), "utf8");
+    assert.doesNotMatch(html, /書類AI/, `${file} contains the retired brand`);
+    assert.doesNotMatch(html, /業種AIの業種AI/, `${file} contains duplicated brand copy`);
+    assert.match(html, /<meta name="description" content="[^"]+" \/>/, `${file} is missing a description`);
+    assert.match(html, new RegExp(`<link rel="canonical" href="%SITE_URL%/seo/${file.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}" />`), `${file} is missing its canonical URL`);
+    assert.match(html, /<div class="brand">業種<span>AI<\/span><\/div>/, `${file} is missing the current brand mark`);
+  }
+});
