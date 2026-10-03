@@ -1,0 +1,194 @@
+﻿<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="index,follow" />
+    <title>無料OCR｜請求書・領収書・スキャンPDFをブラウザ内で文字起こし</title>
+    <meta name="description" content="登録不要・アップロード不要の無料OCR。請求書や領収書の画像・PDFから、発行元・日付・金額・登録番号を端末内で抽出します。" />
+    <link rel="canonical" href="%SITE_URL%/seo/free-ocr.html" />
+    <meta property="og:title" content="無料OCR｜請求書・領収書・スキャンPDFをブラウザ内で文字起こし" />
+    <meta property="og:description" content="登録不要・アップロード不要の無料OCR。請求書や領収書の画像・PDFから、発行元・日付・金額・登録番号を端末内で抽出します。" />
+    <meta property="og:url" content="%SITE_URL%/seo/free-ocr.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="%SITE_URL%/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="無料OCR｜請求書・領収書・スキャンPDFをブラウザ内で文字起こし" />
+    <meta name="twitter:description" content="登録不要・アップロード不要の無料OCR。請求書や領収書の画像・PDFから、発行元・日付・金額・登録番号を端末内で抽出します。" />
+    <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
+    <script type="application/ld+json">
+    {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "無料OCRは登録なしで使えますか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "はい。無料OCRは登録・ログインなしで利用できます。請求書・領収書の画像またはPDFを選ぶと、ブラウザ内で読み取りを開始します。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "画像やPDFはサーバーに送信されますか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "いいえ。OCRはブラウザ内で実行され、画像・PDF・抽出テキストは端末から出ません。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "どのような書類を読み取れますか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "請求書・領収書・スキャンした書類の画像やPDFを対象に、発行元、日付、金額、税額、登録番号、品目などを抽出します。手書き文字や低解像度の画像は精度が下がることがあります。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "無料OCRと会計ボードの違いは何ですか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "無料OCRはその場で文字起こしと項目確認を行うツールです。会計ボードでは、顧客・バッチ管理、台帳化、仕訳CSV、月次締め、月報作成まで継続して管理できます。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "読み取り結果をそのまま確定できますか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "OCR結果は誤認識を含むことがあるため、金額・税額・登録番号などは原票と照合してください。会計ボードでは確認・修正・検証を行ってから確定できます。"
+      }
+    }
+  ]
+}
+    </script>
+    <script type="application/ld+json">
+    {
+  "@context": "https://schema.org",
+  "@type": "HowTo",
+  "name": "無料OCRで請求書・領収書を文字起こしする",
+  "step": [
+    {
+      "@type": "HowToStep",
+      "text": "無料OCRを開き、請求書・領収書・スキャン書類を選ぶかドロップします。"
+    },
+    {
+      "@type": "HowToStep",
+      "text": "端末内で文字起こしと項目抽出が完了するまで待ちます。"
+    },
+    {
+      "@type": "HowToStep",
+      "text": "結果と信頼度を確認し、必要に応じて原文と照合します。"
+    }
+  ]
+}
+    </script>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body { font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: #f4f7f5; color: #14201b; line-height: 1.65; }
+      .wrap { max-width: 860px; margin: 0 auto; padding: 40px 22px 72px; }
+      .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 34px; flex-wrap: wrap; }
+      .brand { font-weight: 700; font-size: 17px; letter-spacing: 0; }
+      .brand span { color: #155f45; }
+      .nav a { color: #46534d; text-decoration: none; font-size: 14px; margin-left: 16px; }
+      h1 { font-size: 34px; line-height: 1.15; letter-spacing: 0; margin-bottom: 14px; }
+      .lead { font-size: 17px; color: #46534d; margin-bottom: 28px; }
+      .cta { display: inline-block; background: #155f45; color: #fff; border-radius: 8px; padding: 12px 18px; font-weight: 600; text-decoration: none; margin-bottom: 34px; }
+      section { background: #fff; border: 1px solid #d8dfdc; border-radius: 8px; padding: 22px 24px; margin-bottom: 18px; }
+      h2 { font-size: 21px; letter-spacing: 0; margin-bottom: 12px; }
+      p { color: #374151; margin-bottom: 10px; }
+      ol, ul { margin: 10px 0 12px 22px; color: #374151; }
+      li { margin-bottom: 6px; }
+      code { background: #e6efe9; color: #173c2e; border-radius: 4px; padding: 1px 6px; font-size: 13px; }
+      .note { background: #eaf3ee; border-left: 3px solid #155f45; padding: 12px 14px; border-radius: 4px; margin-top: 12px; }
+      .faq-item { margin-bottom: 14px; }
+      .faq-item strong { display: block; margin-bottom: 4px; }
+      footer { margin-top: 28px; color: #6b7280; font-size: 13px; }
+      footer a { color: #155f45; text-decoration: none; margin-right: 12px; }
+      @media (max-width: 640px) { h1 { font-size: 27px; } .wrap { padding: 24px 16px 56px; } }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div class="brand">書類<span>AI</span></div>
+        <nav class="nav">
+          <a href="%SITE_URL%/">すべてのツール</a>
+          <a href="%SITE_URL%/#/pricing">料金</a>
+        </nav>
+      </header>
+
+      <h1>請求書・領収書を無料OCRで文字起こし</h1>
+      <p class="lead">業種AIの無料OCRはブラウザ内で動作します。請求書・領収書・スキャンした書類の画像やPDFから、発行元、日付、金額、税額、登録番号、品目などを読み取り、原票位置と信頼度を確認できます。</p>
+      <a class="cta" href="%SITE_URL%/#/ocr-free">無料OCRをいますぐ使う</a>
+
+      <section>
+        <h2>できること</h2>
+        <ul>
+          <li>登録・ログイン不要。請求書や領収書の画像・PDFを選ぶだけ。</li>
+          <li>OCRはブラウザ内で実行され、ファイルはサーバーに送信されません。</li>
+          <li>発行元、日付、金額、税額、登録番号、品目などを抽出。</li>
+          <li>抽出項目の信頼度と原票上の位置を確認できます。</li>
+          <li>スマホ撮影、ドラッグ＆ドロップ、PDF取込に対応。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>使い方</h2>
+        <ol>
+          <li>無料OCRを開き、請求書・領収書・スキャン書類を選ぶかドロップします。</li>
+          <li>端末内で文字起こしと項目抽出が完了するまで待ちます。</li>
+          <li>結果と信頼度を確認し、必要に応じて原文と照合します。</li>
+          <li>継続管理が必要な場合は会計ボードで台帳化します。</li>
+        </ol>
+        <div class="note">OCR結果は誤認識を含むことがあります。金額・登録番号などは必ず原票と照合してください。</div>
+      </section>
+
+      <section>
+        <h2>プライバシーとファイルの取り扱い</h2>
+        <p>変換はすべてブラウザ内で実行され、ファイルはサーバーにアップロードされません。無料OCRの画像・PDF・抽出テキストは端末内で処理され、サーバーには送信されません。無料OCR自体に登録やログインは不要です。</p>
+      </section>
+
+      <section>
+        <h2>よくある質問</h2>
+        <div class="faq-item">
+          <strong>無料OCRは登録なしで使えますか？</strong>
+          <p>はい。無料OCRは登録・ログインなしで利用できます。請求書・領収書の画像またはPDFを選ぶと、ブラウザ内で読み取りを開始します。</p>
+        </div>
+        <div class="faq-item">
+          <strong>画像やPDFはサーバーに送信されますか？</strong>
+          <p>いいえ。OCRはブラウザ内で実行され、画像・PDF・抽出テキストは端末から出ません。</p>
+        </div>
+        <div class="faq-item">
+          <strong>どのような書類を読み取れますか？</strong>
+          <p>請求書・領収書・スキャンした書類の画像やPDFを対象に、発行元、日付、金額、税額、登録番号、品目などを抽出します。手書き文字や低解像度の画像は精度が下がることがあります。</p>
+        </div>
+        <div class="faq-item">
+          <strong>無料OCRと会計ボードの違いは何ですか？</strong>
+          <p>無料OCRはその場で文字起こしと項目確認を行うツールです。会計ボードでは、顧客・バッチ管理、台帳化、仕訳CSV、月次締め、月報作成まで継続して管理できます。</p>
+        </div>
+        <div class="faq-item">
+          <strong>読み取り結果をそのまま確定できますか？</strong>
+          <p>OCR結果は誤認識を含むことがあるため、金額・税額・登録番号などは原票と照合してください。会計ボードでは確認・修正・検証を行ってから確定できます。</p>
+        </div>
+      </section>
+
+      <section>
+        <h2>関連するツール</h2>
+        <ul>
+          <li><a href="%SITE_URL%/seo/invoice-ocr-free.html">請求書OCR無料</a> - 請求書をExcel・CSV・会計ソフト用データに変換</li>
+          <li><a href="%SITE_URL%/seo/receipt-ocr-free.html">領収書OCR無料</a> - 領収書・レシートを読み取ってCSV・Excel化</li>
+          <li><a href="%SITE_URL%/seo/invoice-ocr-excel-free.html">請求書OCR Excel変換</a> - 請求書をExcelやCSVに書き出し</li>
+        </ul>
+      </section>
+
+      <footer>
+        <a href="%SITE_URL%/">業種AI</a>
+        <a href="%SITE_URL%/#/legal">利用規約・プライバシー・特定商取引法</a>
+        <a href="%SITE_URL%/#/pricing">料金</a>
+      </footer>
+    </div>
+  </body>
+</html>

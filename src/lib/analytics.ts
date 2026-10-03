@@ -35,8 +35,12 @@ function deviceId(): string {
 
 export function trackEvent(name: string, payload: Record<string, string | number | boolean> = {}): void {
   const event: AnalyticsEvent = { name, ts: new Date().toISOString(), did: deviceId(), ...payload };
-  const next = readLog().concat(event).slice(-200);
-  localStorage.setItem(EVENT_KEY, JSON.stringify(next));
+  try {
+    const next = readLog().concat(event).slice(-200);
+    localStorage.setItem(EVENT_KEY, JSON.stringify(next));
+  } catch {
+    // Analytics must never break the product flow.
+  }
   if (!ENABLED) return;
   try {
     const body = JSON.stringify(event);

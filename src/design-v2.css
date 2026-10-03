@@ -9191,6 +9191,10 @@ textarea:focus-visible,
 .free-ocr-upload:hover {
   border-color: var(--accent-strong);
 }
+.free-ocr-upload.drag-active {
+  border-color: var(--accent-strong);
+  background: var(--accent-soft);
+}
 .free-ocr-upload svg {
   color: var(--accent-strong);
 }

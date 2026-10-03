@@ -133,7 +133,14 @@ function pageHtml(p) {
           <strong>${esc(item.q)}</strong>
           <p>${esc(item.a)}</p>
         </div>`).join("\n        ")}
-      </section>
+      </section>${p.related ? `
+
+      <section>
+        <h2>関連するツール</h2>
+        <ul>
+          ${p.related.map((link) => `<li><a href="${esc(link.href)}">${esc(link.label)}</a> - ${esc(link.description)}</li>`).join("\n          ")}
+        </ul>
+      </section>` : ""}
 
       <footer>
         <a href="%SITE_URL%/">業種AI</a>
@@ -286,6 +293,50 @@ const PAGES = [
     ],
   },
   {
+    file: "free-ocr.html",
+    title: "無料OCR｜請求書・領収書・スキャンPDFをブラウザ内で文字起こし",
+    description: "登録不要・アップロード不要の無料OCR。請求書や領収書の画像・PDFから、発行元・日付・金額・登録番号を端末内で抽出します。",
+    h1: "請求書・領収書を無料OCRで文字起こし",
+    lead: "業種AIの無料OCRはブラウザ内で動作します。請求書・領収書・スキャンした書類の画像やPDFから、発行元、日付、金額、税額、登録番号、品目などを読み取り、原票位置と信頼度を確認できます。",
+    cta: "%SITE_URL%/#/ocr-free",
+    ctaLabel: "無料OCRをいますぐ使う",
+    bullets: [
+      "登録・ログイン不要。請求書や領収書の画像・PDFを選ぶだけ。",
+      "OCRはブラウザ内で実行され、ファイルはサーバーに送信されません。",
+      "発行元、日付、金額、税額、登録番号、品目などを抽出。",
+      "抽出項目の信頼度と原票上の位置を確認できます。",
+      "スマホ撮影、ドラッグ＆ドロップ、PDF取込に対応。",
+    ],
+    howTo: {
+      name: "無料OCRで請求書・領収書を文字起こしする",
+      steps: [
+        "無料OCRを開き、請求書・領収書・スキャン書類を選ぶかドロップします。",
+        "端末内で文字起こしと項目抽出が完了するまで待ちます。",
+        "結果と信頼度を確認し、必要に応じて原文と照合します。",
+      ],
+    },
+    steps: [
+      "無料OCRを開き、請求書・領収書・スキャン書類を選ぶかドロップします。",
+      "端末内で文字起こしと項目抽出が完了するまで待ちます。",
+      "結果と信頼度を確認し、必要に応じて原文と照合します。",
+      "継続管理が必要な場合は会計ボードで台帳化します。",
+    ],
+    note: "OCR結果は誤認識を含むことがあります。金額・登録番号などは必ず原票と照合してください。",
+    privacy: "無料OCRの画像・PDF・抽出テキストは端末内で処理され、サーバーには送信されません。無料OCR自体に登録やログインは不要です。",
+    faqs: [
+      { q: "無料OCRは登録なしで使えますか？", a: "はい。無料OCRは登録・ログインなしで利用できます。請求書・領収書の画像またはPDFを選ぶと、ブラウザ内で読み取りを開始します。" },
+      { q: "画像やPDFはサーバーに送信されますか？", a: "いいえ。OCRはブラウザ内で実行され、画像・PDF・抽出テキストは端末から出ません。" },
+      { q: "どのような書類を読み取れますか？", a: "請求書・領収書・スキャンした書類の画像やPDFを対象に、発行元、日付、金額、税額、登録番号、品目などを抽出します。手書き文字や低解像度の画像は精度が下がることがあります。" },
+      { q: "無料OCRと会計ボードの違いは何ですか？", a: "無料OCRはその場で文字起こしと項目確認を行うツールです。会計ボードでは、顧客・バッチ管理、台帳化、仕訳CSV、月次締め、月報作成まで継続して管理できます。" },
+      { q: "読み取り結果をそのまま確定できますか？", a: "OCR結果は誤認識を含むことがあるため、金額・税額・登録番号などは原票と照合してください。会計ボードでは確認・修正・検証を行ってから確定できます。" },
+    ],
+    related: [
+      { href: "%SITE_URL%/seo/invoice-ocr-free.html", label: "請求書OCR無料", description: "請求書をExcel・CSV・会計ソフト用データに変換" },
+      { href: "%SITE_URL%/seo/receipt-ocr-free.html", label: "領収書OCR無料", description: "領収書・レシートを読み取ってCSV・Excel化" },
+      { href: "%SITE_URL%/seo/invoice-ocr-excel-free.html", label: "請求書OCR Excel変換", description: "請求書をExcelやCSVに書き出し" },
+    ],
+  },
+  {
     file: "invoice-ocr-excel-free.html",
     title: "請求書 OCR 無料｜Excel・CSVに変換（アップロード不要）",
     description: "請求書をブラウザ内で読み取り、仕入先・金額・日付などをExcel/CSV形式で書き出します。ファイルは端末から出ません。",
@@ -309,6 +360,10 @@ const PAGES = [
       { q: "請求書の読み取りは無料ですか？", a: "無料ユーザーは毎月3回の成功処理と7日間のProトライアルを利用できます。Pro/InvoiceAI Proでは無制限に処理できます。" },
       { q: "ExcelやCSVで書き出せますか？", a: "はい。Excel、CSV、freee、Money Forward、kintone用CSVなどを選べます。" },
       { q: "ファイルはアップロードされますか？", a: "いいえ。処理はブラウザ内で完結し、ファイルは端末から出ません。" },
+    ],
+    related: [
+      { href: "%SITE_URL%/seo/free-ocr.html", label: "無料OCRツール", description: "登録不要・端末内で請求書や領収書を文字起こし" },
+      { href: "%SITE_URL%/seo/receipt-ocr-free.html", label: "領収書OCR無料", description: "領収書・レシートを読み取ってCSV・Excel化" },
     ],
   },
   {
@@ -334,6 +389,10 @@ const PAGES = [
       { q: "領収書の読み取りは無料ですか？", a: "無料ユーザーは毎月3回の成功処理と7日間のProトライアルを利用できます。" },
       { q: "レシートの写真でも読み取れますか？", a: "はい。スマホで撮影した領収書やレシートの画像に対応しています。" },
       { q: "ファイルはサーバーに送信されますか？", a: "いいえ。OCRはブラウザ内で実行され、ファイルは端末から出ません。" },
+    ],
+    related: [
+      { href: "%SITE_URL%/seo/free-ocr.html", label: "無料OCRツール", description: "登録不要・端末内で請求書や領収書を文字起こし" },
+      { href: "%SITE_URL%/seo/invoice-ocr-free.html", label: "請求書OCR無料", description: "請求書をExcel・CSV・会計ソフト用データに変換" },
     ],
   },
   {
@@ -562,7 +621,7 @@ const PAGES = [
 
 mkdirSync(SEO_DIR, { recursive: true });
 for (const page of PAGES) {
-  writeFileSync(join(SEO_DIR, page.file), pageHtml(page), "utf8");
+  writeFileSync(join(SEO_DIR, page.file), "\uFEFF" + pageHtml(page), "utf8");
 }
 
 const seoFiles = readdirSync(SEO_DIR).filter((file) => file.endsWith(".html")).sort();

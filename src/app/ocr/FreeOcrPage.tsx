@@ -1,6 +1,7 @@
-﻿import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { ArrowRight, Camera, LoaderCircle, ScanText, Upload } from "lucide-react";
 import { ocrBoardDocument, type BoardOcrResult } from "../../lib/boardOcr";
+import { trackEvent } from "../../lib/analytics";
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 
@@ -11,24 +12,51 @@ export default function FreeOcrPage() {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<BoardOcrResult | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const camRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const viewTracked = useRef(false);
 
-  const handle = async (files: FileList | null) => {
+  useEffect(() => {
+    if (viewTracked.current) return;
+    viewTracked.current = true;
+    trackEvent("free_ocr_view");
+  }, []);
+
+  const handle = async (files: FileList | null, source: "file" | "camera" | "drop") => {
     const file = files?.[0];
     if (!file) return;
+    const type = file.type.startsWith("image/") ? "image" : file.type === "application/pdf" ? "pdf" : "other";
+    trackEvent("free_ocr_start", { source, type, sizeMB: Math.round(file.size / 1024 / 1024) });
     setBusy(true);
     try {
       const r = await ocrBoardDocument(file);
       setResult(r);
+      trackEvent("free_ocr_success", { docType: r.fields.docType, hasAmount: Boolean(r.amount) });
     } catch (err) {
       console.error(err);
+      trackEvent("free_ocr_error", { source });
       toast("error", t("freeOcrError"));
     } finally {
       setBusy(false);
       if (camRef.current) camRef.current.value = "";
       if (fileRef.current) fileRef.current.value = "";
     }
+  };
+
+  const openFilePicker = () => fileRef.current?.click();
+
+  const handleUploadKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    openFilePicker();
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragActive(false);
+    void handle(event.dataTransfer.files, "drop");
   };
 
   const confidence = (key: keyof BoardOcrResult["fields"]) =>
@@ -53,15 +81,34 @@ export default function FreeOcrPage() {
       </div>
 
       <div className="free-ocr-body">
-        <div className="free-ocr-upload" onClick={() => fileRef.current?.click()}>
+        <div
+          className={"free-ocr-upload" + (dragActive ? " drag-active" : "")}
+          role="button"
+          tabIndex={0}
+          aria-label={t("freeOcrOpenFile")}
+          onClick={openFilePicker}
+          onKeyDown={handleUploadKeyDown}
+          onDragEnter={(event) => {
+            event.preventDefault();
+            setDragActive(true);
+          }}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragActive(true);
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragActive(false);
+          }}
+          onDrop={handleDrop}
+        >
           {busy ? <LoaderCircle size={24} className="spin" /> : <Upload size={24} />}
-          <strong>{busy ? t("freeOcrBusy") : t("freeOcrDrop")}</strong>
+          <strong>{busy ? t("freeOcrBusy") : dragActive ? t("freeOcrDropActive") : t("freeOcrDrop")}</strong>
           <small>{t("freeOcrSupported")}</small>
           <button type="button" className="cons-capture-btn" onClick={(e) => { e.stopPropagation(); camRef.current?.click(); }}>
             <Camera size={14} /> {t("freeOcrCapture")}
           </button>
-          <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void handle(e.target.files)} />
-          <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={(e) => void handle(e.target.files)} />
+          <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void handle(e.target.files, "camera")} />
+          <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={(e) => void handle(e.target.files, "file")} />
         </div>
 
         {result && (
@@ -100,8 +147,8 @@ export default function FreeOcrPage() {
         <h2>{t("freeOcrCtaTitle")}</h2>
         <p>{t("freeOcrCtaDesc")}</p>
         <div className="free-ocr-cta-actions">
-          <a className="btn-primary" href="#/invoice"><ArrowRight size={14} /> {t("freeOcrCtaLedger")}</a>
-          <a className="btn-secondary" href="#/pricing">{t("freeOcrCtaBoards")}</a>
+          <a className="btn-primary" href="#/invoice" onClick={() => trackEvent("free_ocr_cta_invoice")}><ArrowRight size={14} /> {t("freeOcrCtaLedger")}</a>
+          <a className="btn-secondary" href="#/pricing" onClick={() => trackEvent("free_ocr_cta_pricing")}>{t("freeOcrCtaBoards")}</a>
         </div>
       </div>
     </div>

@@ -27,6 +27,7 @@ const REQUIRED = [
   "ocr/lang/chi_sim.traineddata.gz",
   "ocr/lang/jpn.traineddata.gz",
   "ocr/lang/jpn_vert.traineddata.gz",
+  "seo/free-ocr.html",
   "seo/convert-pdf-to-word-without-uploading.html",
   "seo/free-image-compressor-online.html",
   "seo/merge-pdf-files-without-uploading.html",

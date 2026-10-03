@@ -445,10 +445,17 @@ function AppInner() {
             ? t("createDoc") + " - " + t("appName")
           : active === "invoice"
             ? "請求書・領収書AI - " + t("appName")
+          : active === "ocr-free"
+            ? t("freeOcrMetaTitle") + " - " + t("appName")
           : t("appName") + " - " + t("appSubtitle");
     document.title = title;
     const meta = document.querySelector('meta[name="description"]');
-    if (meta) meta.setAttribute("content", tool?.desc || DEFAULT_DESCRIPTION);
+    if (meta) meta.setAttribute("content", active === "ocr-free" ? t("freeOcrMetaDesc") : tool?.desc || DEFAULT_DESCRIPTION);
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical) {
+      const base = ((import.meta.env.VITE_SITE_URL as string | undefined) || window.location.origin).replace(/\/+$/, "");
+      canonical.setAttribute("href", active === "ocr-free" ? `${base}/seo/free-ocr.html` : `${base}/`);
+    }
   }, [active, activeTool, t]);
 
   const billing = {
