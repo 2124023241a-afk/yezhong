@@ -1069,6 +1069,13 @@ test("OCR digit cleanup fixes common O/l/I misreads", () => {
   assert.equal(parseDateText("2O26年08月01日"), "2026-08-01");
 });
 
+test("OCR amount parser recovers dot thousands separators and currency misreads", () => {
+  assert.equal(parseAmountText("1.195"), "1195");
+  assert.equal(parseAmountText("2.926"), "2926");
+  assert.equal(parseAmountText("€1.195"), "1195");
+  assert.equal(parseAmountText("294,.800"), "294800");
+});
+
 test("OCR registration numbers recover a quoted leading T", () => {
   const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
   const result = extractFields([
@@ -1189,6 +1196,40 @@ test("receipt total falls back to the single-character cash-register label", () 
   assert.equal(result.fields.total, "2926");
   assert.equal(result.fields.amount, "2926");
   assert.ok(result.sourcePositions.amount);
+});
+
+test("receipt total ignores a subtotal value when the total label is OCR-misread", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("小計（税抜8%）", 40),
+    line("1,103", 70),
+    line("小計（税抜10%）", 100),
+    line("4", 130),
+    line("合言十", 160),
+    line("€1.195", 190),
+  ], 1000, 400);
+  assert.equal(result.fields.total, "1195");
+});
+
+test("receipt total skips payment and tax-object lines after the total label", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("小計 1,090", 40),
+    line("合言十", 70),
+    line("1.199", 100),
+    line("税率10%対象 1,090", 130),
+  ], 1000, 400);
+  assert.equal(result.fields.total, "1199");
+});
+
+test("receipt total does not treat an inline short 計 label as a strong total", () => {
+  const line = (text, y0) => ({ text, confidence: 90, bbox: { x0: 100, y0, x1: 800, y1: y0 + 30 }, page: 1 });
+  const result = extractFields([
+    line("レシート", 40),
+    line("小計 1,103", 70),
+    line("計 4", 100),
+  ], 1000, 400);
+  assert.equal(result.fields.total, "");
 });
 
 test("receipt date fallback accepts R era without a date label", () => {

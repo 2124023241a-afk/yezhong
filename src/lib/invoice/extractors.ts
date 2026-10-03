@@ -155,15 +155,23 @@ export function parseAmountText(value: string): string | null {
     .replace(/\(\s*\d{1,2}\s*%\)/g, " ") // "消費税(10%) 350" -> the percentage must not be read as an amount
     .replace(/\d{1,2}\s*%/g, " ")
     .replace(/([\d,])\s+(?=\d)/g, "$1"); // OCR inserts spaces after commas: "3, 850"
-  let match = normalized.match(/[¥￥]?\s*([\d,]+(?:[.,]\d+)?)/);
+  // OCR が通貨記号を「€」などに誤読しても、直後の金額は採用する。
+  let match = normalized.match(/[¥￥€]?\s*([\d,]+(?:[.,]\d+)?)/);
   if (!match) return null;
   let raw = match[1];
-  // OCR misreads thousands separators: "294,.800" -> "294,800"
-  raw = raw.replace(/,\s?\./, ",");
-  if (/^\d{1,3}(?:,\d{3})*\.\d{3}$/.test(raw) || /^\d{1,3}\.\d{3}$/.test(raw)) {
-    raw = raw.replace(/\.(?=\d{3}(?:,|$))/g, ",");
+  // OCR misreads thousands separators:
+  //   "294,.800" -> "294,800"
+  //   "1.195"    -> "1195"
+  raw = raw.replace(/,\s?\./, ".").replace(/,/g, "");
+  if (/^\d+\.\d{1,2}$/.test(raw)) {
+    // 小数として読める値は、消費税計算で使えるようそのまま小数を保つ。
+    const [whole, fraction] = raw.split(".");
+    if (fraction === "00") return whole;
+  } else if (/^\d+\.\d{3}$/.test(raw)) {
+    // 日本語の書証で小数第3位まで使う場面はないため、3桁区切りの誤読として扱う。
+    raw = raw.replace(".", "");
   }
-  return raw.replace(/,/g, "");
+  return raw;
 }
 
 // 消費税/税額行から税額を抽出する。OCRが「%」を「め」等と誤読して
@@ -239,6 +247,10 @@ function parsePaymentMethodText(value: string): string | null {
 
 function isPointOrMembershipLine(text: string): boolean {
   return /ポイント|点数|会員|獲得|付与|利用可能|残高/.test(text);
+}
+
+function isTotalContextNoise(text: string): boolean {
+  return /クレジット|電子マネ|コード決済|お預かり|お釣り|釣銭|支払|税率|対象|内消費税|うち消費税|合計点数/.test(text);
 }
 
 function parseTaxIncludedText(value: string): "税込" | "税抜" | null {
@@ -804,24 +816,44 @@ export function extractFields(
     sourcePositions.subtotal = sourcePosition(subtotal.line, pageWidth, pageHeight);
   }
 
-  const total = readByLabel(
-    lines,
-    ["税込合計", "合計（税込）", "お支払合計", "総計", "合計", "現計"],
-    parseAmountText,
-    true,
-    isPointOrMembershipLine
-  );
+  const totalLabels = ["税込合計", "合計（税込）", "お支払合計", "総計", "合言十", "合叶", "合計", "現計"]
+    .sort((a, b) => b.length - a.length);
+  let total: LabelResult = { value: "", raw: "" };
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const text = normalizeText(lines[i].text);
+    if (isPointOrMembershipLine(text)) continue;
+    const label = totalLabels.find((candidate) => text.includes(candidate));
+    if (!label) continue;
+    const afterLabel = text.slice(text.indexOf(label) + label.length).replace(/^[:：\s]+/, "").trim();
+    const candidates: Array<{ text: string; line: OcrLineData }> = [];
+    if (afterLabel) candidates.push({ text: afterLabel, line: lines[i] });
+    const next = lines[i + 1];
+    if (next && (next.page || 1) === (lines[i].page || 1)) candidates.push({ text: normalizeText(next.text), line: next });
+    const picked = candidates.find((candidate) => !isTotalContextNoise(candidate.text) && parseAmountText(candidate.text));
+    if (!picked) continue;
+    const value = parseAmountText(picked.text);
+    if (!value) continue;
+    total = { value, raw: picked.text, line: picked.line };
+    break;
+  }
   if (!fields.total && total.value) {
     fields.total = total.value;
     confidence.total = 85;
     sourcePositions.total = sourcePosition(total.line, pageWidth, pageHeight);
   }
   if (!fields.total && fields.docType === "receipt") {
-    const receiptTotal = readByLabel(lines, ["金", "計"], parseAmountText, true);
-    if (receiptTotal.value) {
-      fields.total = receiptTotal.value;
-      confidence.total = 65;
-      sourcePositions.total = sourcePosition(receiptTotal.line, pageWidth, pageHeight);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const text = normalizeText(lines[i].text);
+      if (!/^[金計]$/.test(text)) continue;
+      const next = lines[i + 1];
+      if (!next || (next.page || 1) !== (lines[i].page || 1)) continue;
+      const value = parseAmountText(next.text);
+      if (value) {
+        fields.total = value;
+        confidence.total = 65;
+        sourcePositions.total = sourcePosition(next, pageWidth, pageHeight);
+        break;
+      }
     }
   }
 
