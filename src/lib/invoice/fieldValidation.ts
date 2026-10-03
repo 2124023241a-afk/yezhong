@@ -150,3 +150,24 @@ export function validateInvoice(
   const warns = issues.filter((i) => i.level === "warn").length;
   return { issues, errors, warns, ok: errors === 0 };
 }
+
+export interface ConfirmGate {
+  blocked: boolean;
+  needsAcknowledgement: boolean;
+  errors: number;
+  warns: number;
+}
+
+// 確定操作のゲート: エラーが残る帳票は確定させず、要確認だけなら明示同意を求める。
+export function confirmGate(
+  fields: InvoiceFields,
+  confidence: Partial<Record<keyof InvoiceFields, number>> = {}
+): ConfirmGate {
+  const report = validateInvoice(fields, confidence);
+  return {
+    blocked: report.errors > 0,
+    needsAcknowledgement: report.errors === 0 && report.warns > 0,
+    errors: report.errors,
+    warns: report.warns,
+  };
+}

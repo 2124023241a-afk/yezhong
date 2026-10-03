@@ -1,7 +1,7 @@
 // 帳票検証層（fieldValidation）の単体テスト
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateInvoice } from "../src/lib/invoice/fieldValidation.ts";
+import { confirmGate, validateInvoice } from "../src/lib/invoice/fieldValidation.ts";
 
 function fields(overrides = {}) {
   return {
@@ -102,4 +102,36 @@ test("validation: 金額の不自然さ warn は low-confidence ではない", (
   const issue = r.issues.find((i) => i.field === "subtotal" && i.level === "warn");
   assert.ok(issue);
   assert.equal(issue.code, undefined);
+});
+
+test("confirmGate: 整合の取れた帳票はブロックも確認要求もしない", () => {
+  const gate = confirmGate(fields(), {});
+  assert.equal(gate.blocked, false);
+  assert.equal(gate.needsAcknowledgement, false);
+});
+
+test("confirmGate: エラーが残る帳票はブロックする", () => {
+  const gate = confirmGate(fields({ total: "12000" }), {});
+  assert.equal(gate.blocked, true);
+  assert.equal(gate.needsAcknowledgement, false);
+  assert.ok(gate.errors > 0);
+});
+
+test("confirmGate: 要確認だけの帳票は明示同意を求める", () => {
+  const gate = confirmGate(fields({ dueDate: "2026-08-01" }), {});
+  assert.equal(gate.blocked, false);
+  assert.equal(gate.needsAcknowledgement, true);
+  assert.ok(gate.warns > 0);
+});
+
+test("confirmGate: 0-1形式の低信頼度でも明示同意を求める", () => {
+  const gate = confirmGate(fields(), { total: 0.4 });
+  assert.equal(gate.blocked, false);
+  assert.equal(gate.needsAcknowledgement, true);
+});
+
+test("confirmGate: エラーと要確認が併存する場合はブロックを優先する", () => {
+  const gate = confirmGate(fields({ total: "12000", dueDate: "2026-08-01" }), {});
+  assert.equal(gate.blocked, true);
+  assert.equal(gate.needsAcknowledgement, false);
 });

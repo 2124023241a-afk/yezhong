@@ -162,6 +162,54 @@ function scenarioStorage(scenario) {
       ]
     };
   }
+  if (scenario === "validation-gate") {
+    const baseFields = {
+      docType: "invoice",
+      issuer: "テスト商事",
+      invoiceNumber: "VG-1",
+      issueDate: "2026-03-01",
+      dueDate: "",
+      subtotal: "1000",
+      tax: "80",
+      total: "1080",
+      registrationNumber: "",
+      paymentMethod: "",
+      bankInfo: "",
+      notes: "",
+      receiptNumber: "",
+      amount: "1080",
+      taxIncluded: "税込",
+      itemName: "",
+      category: "",
+      direction: "expense",
+      taxRate: "8%"
+    };
+    const highConfidence = { issuer: 95, issueDate: 95, subtotal: 95, tax: 95, total: 95 };
+    const item = (id, fileName, fields) => ({
+      id,
+      batchId: "batch-vg",
+      clientId: "default",
+      fileName,
+      fileType: "image",
+      status: "review",
+      ocrText: fileName,
+      fields: { ...baseFields, ...fields },
+      confidence: highConfidence,
+      previewDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z5ZkAAAAASUVORK5CYII="
+    });
+    return {
+      "ft-invoice-clients-v1": [
+        { id: "default", name: "テスト企業", industry: "", accountingSoftware: "none", defaultExportFormat: "csv", createdAt: now, updatedAt: now }
+      ],
+      "ft-invoice-batches-v1": [
+        { id: "batch-vg", name: "E2E検証", clientId: "default", status: "review", createdAt: now, updatedAt: now, itemIds: ["item-error", "item-warn"] }
+      ],
+      "ft-invoice-items-v1": [
+        item("item-error", "gate-error.png", { total: "2000", amount: "2000" }),
+        item("item-warn", "gate-warn.png", { dueDate: "2026-02-01" })
+      ]
+    };
+  }
   return {};
 }
 
@@ -680,6 +728,88 @@ async function main() {
       restoredRow.linked === true &&
       restoredRow.headHash === restoredRow.auditHash;
 
+    // 検証ゲート: エラーは確定を拒否し、要確認だけなら明示同意を求める。
+    await resetSite(send, "validation-gate");
+    await send("Page.navigate", { url: `${BASE_URL}/?e2e=5#/invoice` });
+    await waitFor(send, ".invoice-item-row");
+    await sleep(600);
+    // 一括確定はエラーだけでなく「要確認」も無言で通さず、個別確認に残す。
+    const gateBatchHeldBack = await evaluate(
+      send,
+      `(async () => {
+        const button = [...document.querySelectorAll("button")]
+          .find((node) => (node.textContent || "").includes("一括確定"));
+        button?.click();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const toast = [...document.querySelectorAll(".toast")].map((node) => node.textContent || "").join(" / ");
+        const statuses = [...document.querySelectorAll(".invoice-item-status")]
+          .map((node) => node.textContent?.trim() || "");
+        return JSON.stringify({
+          clicked: !!button,
+          heldBack: toast.includes("一括確定できる書類はありませんでした"),
+          statuses
+        });
+      })()`,
+      true
+    );
+    const gateErrorBlocked = await evaluate(
+      send,
+      `(async () => {
+        [...document.querySelectorAll(".invoice-item-row")][0]?.click();
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        const button = [...document.querySelectorAll(".invoice-detail-actions button")]
+          .find((node) => (node.textContent || "").trim() === "確定");
+        button?.click();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const toast = [...document.querySelectorAll(".toast")].map((node) => node.textContent || "").join(" / ");
+        const status = [...document.querySelectorAll(".invoice-item-row")][0]
+          ?.querySelector(".invoice-item-status")?.textContent?.trim() || "";
+        return JSON.stringify({
+          clicked: !!button,
+          blocked: toast.includes("エラーが残っているため確定できません"),
+          status
+        });
+      })()`,
+      true
+    );
+    const gateWarnAcknowledgement = await evaluate(
+      send,
+      `(async () => {
+        [...document.querySelectorAll(".invoice-item-row")][1]?.click();
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        const button = [...document.querySelectorAll(".invoice-detail-actions button")]
+          .find((node) => (node.textContent || "").trim() === "確定");
+        let message = "";
+        window.confirm = (text) => { message = String(text || ""); return false; };
+        button?.click();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        const statusAfterCancel = [...document.querySelectorAll(".invoice-item-row")][1]
+          ?.querySelector(".invoice-item-status")?.textContent?.trim() || "";
+        window.confirm = () => true;
+        button?.click();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        const statusAfterAccept = [...document.querySelectorAll(".invoice-item-row")][1]
+          ?.querySelector(".invoice-item-status")?.textContent?.trim() || "";
+        return JSON.stringify({
+          requested: message.includes("要確認"),
+          statusAfterCancel,
+          statusAfterAccept
+        });
+      })()`,
+      true
+    );
+    const gatePassed =
+      gateBatchHeldBack.clicked === true &&
+      gateBatchHeldBack.heldBack === true &&
+      gateBatchHeldBack.statuses.length === 2 &&
+      gateBatchHeldBack.statuses.every((status) => status === "確認待ち") &&
+      gateErrorBlocked.clicked === true &&
+      gateErrorBlocked.blocked === true &&
+      gateErrorBlocked.status === "確認待ち" &&
+      gateWarnAcknowledgement.requested === true &&
+      gateWarnAcknowledgement.statusAfterCancel === "確認待ち" &&
+      gateWarnAcknowledgement.statusAfterAccept === "確認済み";
+
     const gatingPassed =
       gating.newClientDisabled === true &&
       gating.clientCount === 1 &&
@@ -695,7 +825,7 @@ async function main() {
       sourceMapToggle.exists === true &&
       sourceMapToggle.hidden === true &&
       sourceMapToggle.visibleAgain === true;
-    console.log(JSON.stringify({ templateBefore, templateAfter, templateCopyPassed, gating, gatingPassed, sourceMapFocus, sourceMapClick, sourceMapToggle, sourceMapPassed, operatorChip, auditFirst, confirmClicked, auditAfterConfirm, auditSecond, printClicked, printStubState, auditAfterPrint, auditTimeline, auditAfterPrintReload, pasteDispatched, auditAfterUpload, sourceAfterUpload, previewAfterUpload, previewAfterRefresh, sourceAfterRefresh, deleteClicked, auditAfterDelete, trashOpened, restoreClicked, previewAfterRestore, sourceAfterRestore, auditAfterRestore, auditChainPassed }));
+    console.log(JSON.stringify({ templateBefore, templateAfter, templateCopyPassed, gating, gatingPassed, sourceMapFocus, sourceMapClick, sourceMapToggle, sourceMapPassed, gateBatchHeldBack, gateErrorBlocked, gateWarnAcknowledgement, gatePassed, operatorChip, auditFirst, confirmClicked, auditAfterConfirm, auditSecond, printClicked, printStubState, auditAfterPrint, auditTimeline, auditAfterPrintReload, pasteDispatched, auditAfterUpload, sourceAfterUpload, previewAfterUpload, previewAfterRefresh, sourceAfterRefresh, deleteClicked, auditAfterDelete, trashOpened, restoreClicked, previewAfterRestore, sourceAfterRestore, auditAfterRestore, auditChainPassed }));
     ws.close();
 
     const version = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`).then((r) => r.json());
@@ -706,7 +836,7 @@ async function main() {
     });
     browser.send(JSON.stringify({ id: 1, method: "Browser.close" }));
 
-    if (!templateCopyPassed || !gatingPassed || !sourceMapPassed || !auditChainPassed) process.exitCode = 1;
+    if (!templateCopyPassed || !gatingPassed || !sourceMapPassed || !auditChainPassed || !gatePassed) process.exitCode = 1;
   } finally {
     server.kill();
     edge.kill();

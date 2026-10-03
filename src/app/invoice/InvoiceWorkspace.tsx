@@ -7,6 +7,7 @@ import { DEMO_PRO_ENABLED } from "../../config/billing";
 import { htmlToPdfBlob, ocrFileDetailed, pdfPageToImageDataUrl } from "../../utils/converters";
 import { translate } from "../../lib/invoice/i18n";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
+import { confirmGate } from "../../lib/invoice/fieldValidation";
 import {
   buildFingerprint,
   EMPTY_INVOICE_FIELDS,
@@ -1188,6 +1189,15 @@ export default function InvoiceWorkspace() {
       toast("error", t("monthLockedError"));
       return;
     }
+    if (!confirmedTarget) return;
+    const gate = confirmGate(confirmedTarget.fields, confirmedTarget.confidence);
+    if (gate.blocked) {
+      toast("error", t("confirmBlockedByErrors"));
+      return;
+    }
+    if (gate.needsAcknowledgement && !window.confirm(t("confirmWithWarnings", { count: gate.warns }))) {
+      return;
+    }
     const nextItems: InvoiceItem[] = items.map((item) =>
       item.id === itemId ? { ...item, status: "confirmed", correctedAt: new Date().toISOString() } : item
     );
@@ -1426,11 +1436,18 @@ export default function InvoiceWorkspace() {
 
   const confirmHighConfidence = useCallback(() => {
     const targetIds = new Set(clientItems.map((item) => item.id));
+    let skipped = 0;
     const nextItems: InvoiceItem[] = items.map((item) => {
       if (!targetIds.has(item.id) || item.status !== "review") return item;
       const required = requiredFieldKeys(item.fields.docType);
-      const ok = required.every((key) => (item.confidence[key] ?? 0) >= threshold);
-      return ok ? { ...item, status: "confirmed", correctedAt: new Date().toISOString() } : item;
+      const confident = required.every((key) => (item.confidence[key] ?? 0) >= threshold);
+      if (!confident) return item;
+      const gate = confirmGate(item.fields, item.confidence);
+      if (gate.blocked || gate.needsAcknowledgement) {
+        skipped += 1;
+        return item;
+      }
+      return { ...item, status: "confirmed", correctedAt: new Date().toISOString() };
     });
     const count = nextItems.filter((item, index) => items[index]?.status === "review" && item.status === "confirmed").length;
     setItems(nextItems);
@@ -1452,7 +1469,9 @@ export default function InvoiceWorkspace() {
         learnLayout(item);
       }
     }
-    if (count) toast("success", t("fileCount", { count }));
+    if (count && skipped) toast("success", t("confirmAllPartial", { count, held: skipped }));
+    else if (count) toast("success", t("fileCount", { count }));
+    else if (skipped) toast("info", t("confirmAllHeldBack", { count: skipped }));
     celebrateMilestone(nextItems.filter((item) => item.status === "confirmed").length);
   }, [celebrateMilestone, clientItems, items, learnLayout, syncBatchStatuses, threshold, t, toast]);
 
