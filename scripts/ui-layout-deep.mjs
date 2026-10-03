@@ -238,7 +238,7 @@ const SEED_INVOICE = `(() => {
     invoiceNumber: "INV-2026-0001",
     issueDate: "2026-08-01",
     dueDate: "2026-08-31",
-    subtotal: "100000",
+    subtotal: "000100000",
     tax: "10000",
     total: "110000",
     registrationNumber: "T1234567890123",
@@ -250,7 +250,7 @@ const SEED_INVOICE = `(() => {
     taxIncluded: "税込",
     itemName: "システム導入支援"
   };
-  const confidence = Object.fromEntries(Object.keys(fields).map((key) => [key, key === "issueDate" ? 0.62 : 0.95]));
+  const confidence = Object.fromEntries(Object.keys(fields).map((key) => [key, key === "issueDate" ? 40 : 95]));
   localStorage.setItem("ft-invoice-clients-v1", JSON.stringify([
     { id: "default", name: "テスト企業", industry: "建設業", accountingSoftware: "freee", defaultExportFormat: "freee", createdAt: now, updatedAt: now },
     { id: "client-2", name: "第二顧客・税理士事務所", industry: "運送業", accountingSoftware: "moneyforward", defaultExportFormat: "moneyforward", createdAt: now, updatedAt: now }
@@ -270,6 +270,26 @@ const SEED_INVOICE = `(() => {
   ]));
   localStorage.setItem("ft-invoice-metadata-consent", "off");
   localStorage.setItem("ft-pro-usage", JSON.stringify({ date: "", count: 0, firstUse: Date.now() }));
+  window.__seedInvoiceIntoIndexedDb = () => new Promise((resolve) => {
+    const request = indexedDB.open("ft-invoice-ai", 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains("kv")) db.createObjectStore("kv", { keyPath: "key" });
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("kv", "readwrite");
+      const store = tx.objectStore("kv");
+      store.put({ key: "items", value: JSON.parse(localStorage.getItem("ft-invoice-items-v1") || "[]") });
+      store.put({ key: "clients", value: JSON.parse(localStorage.getItem("ft-invoice-clients-v1") || "[]") });
+      store.put({ key: "batches", value: JSON.parse(localStorage.getItem("ft-invoice-batches-v1") || "[]") });
+      store.put({ key: "templates", value: JSON.parse(localStorage.getItem("ft-invoice-templates-v1") || "[]") });
+      store.put({ key: "corrections", value: JSON.parse(localStorage.getItem("ft-invoice-corrections-v1") || "[]") });
+      tx.oncomplete = () => resolve("seeded");
+      tx.onerror = () => resolve("seed-error");
+    };
+    request.onerror = () => resolve("seed-open-error");
+  });
 })()`;
 
 async function main() {
@@ -319,6 +339,11 @@ async function main() {
       });
       await send("Page.navigate", { url: `${BASE_URL}${page.route}` });
       await waitFor(send, page.selector);
+      if (page.name === "invoice-seeded") {
+        await evaluate(send, `window.__seedInvoiceIntoIndexedDb ? window.__seedInvoiceIntoIndexedDb() : "no-seed"`);
+        await send("Page.reload", { ignoreCache: true });
+        await waitFor(send, page.selector);
+      }
       await sleep(350);
       await evaluate(send, `document.querySelector(".main")?.scrollTo(0,0); window.scrollTo(0,0); "ok"`);
       report[page.name] = await evaluate(send, AUDIT_JS("body *"));
@@ -336,6 +361,23 @@ async function main() {
               langExists: !!document.querySelector(".app-lang-select"),
               feedback: style(document.querySelector(".topnav-feedback")),
               theme: style(document.querySelector(".theme-toggle"))
+            };
+          })())`
+        );
+      }
+      if (page.name === "invoice-seeded") {
+        report["invoice-validation-marks"] = await evaluate(
+          send,
+          `JSON.stringify((() => {
+            const issueField = document.querySelector('[data-invoice-field="issueDate"]');
+            const amountField = document.querySelector('[data-invoice-field="subtotal"]');
+            return {
+              issueLow: !!issueField && issueField.classList.contains("low"),
+              amountSuspicious: !!amountField && amountField.classList.contains("suspicious"),
+              warnLegend: !!document.querySelector(".invoice-source-legend .warn"),
+              amountValue: amountField ? amountField.querySelector("input")?.value : null,
+              validationText: document.querySelector(".invoice-validation")?.textContent?.slice(0, 120) || null,
+              warnNotice: document.querySelector(".invoice-validation-warn")?.textContent?.trim() || null
             };
           })())`
         );

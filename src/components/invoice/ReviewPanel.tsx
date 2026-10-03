@@ -158,6 +158,11 @@ function ReviewPanel({
   const validationErrorFields = new Set(
     currentValidation?.issues.filter((issue) => issue.level === "error").map((issue) => issue.field) || []
   );
+  const validationWarnFields = new Set(
+    currentValidation?.issues
+      .filter((issue) => issue.level === "warn" && issue.code !== "low-confidence")
+      .map((issue) => issue.field) || []
+  );
   const required = current ? requiredFieldKeys(current.fields.docType) : [];
   const sourceAudit = current ? auditSourceMap(current.sourcePositions || {}, required, current.fields) : null;
   const visibleFields = current
@@ -512,17 +517,24 @@ function ReviewPanel({
               </div>
 
               {currentValidation && (
-                <div className={"invoice-validation" + (currentValidation.ok ? " ok" : " ng")}>
-                  {currentValidation.ok ? (
+                <div className={"invoice-validation" + (currentValidation.ok ? (currentValidation.warns ? " warn" : " ok") : " ng")}>
+                  {currentValidation.issues.length === 0 ? (
                     <span className="invoice-validation-ok"><CheckCircle2 size={14} /> {t("validationPassed")}</span>
                   ) : (
-                    <ul>
-                      {currentValidation.issues.slice(0, 4).map((issue, idx) => (
-                        <li key={idx} className={issue.level}>
-                          {issue.level === "error" ? <AlertCircle size={12} /> : <AlertTriangle size={12} />} {issue.message}
-                        </li>
-                      ))}
-                    </ul>
+                    <>
+                      {currentValidation.ok && (
+                        <span className="invoice-validation-warn">
+                          <AlertTriangle size={14} /> {t("validationWarnings", { count: currentValidation.warns })}
+                        </span>
+                      )}
+                      <ul>
+                        {currentValidation.issues.slice(0, 4).map((issue, idx) => (
+                          <li key={idx} className={issue.level}>
+                            {issue.level === "error" ? <AlertCircle size={12} /> : <AlertTriangle size={12} />} {issue.message}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
                   )}
                 </div>
               )}
@@ -589,6 +601,8 @@ function ReviewPanel({
                                 (activeSourceField === field ? " active" : "") +
                                 (validationErrorFields.has(field)
                                   ? " error"
+                                  : validationWarnFields.has(field)
+                                    ? " warn"
                                   : (current.confidence[field] ?? 0) < threshold
                                     ? " low"
                                     : "")
@@ -626,6 +640,7 @@ function ReviewPanel({
                     <div className="invoice-source-legend">
                       <span className="active">{t("sourceLegendActive")}</span>
                       <span className="low">{t("sourceLegendLow")}</span>
+                      <span className="warn">{t("sourceLegendWarn")}</span>
                       <span className="error">{t("sourceLegendError")}</span>
                     </div>
                   )}
@@ -666,6 +681,8 @@ function ReviewPanel({
                           "invoice-field " +
                           confidenceClass(conf, threshold) +
                           (missing ? " missing" : "") +
+                          (validationErrorFields.has(def.key) ? " invalid" : "") +
+                          (validationWarnFields.has(def.key) ? " suspicious" : "") +
                           (activeSourceField === def.key ? " source-active" : "")
                         }
                         data-invoice-field={def.key}

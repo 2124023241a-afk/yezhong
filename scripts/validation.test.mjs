@@ -56,10 +56,50 @@ test("validation: 低信頼度フィールドを warn", () => {
   assert.ok(r.issues.some((i) => i.field === "total" && i.level === "warn"));
 });
 
+test("validation: 0-1形式の低信頼度も warn", () => {
+  const r = validateInvoice(fields(), { total: 0.4 });
+  assert.ok(r.issues.some((i) => i.field === "total" && i.level === "warn"));
+});
+
 test("validation: 明細合計と小計の不一致を warn", () => {
   const r = validateInvoice(fields(), {}, [
     { name: "A", quantity: "1", unitPrice: "1000", amount: "1000" },
     { name: "B", quantity: "1", unitPrice: "2000", amount: "2000" },
   ]);
   assert.ok(r.issues.some((i) => i.field === "subtotal" && i.level === "warn"));
+});
+
+test("validation: 先頭ゼロの金額を warn", () => {
+  const r = validateInvoice(fields({ subtotal: "0001000", tax: "100", total: "1100" }), {});
+  assert.ok(r.issues.some((i) => i.field === "subtotal" && i.level === "warn"));
+});
+
+test("validation: 区切り文字だけの金額を warn", () => {
+  const r = validateInvoice(fields({ subtotal: ",000", tax: "", total: "" }), {});
+  assert.ok(r.issues.some((i) => i.field === "subtotal" && i.level === "warn"));
+});
+
+test("validation: 他の金額があるのに0円なら warn", () => {
+  const r = validateInvoice(fields({ subtotal: "0", tax: "1000", total: "11000" }), {});
+  assert.ok(r.issues.some((i) => i.field === "subtotal" && i.level === "warn"));
+});
+
+test("validation: 正常な金額では不自然さ warn を出さない", () => {
+  const r = validateInvoice(fields(), {});
+  assert.equal(r.issues.some((i) => i.field === "subtotal" && i.level === "warn"), false);
+  assert.equal(r.issues.some((i) => i.field === "tax" && i.level === "warn"), false);
+  assert.equal(r.issues.some((i) => i.field === "total" && i.level === "warn"), false);
+});
+
+test("validation: 低信頼 warn は low-confidence として区別される", () => {
+  const r = validateInvoice(fields(), { total: 0.4 });
+  const issue = r.issues.find((i) => i.field === "total" && i.level === "warn");
+  assert.equal(issue?.code, "low-confidence");
+});
+
+test("validation: 金額の不自然さ warn は low-confidence ではない", () => {
+  const r = validateInvoice(fields({ subtotal: "0001000", tax: "100", total: "1100" }), {});
+  const issue = r.issues.find((i) => i.field === "subtotal" && i.level === "warn");
+  assert.ok(issue);
+  assert.equal(issue.code, undefined);
 });

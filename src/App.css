@@ -1639,6 +1639,14 @@ button:disabled {
   background: rgba(220, 38, 38, 0.08);
 }
 
+.invoice-field.invalid {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.invoice-field.suspicious {
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
+
 .invoice-field-label em {
   font-style: normal;
   font-size: 9px;

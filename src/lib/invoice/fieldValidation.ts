@@ -8,6 +8,7 @@ export interface ValidationIssue {
   field: string;
   level: ValidationLevel;
   message: string;
+  code?: string;
 }
 
 export interface ValidationReport {
@@ -42,6 +43,21 @@ function validDate(s: string): boolean {
   return p.m >= 1 && p.m <= 12 && p.d >= 1 && p.d <= 31 && p.y >= 2000 && p.y <= 2100;
 }
 
+// 信頼度は 0-1 と 0-100 の両方の保存形式が存在するため、百分率に正規化する。
+function confidencePercent(score: number): number {
+  return score > 0 && score <= 1 ? score * 100 : score;
+}
+
+// 金額の誤読らしさ: 桁落ち、余分な先頭ゼロ、区切り文字だけの値など。
+function suspiciousAmount(raw: unknown): boolean {
+  if (raw === null || raw === undefined) return false;
+  const s = String(raw).trim();
+  if (!s) return false;
+  if (/^[.,]+/.test(s)) return true;
+  if (/^0\d{2,}$/.test(s.replace(/[^\d]/g, ""))) return true;
+  return false;
+}
+
 // OCR 誤読を含む帳票を「そのまま確定させない」ための検証。
 export function validateInvoice(
   fields: InvoiceFields,
@@ -49,7 +65,8 @@ export function validateInvoice(
   detailRows?: InvoiceDetailRow[]
 ): ValidationReport {
   const issues: ValidationIssue[] = [];
-  const add = (field: string, level: ValidationLevel, message: string) => issues.push({ field, level, message });
+  const add = (field: string, level: ValidationLevel, message: string, code?: string) =>
+    issues.push({ field, level, message, code });
 
   // 1) 必須項目の存在
   for (const { key, label } of KEY_FIELDS) {
@@ -90,7 +107,21 @@ export function validateInvoice(
     }
   }
 
-  // 5) 消費税率の妥当性（8% / 10%）
+  // 5) 金額の不自然さ: 桁落ちや余分なゼロは自動確定させない
+  for (const key of ["subtotal", "tax", "total"] as const) {
+    if (suspiciousAmount(fields[key])) {
+      add(key, "warn", "金額の桁が不自然です。桁落ちや余分な数字がないか確認してください。");
+    }
+  }
+  if (subtotal !== null && tax !== null && total !== null) {
+    const amounts = [subtotal, tax, total];
+    if (amounts.some((v) => v > 0) && amounts.some((v) => v === 0)) {
+      const zeroField = subtotal === 0 ? "subtotal" : tax === 0 ? "tax" : "total";
+      add(zeroField, "warn", "他の金額が入力されているのに0円になっています。読み取り漏れの可能性があります。");
+    }
+  }
+
+  // 6) 消費税率の妥当性（8% / 10%）
   if (subtotal !== null && subtotal > 0 && tax !== null && tax > 0) {
     const rate = tax / subtotal;
     if (rate < 0.04 || rate > 0.15) {
@@ -98,7 +129,7 @@ export function validateInvoice(
     }
   }
 
-  // 6) 明細合計と小計の整合
+  // 7) 明細合計と小計の整合
   if (detailRows && detailRows.length && subtotal !== null) {
     const sum = detailRows.reduce((acc, row) => acc + (num(row.amount) || 0), 0);
     if (sum > 0 && Math.abs(sum - subtotal) > 2) {
@@ -106,11 +137,12 @@ export function validateInvoice(
     }
   }
 
-  // 7) 信頼度ゲート: 低信頼の確定済みフィールドは必ず確認させる
+  // 8) 信頼度ゲート: 低信頼の確定済みフィールドは必ず確認させる
   for (const [key, score] of Object.entries(confidence)) {
     const value = fields[key as keyof InvoiceFields];
-    if (value && typeof score === "number" && score > 0 && score < CONF_MIN) {
-      add(key, "warn", `認識信頼度が低い項目です（${Math.round(score)}%）。確認してください。`);
+    const percent = typeof score === "number" ? confidencePercent(score) : null;
+    if (value && percent !== null && percent > 0 && percent < CONF_MIN) {
+      add(key, "warn", `認識信頼度が低い項目です（${Math.round(percent)}%）。確認してください。`, "low-confidence");
     }
   }
 
