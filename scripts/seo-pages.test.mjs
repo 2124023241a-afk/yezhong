@@ -38,6 +38,47 @@ test("every SEO landing page uses the current brand and required metadata", asyn
   }
 });
 
+test("every tool has a landing page CTA", async () => {
+  const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const toolListStart = app.indexOf("const FREE_TOOLS");
+  const toolListEnd = app.indexOf("const allTools");
+  assert.ok(toolListStart >= 0 && toolListEnd > toolListStart, "tool definitions were not found");
+
+  const toolIds = [...app.slice(toolListStart, toolListEnd).matchAll(/\bid:\s*'([^']+)'/g)]
+    .map((match) => match[1]);
+  assert.ok(toolIds.length > 0, "no tools were found in App.tsx");
+
+  const landingByTool = {
+    docx2pdf: ["word-to-pdf-without-uploading.html", "%SITE_URL%/#/tool/docx2pdf"],
+    pdf2docx: ["convert-pdf-to-word-without-uploading.html", "%SITE_URL%/#/tool/pdf2docx"],
+    docx2html: ["word-html-convert-free.html", "%SITE_URL%/#/tool/docx2html"],
+    merge: ["merge-pdf-files-without-uploading.html", "%SITE_URL%/#/tool/merge"],
+    split: ["pdf-split-free-online.html", "%SITE_URL%/#/tool/split"],
+    pdf2img: ["pdf-to-images-without-uploading.html", "%SITE_URL%/#/tool/pdf2img"],
+    img2pdf: ["image-to-pdf-free-online.html", "%SITE_URL%/#/tool/img2pdf"],
+    imgconvert: ["image-convert-free-online.html", "%SITE_URL%/#/tool/imgconvert"],
+    webimages: ["web-image-extractor.html", "%SITE_URL%/#/tool/webimages"],
+    ocr: ["free-ocr.html", "%SITE_URL%/#/ocr-free"],
+    watermark: ["pdf-watermark-free-online.html", "%SITE_URL%/#/tool/watermark"],
+    tableextract: ["pdf-table-extract-excel.html", "%SITE_URL%/#/tool/tableextract"],
+    excel: ["excel-csv-convert-free.html", "%SITE_URL%/#/tool/excel"],
+    diff: ["document-diff-online.html", "%SITE_URL%/#/tool/diff"],
+    compress: ["free-image-compressor-online.html", "%SITE_URL%/#/tool/compress"],
+    pdfencrypt: ["pdf-encrypt-free-online.html", "%SITE_URL%/#/tool/pdfencrypt"],
+  };
+
+  for (const id of toolIds) {
+    const landing = landingByTool[id];
+    assert.ok(landing, `${id} has no mapped SEO landing page`);
+    const [file, href] = landing;
+    const html = await readFile(new URL(`seo/${file}`, publicUrl), "utf8");
+    assert.ok(
+      html.includes(`class="cta" href="${href}"`),
+      `${file} does not link to ${href}`
+    );
+  }
+});
+
 test("homepage structured data prices match the billing plans", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const offers = [

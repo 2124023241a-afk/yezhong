@@ -16,6 +16,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>%SITE_URL%/seo/document-diff-online.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>%SITE_URL%/seo/electronic-bookkeeping-csv.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
@@ -111,6 +116,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>%SITE_URL%/seo/pdf-watermark-free-online.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>%SITE_URL%/seo/receipt-ocr-free.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
@@ -126,7 +136,17 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>%SITE_URL%/seo/web-image-extractor.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>%SITE_URL%/seo/word-html-convert-free.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>%SITE_URL%/seo/word-to-pdf-without-uploading.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
