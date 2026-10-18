@@ -18,7 +18,14 @@ const FIELDS = [
   { key: "invoiceNumber", re: /伝票番号|レシート\s*No|請求書番号/ },
   { key: "issuer", re: /店舗名|店名|発行元|販売者/ },
   { key: "paymentMethod", re: /支払方法|支払手段/ },
+  { key: "itemName", re: /購入品目/, pick: firstItem },
 ];
+
+// 購入品目 answers are a purchase list joined by " | " (top item first).
+// The extractor returns a single itemName, so keep the topmost item only.
+function firstItem(answer) {
+  return answer.split(/\s*[|｜]\s*/)[0].trim();
+}
 
 export function buildLabels(rows, images) {
   const labels = {};
@@ -28,8 +35,10 @@ export function buildLabels(rows, images) {
     if (!answer || answer === "-") continue;
     const field = FIELDS.find((f) => f.re.test(row.question));
     if (!field) continue;
+    const value = field.pick ? field.pick(answer) : answer;
+    if (!value) continue;
     labels[row.file_name] = labels[row.file_name] || { docType: "receipt" };
-    if (!labels[row.file_name][field.key]) labels[row.file_name][field.key] = answer;
+    if (!labels[row.file_name][field.key]) labels[row.file_name][field.key] = value;
   }
   return labels;
 }

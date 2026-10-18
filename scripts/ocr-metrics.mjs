@@ -95,5 +95,9 @@ export function fieldMatch(field, expected, actual) {
     const an = Number(a.replace(/,/g, "")) || 0;
     if (en > 0 && an > 0 && (Math.abs(en - an) <= 1 || Math.abs(en - an) / en <= 0.01)) return "close";
   }
+  // 購入品目 labels are single items but the OCR may return the whole receipt
+  // body. Recognising the item inside the text counts as "close"; only an
+  // exact, isolated item name is a "hit".
+  if (field === "itemName" && e.length >= 2 && a.includes(e)) return "close";
   return "miss";
 }

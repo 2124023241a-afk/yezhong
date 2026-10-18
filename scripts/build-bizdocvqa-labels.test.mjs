@@ -45,3 +45,30 @@ test("ignores rows for images that are not present locally", () => {
 
   assert.deepEqual(labels, {});
 });
+
+test("maps the topmost 購入品目 item to itemName", () => {
+  const labels = buildLabels(
+    [
+      {
+        file_name: "receipt.jpg",
+        question: "購入品目 (上から最大10) は?",
+        answers: ["有料 レジ袋 3円 | パスコ 超熟山型6枚 | 茜美人"],
+      },
+    ],
+    images
+  );
+
+  assert.deepEqual(labels["receipt.jpg"], {
+    docType: "receipt",
+    itemName: "有料 レジ袋 3円",
+  });
+});
+
+test("keeps a single-item 購入品目 answer intact", () => {
+  const labels = buildLabels(
+    [{ file_name: "receipt.jpg", question: "購入品目 (上から最大10) は?", answers: ["週刊少年ジャンプ"] }],
+    images
+  );
+
+  assert.equal(labels["receipt.jpg"].itemName, "週刊少年ジャンプ");
+});

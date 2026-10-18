@@ -2271,3 +2271,27 @@ test("receipt classification keeps a titleless invoice-like page unknown", () =>
 
   assert.equal(result.fields.docType, "unknown");
 });
+
+test("receipt classification tolerates garbled 対象 and 小計額 on thermal paper", () => {
+  const result = extractFields([
+    ocrLine("登録番号：T2040001000456", 20),
+    ocrLine("2026/1/17(土)", 50),
+    ocrLine("小計額 917", 80),
+    ocrLine("10%课税对象 3", 110),
+    ocrLine("合叶 990", 140),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.docType, "receipt");
+  assert.equal(result.fields.direction, "expense");
+});
+
+test("receipt classification tolerates 対象 misread as 对象 without a rate token", () => {
+  const result = extractFields([
+    ocrLine("登録番号：T6011201015210", 20),
+    ocrLine("026年1月26日(月)", 50),
+    ocrLine("8%内税对象 450", 80),
+    ocrLine("合計点数 1点", 110),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.docType, "receipt");
+});

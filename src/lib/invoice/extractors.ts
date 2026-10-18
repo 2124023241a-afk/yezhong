@@ -117,11 +117,14 @@ function hasRetailReceiptSignals(lines: OcrLineData[]): boolean {
   const hasRegistration = /T\d{13}|[TIｌ1一][0-9]{13}/.test(text);
   const hasPurchaseDate = /(?:\d{2,4}[年/.-]\d{1,2}|R\d{1,2}[./年]\d{1,2})/.test(text);
   const hasRegisterVocabulary =
-    /お客様?控|クレジット売上|売上票|領収|領收|收訂正|レジ|お買上|ご購入|ご利用明細|ご利用ありがとう/.test(text);
+    /お客様?控|クレジット売上|売上票|領収|領收|收訂正|レジ袋|レジ|お買上|ご購入|ご利用明細|ご利用ありがとう|お預り?|お釣|おつり|買上点数|合計点数/.test(text);
   const hasRetailTotal =
-    /(?:合計|合言|合叶|合計士|小計|小营门|総合計|総計|現計|TOTAL|計)\s*[¥￥]?\s*\d[\d,.]*/i.test(text);
+    /(?:合計|合言|合叶|合計士|小計|小营门|総合計|総計|現計|TOTAL|計)[額额]?\s*[¥￥]?\s*\d[\d,.]*/i.test(text);
+  // Thermal receipts frequently lose the kanji in 課税対象: PaddleOCR returns
+  // 对象/象 for 対象 and drops the % sign. Accept a rate or tax word within a
+  // few characters of the object marker instead of requiring an exact phrase.
   const hasTaxObject =
-    /\d{1,2}\s*[%％め效放]?\s*(?:課税対象|対象|对象)|標準10%対象|税対象額|内消費税|外税/.test(text);
+    /(?:\d{1,2}\s*[%％め效放]|内税|外税|課税|课税|標準税率|軽[減减]税率)[^\n]{0,4}(?:対象|对象|象|対|对)|税対象額|内消費税|外税/.test(text);
   const hasInvoiceVocabulary =
     /請求書|請求明細|請求金額|ご請求|入金期限|支払期限|振込先|御中|様\s*$|適格請求書/m.test(text);
 

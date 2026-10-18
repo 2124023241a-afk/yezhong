@@ -50,14 +50,18 @@ npm run ocr-accuracy   # サンプルOCR精度（samples/ocr に labels.json 必
 - 入金消込（銀行CSV照合）、エコシステム（ボード購読ペイウォール、プライバシー約束）
 - リブランド 業種AI + 統合（ホーム重複削除、業種テンプレートを作成に統合）
 - 業務フロー最適化（月次締めパック・定期請求・バッチ会計送信・クイック入力・各ボード月報）
-- 品質: CI（GitHub Actions）/ README 刷新 / 単体テスト 281件（監査チェーン・銀行CSV・仕訳・帳簿・License/課金クライアント）
+- 品質: CI（GitHub Actions）/ README 刷新 / 単体テスト 293件（監査チェーン・銀行CSV・仕訳・帳簿・License/課金クライアント・OCRメトリクス）
+- 実サンプルOCR評価: BizDocVQA 実レシートを 97→123 枚へ拡張（`購入品目`→`itemName` ラベル追加）。
+  感熱紙の `対象` 誤読（`对象`/`象`）と `小計額` を小売判定に取り込み、docType は 86% へ改善。
+  詳細と未解決項目は `docs/OCR-REALITY.md`。
 
 ## 次にやること（優先順）
 
 1. **本番決済**: `docs/CREEM-SETUP.md` 参照。Creem 商品/キー設定 → `markBoardSubscribed` を購入完了に接続（現在は仕組みのみ）。
 2. **ドメイン + デプロイ**: `docs/GO-LIVE.md`。`dist/` を静的ホスト（+SSL）。SITE_URL は index.html の `%SITE_URL%`。
 3. **無料OCR 導線 + SEO**: 無登録で即データ化できる無料ツールとして導線化、業界キーワードページ拡充。
-4. **実サンプル精度**: 実請求書/領収書 20枚 → `samples/ocr/` + `labels.json` → `npm run ocr-accuracy`。
+4. **実サンプル精度**: 実レシート 123 枚は評価済み（`docs/OCR-REALITY.md`）。残る欠陥は
+   `itemName`（レシート本文からの品目抽出が未実装、0/26）。次は明細ブロック検出の設計。
 5. **JIIMA 電子帳簿認証準備**（実績/信頼、購入可能な認証）。
 
 ## 補足
