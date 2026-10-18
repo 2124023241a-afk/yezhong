@@ -153,6 +153,7 @@ const ja = {
   qualityHintDark: "画像が暗い可能性があります。明るい場所で撮影し直すと精度が上がります。",
   qualityHintBright: "画像が明るすぎる可能性があります。撮影し直すと精度が上がります。",
   qualityHintBlurry: "画像がぼやけている可能性があります。鮮明な画像で撮影し直すと精度が上がります。",
+  qualityHintLowConfidence: "文字の認識信頼度が低い可能性があります。撮り直すか、内容を確認してください。",
   proUnlimited: "Pro / 無制限",
   invoiceAi: "業種AI",
   invoiceAiDesc: "請求書・領収書を自動で読み取り、Excel/CSVに整理",

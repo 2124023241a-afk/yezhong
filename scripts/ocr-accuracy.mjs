@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "node:http";
-import { ACCURACY_FIELDS, fieldMatch } from "./ocr-metrics.mjs";
+import { ACCURACY_FIELDS, fieldMatch, textSimilarity } from "./ocr-metrics.mjs";
 
 // ---------------------------------------------------------------------------
 // OCR accuracy evaluation harness.
@@ -57,6 +57,41 @@ function findBrowser() {
 
 function engineLabel(engine = OCR_ENGINE) {
   return engine === "accurate" ? "PaddleOCR" : "Tesseract";
+}
+
+// itemName は「正解に惜しい」失敗と「まったく別物」の失敗が混ざるため、
+// 判定 (hit/close/miss) に加えて類似度も残す。判定そのものには使わない。
+export function buildItemNameDiagnostics(results) {
+  const rows = [];
+  for (const result of results) {
+    const expected = result.expected?.itemName;
+    if (!result.actual || !expected) continue;
+    const actual = result.actual.itemName || "";
+    const verdict = fieldMatch("itemName", expected, actual);
+    if (verdict !== "hit" && verdict !== "close" && verdict !== "miss") continue;
+    rows.push({
+      file: result.file,
+      verdict,
+      expected,
+      actual,
+      similarity: Number(textSimilarity(expected, actual).toFixed(3)),
+    });
+  }
+  const counts = { hit: 0, close: 0, miss: 0 };
+  for (const row of rows) counts[row.verdict]++;
+  const judged = rows.length;
+  const averageSimilarity = judged
+    ? Number((rows.reduce((acc, row) => acc + row.similarity, 0) / judged).toFixed(3))
+    : 0;
+  return {
+    judged,
+    hit: counts.hit,
+    close: counts.close,
+    miss: counts.miss,
+    similarityAtLeast60: rows.filter((row) => row.similarity >= 0.6).length,
+    averageSimilarity,
+    rows,
+  };
 }
 
 function withTimeout(promise, ms, label) {
@@ -340,6 +375,7 @@ async function main() {
     }
     const failedCount = results.filter((result) => result.error).length;
     const completedCount = results.length - failedCount;
+    const itemNameDiagnostics = buildItemNameDiagnostics(results);
     const report = {
       generatedAt: new Date().toISOString(),
       engine: OCR_ENGINE,
@@ -350,6 +386,7 @@ async function main() {
       completedCount,
       failedCount,
       summary,
+      itemNameDiagnostics,
       perDocument: results,
     };
     writeFileSync(join(SAMPLES_DIR, "report.json"), JSON.stringify(report, null, 2));
@@ -366,6 +403,24 @@ async function main() {
     const totalMiss = FIELDS.reduce((acc, f) => acc + summary[f].miss, 0);
     const judged = totalHit + totalClose + totalMiss;
     console.log(`\nOVERALL: ${judged ? Math.round(((totalHit + totalClose) / judged) * 100) : 0}% (${totalHit + totalClose}/${judged} judged fields)`);
+
+    if (itemNameDiagnostics.judged) {
+      const d = itemNameDiagnostics;
+      const rate = Math.round(((d.hit + d.close) / d.judged) * 100);
+      console.log(
+        `\n=== itemName ===\n  ${rate}% (hit ${d.hit} + close ${d.close} / ${d.judged}), avg similarity ${d.averageSimilarity} (>=0.60: ${d.similarityAtLeast60})`
+      );
+      const worst = d.rows
+        .filter((row) => row.verdict !== "hit")
+        .sort((a, b) => a.similarity - b.similarity)
+        .slice(0, 10);
+      for (const row of worst) {
+        console.log(
+          `  ${row.verdict.padEnd(5)} ${row.file.slice(0, 8)} 期待「${row.expected}」→「${row.actual || "(未抽出)"}」 (${row.similarity})`
+        );
+      }
+    }
+
     console.log(`SAMPLES: ${completedCount}/${entries.length} completed, ${failedCount} failed`);
     console.log(`Report written to ${join(SAMPLES_DIR, "report.json")}`);
   } catch (error) {

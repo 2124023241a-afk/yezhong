@@ -101,3 +101,35 @@ export function fieldMatch(field, expected, actual) {
   if (field === "itemName" && e.length >= 2 && a.includes(e)) return "close";
   return "miss";
 }
+
+/** Levenshtein distance over code units (used for similarity reporting only). */
+export function levenshtein(a, b) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(
+        prev[j] + 1,
+        current[j - 1] + 1,
+        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
+    }
+    prev = current;
+  }
+  return prev[b.length];
+}
+
+/**
+ * 0〜1 の類似度。判定（hit/close/miss）には使わず、レポートの傾向把握と
+ * 「正解に惜しい誤り」の切り分けにだけ使う。
+ */
+export function textSimilarity(expected, actual) {
+  const e = normalize(expected);
+  const a = normalize(actual);
+  if (!e && !a) return 1;
+  if (!e || !a) return 0;
+  return 1 - levenshtein(e, a) / Math.max(e.length, a.length);
+}

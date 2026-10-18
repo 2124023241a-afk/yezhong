@@ -1,6 +1,7 @@
 ﻿// PaddleOCR (PP-OCRv6) 端内推論。ONNX Runtime Web で動かし、外部送信なし。
 // Tesseract より日本語/感熱紙に強い。det(DB) → crop → rec(CTC)。
 import * as ort from "onnxruntime-web/webgpu";
+import { ctcDecode } from "./ocrCtc";
 import { markPaddleModelReady } from "./ocrSettings";
 
 const DET_LIMIT = 960;
@@ -259,34 +260,6 @@ function recPreprocess(canvas: HTMLCanvasElement, box: Box) {
   return new ort.Tensor("float32", data, [1, 3, REC_HEIGHT, tw]);
 }
 
-function ctcDecode(logits: Float32Array, T: number, C: number): { text: string; score: number } {
-  let prev = -1;
-  let text = "";
-  let scoreSum = 0;
-  let scoreCount = 0;
-  for (let t = 0; t < T; t++) {
-    let best = 0;
-    let bestV = -Infinity;
-    let sum = 0;
-    const base = t * C;
-    for (let c = 0; c < C; c++) {
-      const v = logits[base + c];
-      sum += Math.exp(v);
-      if (v > bestV) {
-        bestV = v;
-        best = c;
-      }
-    }
-    if (best !== 0 && best !== prev) {
-      text += dict[best - 1] || "";
-      scoreSum += Math.exp(bestV) / sum;
-      scoreCount++;
-    }
-    prev = best;
-  }
-  return { text, score: scoreCount ? scoreSum / scoreCount : 0 };
-}
-
 async function recognize(canvas: HTMLCanvasElement, box: Box): Promise<PaddleLine> {
   const tensor = recPreprocess(canvas, box);
   const out = await recSession!.run({ [recSession!.inputNames[0]]: tensor });
@@ -295,7 +268,7 @@ async function recognize(canvas: HTMLCanvasElement, box: Box): Promise<PaddleLin
   // dims: [1, T, C]
   const T = dims[dims.length - 2];
   const C = dims[dims.length - 1];
-  const { text, score } = ctcDecode(outTensor.data as Float32Array, T, C);
+  const { text, score } = ctcDecode(outTensor.data as Float32Array, T, C, dict);
   return { text, score, bbox: box };
 }
 

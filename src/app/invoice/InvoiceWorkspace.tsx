@@ -856,7 +856,9 @@ export default function InvoiceWorkspace() {
             ? t("qualityHintBright")
             : result.quality.lowDetail
               ? t("qualityHintBlurry")
-              : ""
+              : result.quality.lowConfidence
+                ? t("qualityHintLowConfidence")
+                : ""
         : "";
       const pageWidth = result.pageWidth || 1240;
       const pageHeight = result.pageHeight || 1754;

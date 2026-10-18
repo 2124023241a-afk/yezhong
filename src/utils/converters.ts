@@ -5,7 +5,7 @@ import qpdfWasmUrl from "qpdf-wasm/qpdf.wasm?url";
 import type { OcrLineData } from "../lib/invoice/types";
 import type { Worker as TesseractWorker } from "tesseract.js";
 import { DEFAULT_OCR_LANGS } from "../lib/ocr";
-import { mergePaddlePageResults, type PaddleOcrPage } from "../lib/ocrPages";
+import { isLowConfidenceOcr, mergePaddlePageResults, type PaddleOcrPage } from "../lib/ocrPages";
 import { shouldUseAccurateOcr } from "../lib/ocrSettings";
 import { sanitizeCssValue } from "../lib/css";
 import {
@@ -340,7 +340,7 @@ export interface OcrDetailedResult {
   pageWidth: number;
   pageHeight: number;
   previewDataUrl?: string;
-  quality?: { dark: boolean; bright: boolean; lowDetail: boolean };
+  quality?: { dark: boolean; bright: boolean; lowDetail: boolean; lowConfidence: boolean };
 }
 
 function loadImageSize(dataUrl: string): Promise<{ width: number; height: number }> {
@@ -429,10 +429,12 @@ export async function ocrFileDetailed(
         onProgress?.({ status: "recognizing text", progress: (i + 1) / sourcePages.length });
       }
       const merged = mergePaddlePageResults(pages);
+      const quality = sourcePages[0] ? await detectImageQuality(sourcePages[0].dataUrl) : undefined;
+      if (quality) quality.lowConfidence = isLowConfidenceOcr(merged.lines);
       return {
         ...merged,
         previewDataUrl: sourcePages[0]?.dataUrl,
-        quality: sourcePages[0] ? await detectImageQuality(sourcePages[0].dataUrl) : undefined,
+        quality,
       };
     } catch (err) {
       console.warn("PaddleOCRに失敗。Tesseractへフォールバックします。", err);
@@ -485,6 +487,7 @@ export async function ocrFileDetailed(
         }
       }
     }
+    if (quality) quality.lowConfidence = isLowConfidenceOcr(lines);
     return {
       text,
       lines,
@@ -738,7 +741,12 @@ function sharpen(width: number, height: number, pixels: Uint8ClampedArray): void
 // Heuristic image-quality check for OCR input. Returns flags that the UI can
 // surface as "retake / use a clearer photo" hints without blocking.
 async function detectImageQuality(dataUrl: string): Promise<OcrDetailedResult["quality"]> {
-  const out: OcrDetailedResult["quality"] = { dark: false, bright: false, lowDetail: false };
+  const out: OcrDetailedResult["quality"] = {
+    dark: false,
+    bright: false,
+    lowDetail: false,
+    lowConfidence: false,
+  };
   try {
     const img = await loadImage(dataUrl);
     const size = 240;

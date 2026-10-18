@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergePaddlePageResults, toOcrLines } from "../src/lib/ocrPages.ts";
+import {
+  isLowConfidenceOcr,
+  mergePaddlePageResults,
+  toOcrLines,
+} from "../src/lib/ocrPages.ts";
 
 const line = (text, x, y, w, h, score = 0.9) => ({
   text,
@@ -54,4 +58,27 @@ test("mergePaddlePageResults handles an empty page list", () => {
     pageWidth: 0,
     pageHeight: 0,
   });
+});
+
+test("isLowConfidenceOcr ignores short documents and zero-confidence sentinels", () => {
+  assert.equal(isLowConfidenceOcr([{ confidence: 10 }, { confidence: 20 }]), false);
+  assert.equal(
+    isLowConfidenceOcr([{ confidence: 0 }, { confidence: 10 }, { confidence: 20 }]),
+    false
+  );
+  assert.equal(
+    isLowConfidenceOcr([{ confidence: 0 }, { confidence: 20 }, { confidence: 60 }, { confidence: 79 }]),
+    true
+  );
+});
+
+test("isLowConfidenceOcr flags means below 80 and accepts means of 80 or more", () => {
+  assert.equal(
+    isLowConfidenceOcr([{ confidence: 70 }, { confidence: 80 }, { confidence: 89 }]),
+    true
+  );
+  assert.equal(
+    isLowConfidenceOcr([{ confidence: 80 }, { confidence: 80 }, { confidence: 80 }]),
+    false
+  );
 });

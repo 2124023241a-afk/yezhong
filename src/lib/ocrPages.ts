@@ -54,3 +54,25 @@ export function mergePaddlePageResults(pages: PaddleOcrPage[]): MergedPaddleOcrR
     pageHeight: first?.height || 0,
   };
 }
+
+// 実在レシート 123 枚（PaddleOCR PP-OCRv6 accurate）での実測:
+//   平均信頼度 <70 → ラベル付き項目の正解率 17%（3 枚）
+//               70-79 → 40%（5 枚）
+//               80-89 → 69%（27 枚）
+//               90+   → 72%（88 枚）
+// 80 未満を「読み取りが不確かな文書」として扱う。判定ではなく撮り直しの
+// 案内にだけ使う。1〜2 行の極端に短い文書は平均が安定しないため対象外。
+export const LOW_CONFIDENCE_MEAN = 80;
+const LOW_CONFIDENCE_MIN_LINES = 3;
+
+export function isLowConfidenceOcr(
+  lines: OcrLineData[],
+  threshold = LOW_CONFIDENCE_MEAN
+): boolean {
+  const scores = lines
+    .map((line) => line.confidence)
+    .filter((confidence): confidence is number => typeof confidence === "number" && confidence > 0);
+  if (scores.length < LOW_CONFIDENCE_MIN_LINES) return false;
+  const mean = scores.reduce((acc, score) => acc + score, 0) / scores.length;
+  return mean < threshold;
+}
