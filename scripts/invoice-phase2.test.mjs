@@ -2295,3 +2295,95 @@ test("receipt classification tolerates 対象 misread as 对象 without a rate t
 
   assert.equal(result.fields.docType, "receipt");
 });
+
+test("receipt classification tolerates a split or damaged registration number", () => {
+  const split = extractFields([
+    ocrLine("事業者登録番号T68100/0202611", 20),
+    ocrLine("026年1月26日（月）18:42", 50),
+    ocrLine("合言", 80),
+    ocrLine("320", 110),
+    ocrLine("税率10%对象", 140),
+  ], 1000, 1400);
+  assert.equal(split.fields.docType, "receipt");
+
+  const missingT = extractFields([
+    ocrLine("登錄番号：", 20),
+    ocrLine("2011501011417", 50),
+    ocrLine("2025年12月27日18:25", 80),
+    ocrLine("小計", 110),
+    ocrLine("48夕", 140),
+    ocrLine("外税象額", 170),
+  ], 1000, 1400);
+  assert.equal(missingT.fields.docType, "receipt");
+});
+
+test("receipt classification accepts a registrationless credit sale with tax-object and total labels", () => {
+  const result = extractFields([
+    ocrLine("2025年12月21日(日)11時26分000101", 20),
+    ocrLine("内税10%对象", 50),
+    ocrLine("合营十", 80),
+    ocrLine("3,050", 110),
+    ocrLine("ブレジット", 140),
+  ], 1000, 1400);
+
+  assert.equal(result.fields.docType, "receipt");
+  assert.equal(result.fields.direction, "expense");
+});
+
+test("receipt body item strips an inline currency price", () => {
+  const line = (text, x0, y0, x1) => ({
+    text,
+    confidence: 85,
+    bbox: { x0, y0, x1, y1: y0 + 30 },
+    page: 1,
+  });
+  const result = extractFields([
+    line("レシート", 400, 20, 700),
+    line("キッチンヨウヒ Timant III IHフライ ¥2,849", 300, 60, 1000),
+    line("合計 2,849", 300, 100, 600),
+    line("2,849", 1400, 100, 1600),
+  ], 2000, 300);
+
+  assert.equal(result.fields.itemName, "キッチンヨウヒ Timant III IHフライ");
+});
+
+test("receipt body item ignores a later receipt-number row", () => {
+  const line = (text, x0, y0, x1) => ({
+    text,
+    confidence: 85,
+    bbox: { x0, y0, x1, y1: y0 + 30 },
+    page: 1,
+  });
+  const result = extractFields([
+    line("レシート", 500, 20, 700),
+    line("2025年12月21日", 500, 50, 800),
+    line("ハーフセットZ", 500, 80, 900),
+    line("1,380内", 1400, 80, 1600),
+    line("云票NO.24655", 500, 110, 800),
+    line("合計", 500, 140, 700),
+    line("3,060", 1400, 140, 1600),
+  ], 2000, 300);
+
+  assert.equal(result.fields.itemName, "ハーフセットZ");
+});
+
+test("receipt body item keeps a row whose price OCR lost characters", () => {
+  const line = (text, x0, y0, x1) => ({
+    text,
+    confidence: 85,
+    bbox: { x0, y0, x1, y1: y0 + 30 },
+    page: 1,
+  });
+  const result = extractFields([
+    line("レシート", 500, 20, 700),
+    line("お客様控え", 500, 50, 800),
+    line("ミカットワーブグーマメグバカーネマスカット", 500, 80, 1000),
+    line("TBU輕", 1500, 80, 1650),
+    line("LIマ神リラ", 500, 110, 900),
+    line("167輕", 1500, 110, 1650),
+    line("合計", 500, 140, 700),
+    line("1,459", 1400, 140, 1600),
+  ], 2000, 300);
+
+  assert.equal(result.fields.itemName, "ミカットワーブグーマメグバカーネマスカット");
+});

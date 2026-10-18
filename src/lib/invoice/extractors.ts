@@ -114,17 +114,30 @@ function normalizeReceiptTitleVariants(value: string): string {
  */
 function hasRetailReceiptSignals(lines: OcrLineData[]): boolean {
   const text = normalizeText(lines.map((line) => line.text).join("\n"));
-  const hasRegistration = /T\d{13}|[TIｌ1一][0-9]{13}/.test(text);
+  // 登録番号はラベルの直後に 12〜15 桁が続く形を基本にする。感熱紙では
+  // T が落ちたり、OCR が数字の途中に "/" を混ぜたりするため、ラベル付きの
+  // 場合は区切り記号を許容する。ラベルなしの T 番号も引き続き受理する。
+  const hasRegistration =
+    /(?:登[録錄]番[号號])[:;]?\s*(?:T\s*)?\d(?:[\s/]?\d){11,14}/.test(text) ||
+    /T\s*\d(?:[\s/]?\d){12,13}/.test(text);
   const hasPurchaseDate = /(?:\d{2,4}[年/.-]\d{1,2}|R\d{1,2}[./年]\d{1,2})/.test(text);
   const hasRegisterVocabulary =
-    /お客様?控|クレジット売上|売上票|領収|領收|收訂正|レジ袋|レジ|お買上|ご購入|ご利用明細|ご利用ありがとう|お預り?|お釣|おつり|買上点数|合計点数/.test(text);
+    /お客[様样祿禄]?控|クレジット売上|クレジット|ブレジット|売上票|領収|領收|真收|收訂正|レジ袋|レ[ジシ]|お買上|ご購入|ご利用明細|ご利用ありがとう|お預り?|お釣|おつり|買上点数|合[计計]点数/.test(
+      text
+    );
+  const hasPaymentVocabulary =
+    /支払方法|クレジット|ブレジット|デビット|d払い|WAON|現金|電子マネー|お預り|お預かり|お釣|おつり/.test(text);
   const hasRetailTotal =
-    /(?:合計|合言|合叶|合計士|小計|小营门|総合計|総計|現計|TOTAL|計)[額额]?\s*[¥￥]?\s*\d[\d,.]*/i.test(text);
+    /(?:合[計言営营叶计]|小[計计]|小营门|総合計|総計|現計|TOTAL|計)[額额十叶士]?\s*[¥￥]?\s*\d[\d,.]*/i.test(
+      text
+    );
   // Thermal receipts frequently lose the kanji in 課税対象: PaddleOCR returns
   // 对象/象 for 対象 and drops the % sign. Accept a rate or tax word within a
   // few characters of the object marker instead of requiring an exact phrase.
   const hasTaxObject =
-    /(?:\d{1,2}\s*[%％め效放]|内税|外税|課税|课税|標準税率|軽[減减]税率)[^\n]{0,4}(?:対象|对象|象|対|对)|税対象額|内消費税|外税/.test(text);
+    /(?:\d{1,2}\s*[%％め效放]|内税|外税|課税|课税|標準税率|軽[減减]税率)[^\n]{0,4}(?:対象|对象|象|対|对)|税対象額|内消[費费][税科理]|外税/.test(
+      text
+    );
   const hasInvoiceVocabulary =
     /請求書|請求明細|請求金額|ご請求|入金期限|支払期限|振込先|御中|様\s*$|適格請求書/m.test(text);
 
@@ -136,9 +149,12 @@ function hasRetailReceiptSignals(lines: OcrLineData[]): boolean {
 
   return (
     !hasInvoiceVocabulary &&
-    hasRegistration &&
     hasPurchaseDate &&
-    retailSpecificSignalCount >= 2
+    ((hasRegistration && retailSpecificSignalCount >= 2) ||
+      (!hasRegistration &&
+        hasRetailTotal &&
+        hasTaxObject &&
+        (hasRegisterVocabulary || hasPaymentVocabulary)))
   );
 }
 
@@ -279,7 +295,8 @@ function readByLabel(
   parse?: (value: string) => string | null,
   scanFromEnd = false,
   rejectLine?: (text: string) => boolean,
-  allowNumericContinuation = false
+  allowNumericContinuation = false,
+  requireWordBoundary = false
 ): LabelResult {
   const sortedLabels = [...labels].sort((a, b) => b.length - a.length);
   const indexes = Array.from({ length: lines.length }, (_, index) => index);
@@ -288,6 +305,10 @@ function readByLabel(
     const normalized = normalizeText(lines[index].text);
     const label = sortedLabels.find((candidate) => normalized.includes(candidate));
     if (!label) continue;
+    // 「商品名」が「品名」ラベルに部分一致して列見出し行を拾うのを防ぐ。
+    // ラベルの直前が文字・数字なら別語の一部とみなす。
+    const labelIndex = normalized.indexOf(label);
+    if (requireWordBoundary && labelIndex > 0 && /[\p{L}\p{N}]/u.test(normalized[labelIndex - 1])) continue;
     if (rejectLine?.(normalized)) continue;
     let raw = normalized
       .slice(normalized.indexOf(label) + label.length)
@@ -698,6 +719,303 @@ export function applyTemplate(
   return { fields, confidence, sourcePositions };
 }
 
+interface ReceiptBodyRow {
+  cy: number;
+  h: number;
+  lines: OcrLineData[];
+}
+
+// 感熱紙のレシートは品名ラベルを持たないことが多く、OCR でも店名・住所・
+// 登録番号・日付などのヘッダー行が本文に混ざる。ヘッダーと合計欄の間に
+// 現れる「左側の品名 + 右側の金額」という版面特徴から最初の商品名を推定する。
+const RECEIPT_BODY_TITLE_RE =
+  /(領収書|領収証|領収|レシート|売上票|お客[様樣]?控|お客さま控|お買上明細|ご利用明細|買上票)/;
+const RECEIPT_BODY_HEADER_RE =
+  /(登録番号|登录番号|事業者登録|電話|电话|話[:：]|话[:：]|TEL|FAX|EL[:：]?\s*\d|レジ\s*No?\.?\s*\d|レシ\s*No?\.?\s*\d|責任者|担当者|店[:：]|店舗[:：]|店$|No\.?\s*\d)/i;
+const RECEIPT_BODY_ADDRESS_RE =
+  /(〒|丁目|番地|都道府県|東京都|大阪府|京都府|株式会社|有限会社|合同会社|http|\.jp|\.com|[\w.+-]+@[\w.-]+|\d{1,4}-\d{1,4}-\d{3,4})/i;
+const RECEIPT_BODY_DATE_RE = /^\d{2,4}[/.\-年]\d{1,2}[/.\-月]\d{1,2}/;
+const RECEIPT_BODY_TOTALS_RE =
+  /(小計|合計|合言|合叶|合計士|総合計|総計|現計|消費税|税込|税対象|対象額|对象|内税|外税|お預り|お預かり|預り|お釣|おつり|釣り|クレジット|支払|ポイント|買上点数|合計点数|内訳)/;
+// 明細表の列見出し行（「商品名 単価 数量 金額」など）。商品名ではない。
+const RECEIPT_BODY_COLUMN_RE =
+  /^(?:商品名|商品|品名|品目|名称|摘要|明細|内容|数量|点数|単価|单価|金額|税込|税率|単位|値引|割引)$/;
+// 品名の下に続く規格・容量・型番だけの行。商品名として採用しない。
+const RECEIPT_BODY_SPEC_RE = /^(?:本体|内容量|容量|規格|型番|品番|商品コード|JAN|入数)/;
+const RECEIPT_BODY_MEASURE_RE = /^\d+(?:\.\d+)?\s*(?:ml|mL|g|kg|L|個|枚|本|袋|箱|パック|枚入|個入|セット)$/;
+const RECEIPT_BODY_BARCODE_RE = /\d{8,}/;
+// 部門・分類の見出し行（"8.アクセサリ" など）。商品名ではない。
+const RECEIPT_BODY_SECTION_RE = /^\d{1,3}\s*[.．、)）]\s*\S/;
+
+function isReceiptColumnHeader(text: string): boolean {
+  const tokens = normalizeText(text, true).split(" ").filter(Boolean);
+  return tokens.length > 0 && tokens.every((token) => RECEIPT_BODY_COLUMN_RE.test(token));
+}
+
+// ヘッダー帯（店名・住所・電話・登録番号・日付・タイトル・列見出し）に
+// 属する行かどうか。行ごとに判定するのは、日付行に OCR のゴミ文字が
+// 混ざって「26年01月05日」で始まらない場合を取り逃さないため。
+// バーコードは本文の商品ごとにも印字されるため、ここには含めない。
+function isReceiptHeaderText(text: string): boolean {
+  const n = normalizeText(text, true);
+  if (!n) return false;
+  return (
+    RECEIPT_BODY_HEADER_RE.test(n) ||
+    RECEIPT_BODY_TITLE_RE.test(n) ||
+    RECEIPT_BODY_DATE_RE.test(n) ||
+    RECEIPT_BODY_ADDRESS_RE.test(n) ||
+    isReceiptColumnHeader(n)
+  );
+}
+
+// 品名セルから除外すべき行。ヘッダー帯に加え、本文中に混ざるバーコードや
+// 会員番号も品名ではない。
+function isReceiptMarkerText(text: string): boolean {
+  return isReceiptHeaderText(text) || RECEIPT_BODY_BARCODE_RE.test(normalizeText(text, true));
+}
+
+function groupReceiptBodyRows(lines: OcrLineData[]): ReceiptBodyRow[] {
+  const sorted = [...lines].sort((a, b) => (a.bbox.y0 + a.bbox.y1) / 2 - (b.bbox.y0 + b.bbox.y1) / 2);
+  const rows: ReceiptBodyRow[] = [];
+  for (const line of sorted) {
+    const cy = (line.bbox.y0 + line.bbox.y1) / 2;
+    const h = Math.max(1, line.bbox.y1 - line.bbox.y0);
+    const last = rows[rows.length - 1];
+    if (last && Math.abs(cy - last.cy) <= Math.max(0.6 * Math.max(h, last.h), 10)) {
+      last.lines.push(line);
+      last.cy = (last.cy * (last.lines.length - 1) + cy) / last.lines.length;
+      last.h = Math.max(last.h, h);
+    } else {
+      rows.push({ cy, h, lines: [line] });
+    }
+  }
+  return rows;
+}
+
+// 右側の金額セル。文字が少なく数字を含む行だけを金額とみなす。
+function receiptAmountCell(line: OcrLineData, pageWidth: number): boolean {
+  if (line.bbox.x0 <= pageWidth * 0.5) return false;
+  const text = normalizeText(line.text);
+  if ((text.match(/[\p{L}]/gu) || []).length >= 4) return false;
+  if (/\d\s*-\s*\d/.test(text)) return false; // 電話番号・登録番号
+  if (/^\d{10,}$/.test(text.replace(/[,\s]/g, ""))) return false; // バーコード・会員番号
+  return /^[¥￥,\s]*[\d,]/.test(text);
+}
+
+function receiptRowHasPrice(row: ReceiptBodyRow, pageWidth: number): boolean {
+  return row.lines.some((line) => {
+    const text = normalizeText(line.text);
+    if (/[¥￥]\s*\d/.test(text)) return true; // 行内価格（"大盛¥1,180内" など）
+    if (/\d+\s*円/.test(text)) return true; // "有料レジ袋3円"
+    return receiptAmountCell(line, pageWidth);
+  });
+}
+
+// バーコードだけで構成された行かどうか。感熱紙には「バーコード行 + 品名行」で
+// 1 商品を組み、金額をバーコード行に埋め込む紙面がある。
+function isReceiptBarcodeOnlyRow(row: ReceiptBodyRow, pageWidth: number): boolean {
+  const barcodeLine = row.lines.find((line) => RECEIPT_BODY_BARCODE_RE.test(normalizeText(line.text, true)));
+  if (!barcodeLine) return false;
+  // 「No.00032391」のような伝票番号・登録番号はヘッダー項目であり、
+  // 商品のバーコード行ではない。
+  if (isReceiptHeaderText(barcodeLine.text)) return false;
+  return !receiptRowNameText(row, pageWidth);
+}
+
+function isReceiptBodyNoise(text: string): boolean {
+  const n = normalizeText(text, true);
+  if (n.length < 2) return true;
+  if (/^(?:shift|control|option|command|capslock|fn)$/i.test(n)) return true;
+  if (/^[\d,.:円￥¥\-*/]+$/.test(n)) return true;
+  if (RECEIPT_BODY_BARCODE_RE.test(n)) return true;
+  if (RECEIPT_BODY_DATE_RE.test(n)) return true;
+  if (RECEIPT_BODY_HEADER_RE.test(n)) return true;
+  if (RECEIPT_BODY_ADDRESS_RE.test(n)) return true;
+  if (RECEIPT_BODY_TITLE_RE.test(n)) return true;
+  if (RECEIPT_BODY_SECTION_RE.test(n)) return true;
+  if (isReceiptColumnHeader(n)) return true;
+  if (!/[ぁ-んァ-ヶ一-龠a-zA-Z]/.test(n)) return true;
+  if ((n.match(/[\p{L}]/gu) || []).length < 3) return true;
+  return false;
+}
+
+function isReceiptSpecLine(text: string): boolean {
+  const n = normalizeText(text, true);
+  if (!n) return true;
+  return RECEIPT_BODY_SPEC_RE.test(n) || RECEIPT_BODY_MEASURE_RE.test(n);
+}
+
+function receiptRowNameText(row: ReceiptBodyRow, pageWidth: number): string {
+  const split = pageWidth * 0.55;
+  return row.lines
+    .filter((line) => line.bbox.x1 <= split || line.bbox.x0 < split * 0.6)
+    .filter((line) => !isReceiptMarkerText(line.text))
+    .sort((a, b) => a.bbox.x0 - b.bbox.x0)
+    .map((line) =>
+      normalizeText(line.text, true)
+        // 行内価格の記号が商品名に連結した OCR 結果（"フラ¥2,849"）から
+        // 価格だけを除く。円表記は「有料レジ袋 3円」のように品名の一部に
+        // なるため、ここでは通貨記号付きの金額だけを対象にする。
+        .replace(/[¥￥]\s*\d[\d,]*\s*円?/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+    )
+    .filter((text) => text && !/^[\d,.:]+$/.test(text))
+    // 右カラムからはみ出した 1 文字だけの規格・記号（"公" など）は品名に混ぜない。
+    .filter((text) => (text.match(/[\p{L}\p{N}]/gu) || []).length >= 2)
+    .join(" ")
+    .trim();
+}
+
+function receiptRowHasRightCell(row: ReceiptBodyRow, pageWidth: number): boolean {
+  const split = pageWidth * 0.55;
+  return row.lines.some((line) => {
+    const text = normalizeText(line.text, true);
+    return line.bbox.x0 >= split * 0.6 && !!text && !isReceiptMarkerText(text);
+  });
+}
+
+function receiptRowHasLeftItemCell(row: ReceiptBodyRow, pageWidth: number): boolean {
+  return row.lines.some((line) => {
+    const text = normalizeText(line.text, true);
+    return (
+      line.bbox.x0 >= pageWidth * 0.15 &&
+      line.bbox.x1 <= pageWidth * 0.75 &&
+      !!text &&
+      !isReceiptMarkerText(text)
+    );
+  });
+}
+
+// 行内価格の左に残る規格（"大盛" など）。商品名の補足としてだけ使う。
+function receiptRowRightSpecText(row: ReceiptBodyRow, pageWidth: number): string {
+  const split = pageWidth * 0.55;
+  return row.lines
+    .filter((line) => line.bbox.x1 > split && line.bbox.x0 >= split * 0.6)
+    .sort((a, b) => a.bbox.x0 - b.bbox.x0)
+    .map((line) =>
+      normalizeText(line.text, true)
+        .replace(/[¥￥]?\s*\d[\d,]*\s*円?/g, " ")
+        .replace(/[内外込]\s*$/, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+    )
+    .filter((text) => text && text.length <= 8 && (text.match(/[\p{L}]/gu) || []).length >= 2)
+    .filter((text) => !isReceiptBodyNoise(text) && !isReceiptSpecLine(text))
+    .join(" ")
+    .trim();
+}
+
+function joinReceiptName(name: string, extra: string): string {
+  const trimmed = extra.trim();
+  if (!trimmed || name.includes(trimmed)) return name;
+  return `${name} ${trimmed}`.trim();
+}
+
+function extractReceiptBodyItemName(
+  lines: OcrLineData[],
+  pageWidth: number
+): { value: string; line: OcrLineData } | null {
+  if (!lines.length || !(pageWidth > 0)) return null;
+  const rows = groupReceiptBodyRows(lines);
+  if (!rows.length) return null;
+
+  // 合計欄の開始位置。合計ラベルと同一視覚行に金額がある行だけを採用する。
+  let totalsY = Number.POSITIVE_INFINITY;
+  for (const row of rows) {
+    const text = normalizeText(row.lines.map((line) => line.text).join(" "));
+    if (RECEIPT_BODY_TITLE_RE.test(text)) continue;
+    if (!RECEIPT_BODY_TOTALS_RE.test(text)) continue;
+    if (!receiptRowHasPrice(row, pageWidth)) continue;
+    totalsY = row.cy;
+    break;
+  }
+
+  const body = rows.filter((row) => row.cy < totalsY);
+  if (!body.length) return null;
+
+  // ヘッダー帯の終端。店名・住所・電話・登録番号・日付・タイトル・列見出しの
+  // うち最も下に現れた行までをヘッダーとみなす。本文の商品ごとに印字される
+  // バーコードを終端に使わないよう、バーコードは対象外にしている。
+  // マーカーが一件も無い場合は最初の金額行を本文開始の目安にする。
+  let bodyY = Number.NEGATIVE_INFINITY;
+  for (const row of body) {
+    if (row.lines.some((line) => isReceiptHeaderText(line.text))) {
+      bodyY = Math.max(bodyY, row.cy);
+    }
+  }
+  // 感熱紙では伝票番号などのヘッダーが最初の商品行より下に回り込むことが
+  // ある。既にヘッダーが現れた後の「左側の品名 + 右側の金額」行が、全体の
+  // ヘッダー終端より上にある場合だけ、その直前までをヘッダー帯として扱う。
+  const earlyItem = body.find((row) => {
+    const name = receiptRowNameText(row, pageWidth);
+    const hasHeaderBefore = body.some(
+      (candidate) => candidate.cy < row.cy && candidate.lines.some((line) => isReceiptHeaderText(line.text))
+    );
+    return (
+      hasHeaderBefore &&
+      !!name &&
+      !isReceiptBodyNoise(name) &&
+      !isReceiptSpecLine(name) &&
+      receiptRowHasLeftItemCell(row, pageWidth) &&
+      receiptRowHasPrice(row, pageWidth)
+    );
+  });
+  if (earlyItem && earlyItem.cy < bodyY) {
+    const earlyHeaderY = body
+      .filter(
+        (row) => row.cy < earlyItem.cy && row.lines.some((line) => isReceiptHeaderText(line.text))
+      )
+      .reduce((max, row) => Math.max(max, row.cy), Number.NEGATIVE_INFINITY);
+    if (Number.isFinite(earlyHeaderY)) bodyY = earlyHeaderY;
+  }
+  if (!Number.isFinite(bodyY)) {
+    const firstPriceRow = body.find((row) => receiptRowHasPrice(row, pageWidth));
+    bodyY = firstPriceRow ? firstPriceRow.cy : Number.NEGATIVE_INFINITY;
+  }
+
+  const isNameLike = (text: string): boolean =>
+    !!text && !isReceiptBodyNoise(text) && !isReceiptSpecLine(text);
+
+  for (let i = 0; i < body.length; i++) {
+    const row = body[i];
+    if (row.cy < bodyY) continue;
+    const name = receiptRowNameText(row, pageWidth);
+    if (!isNameLike(name)) continue;
+    // 「バーコード行 + 品名行」の紙面では、金額がバーコード行に埋め込まれて
+    // 本文に独立した金額行が現れない。直前がバーコードだけの行なら、この
+    // 品名行を最初の商品として採用する。
+    const previous = body[i - 1];
+    if (previous && isReceiptBarcodeOnlyRow(previous, pageWidth)) {
+      return {
+        value: joinReceiptName(name, receiptRowRightSpecText(row, pageWidth)),
+        line: row.lines[0],
+      };
+    }
+    if (receiptRowHasPrice(row, pageWidth)) {
+      return {
+        value: joinReceiptName(name, receiptRowRightSpecText(row, pageWidth)),
+        line: row.lines[0],
+      };
+    }
+    // 品名の直後（規格・容量行を挟んでもよい）に金額があれば、この行が商品名。
+    for (let j = i + 1; j < body.length && j <= i + 3; j++) {
+      const gap = body[j].cy - row.cy;
+      if (gap > 2 * Math.max(row.h, body[j].h)) break;
+      const nextIsName = isNameLike(receiptRowNameText(body[j], pageWidth));
+      if (receiptRowHasPrice(body[j], pageWidth)) {
+        if (!nextIsName) return { value: name, line: row.lines[0] };
+        // 現行が独立した右セルを持つ商品行なら、金額が OCR で読めなくても
+        // 次の商品行に先を越させない。
+        if (receiptRowHasRightCell(row, pageWidth)) return { value: name, line: row.lines[0] };
+        break;
+      }
+      if (nextIsName) break;
+    }
+  }
+  return null;
+}
+
 export function extractFields(
   lines: OcrLineData[],
   pageWidth: number,
@@ -969,11 +1287,32 @@ export function extractFields(
     sourcePositions.taxIncluded = sourcePosition(taxIncludedLine, pageWidth, pageHeight);
   }
 
-  const itemName = readByLabel(lines, ["但し書き", "項目", "品名"], (value) => normalizeText(value) || null);
+  // 感熱紙レシートの列見出し「商品名」は「品名」を部分一致で含むため、
+  // 語境界を要求してラベル本体と取り違えないようにする。
+  const itemName = readByLabel(
+    lines,
+    ["但し書き", "項目", "品名"],
+    (value) => normalizeText(value) || null,
+    false,
+    undefined,
+    false,
+    true
+  );
   if (!fields.itemName && itemName.value) {
     fields.itemName = itemName.value;
     confidence.itemName = 80;
     sourcePositions.itemName = sourcePosition(itemName.line, pageWidth, pageHeight);
+  }
+
+  // 品名ラベルがない感熱紙レシートは、本文の「左側の品名 + 右側の金額」から
+  // 最初の商品名を推定する。請求書・見積書には適用しない。
+  if (!fields.itemName && fields.docType === "receipt") {
+    const bodyItem = extractReceiptBodyItemName(lines, pageWidth);
+    if (bodyItem) {
+      fields.itemName = bodyItem.value;
+      confidence.itemName = 60;
+      sourcePositions.itemName = sourcePosition(bodyItem.line, pageWidth, pageHeight);
+    }
   }
 
   const reconciled = reconcileAmounts(fields);
