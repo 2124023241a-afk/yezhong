@@ -1,6 +1,6 @@
 ﻿# 開発記録・現状（業種AI）
 
-最終更新: 2026-08-27。このファイル + `AGENTS.md` + `git log` を読めば、プロジェクトの現状と次にやるべきことが分かる。
+最終更新: 2026-10-18。このファイル + `AGENTS.md` + `git log` を読めば、プロジェクトの現状と次にやるべきことが分かる。
 
 ## プロジェクト概要
 
@@ -36,10 +36,12 @@
 
 ```bash
 npm run lint && npm test && npm run build
-npm run test:e2e && npm run test:e2e:pricing
-node scripts/ui-layout-deep.mjs
+npm run test:e2e && npm run test:e2e:pricing && npm run test:e2e:boards
+npm run ui-audit:deep && npm run seo-audit
 npm run ocr-accuracy   # サンプルOCR精度（samples/ocr に labels.json 必要）
 ```
+
+`npm run verify:full` は上記のうち `ocr-accuracy` 以外を一括実行する。`npm run verify:launch` は `ocr-accuracy` まで含む（要 `labels.json`）。
 
 ## 最近の開発テーマ（git log 参照）
 
@@ -48,7 +50,7 @@ npm run ocr-accuracy   # サンプルOCR精度（samples/ocr に labels.json 必
 - 入金消込（銀行CSV照合）、エコシステム（ボード購読ペイウォール、プライバシー約束）
 - リブランド 業種AI + 統合（ホーム重複削除、業種テンプレートを作成に統合）
 - 業務フロー最適化（月次締めパック・定期請求・バッチ会計送信・クイック入力・各ボード月報）
-- 品質: CI（GitHub Actions）/ README 刷新 / 単体テスト 265件（監査チェーン・銀行CSV・仕訳・帳簿）
+- 品質: CI（GitHub Actions）/ README 刷新 / 単体テスト 281件（監査チェーン・銀行CSV・仕訳・帳簿・License/課金クライアント）
 
 ## 次にやること（優先順）
 

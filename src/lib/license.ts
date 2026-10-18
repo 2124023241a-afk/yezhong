@@ -13,7 +13,7 @@ const TOKEN_BALANCE_STORAGE = "ft-token-balance";
 const INVOICE_TOKEN_BALANCE_STORAGE = "ft-invoice-token-balance";
 const INSTANCE_NAME = "shorui-ai-web";
 const GRACE_MS = 24 * 60 * 60 * 1000;
-import { readSigned, wrapSigned } from "./tamper";
+import { readSigned, wrapSigned } from "./tamper.ts";
 
 export type LicensePlan = "pro" | "tokens" | "invoice_pro" | "invoice_tokens";
 
@@ -83,11 +83,21 @@ async function callLicense(action: string, body: Record<string, unknown>): Promi
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, ...body }),
     });
-    const data = (await res.json().catch(() => ({}))) as LicenseResult & { activated?: boolean };
+    const data = (await res.json().catch(() => null)) as
+      | (LicenseResult & { activated?: boolean })
+      | null;
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      return { valid: false, error: "License service returned an invalid response" };
+    }
     if (!res.ok) return { valid: false, error: data.error || "License service unavailable" };
+    const valid = action === "deactivate"
+      ? true
+      : action === "activate"
+        ? !!data.activated
+        : !!data.valid;
     return {
-      valid: action === "activate" ? !!data.activated : !!data.valid,
-      error: data.error,
+      valid,
+      error: data.error || (valid ? undefined : "License is not active"),
       instanceId: data.instanceId,
       plan: data.plan,
     };

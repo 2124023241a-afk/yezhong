@@ -57,7 +57,7 @@ Resolve-DnsName www.[待填写: domain] -Type CNAME
 3. Set build command `npm run build`, output directory `dist`.
 4. Set the environment variables in the table below for Production.
 5. Add the custom domain and enable automatic HTTPS.
-6. Deploy and confirm `https://[待填写: domain]/#/tool/merge` and the five SEO
+6. Deploy and confirm `https://[待填写: domain]/#/tool/merge` and all 29 SEO
    pages return 200.
 
 Automated deploy (requires login or `--token`):
@@ -126,9 +126,10 @@ Follow [CREEM-SETUP.md](CREEM-SETUP.md) and [PAYMENT-TEST.md](PAYMENT-TEST.md):
    `https://[待填写: domain]`.
 2. Verify the domain with DNS TXT.
 3. Submit `https://[待填写: domain]/sitemap.xml`.
-4. Check `robots.txt` and the canonical/OG tags on the homepage and all five
+4. Check `robots.txt` and the canonical/OG tags on the homepage and all 29
    SEO pages.
-5. Use URL Inspection to request indexing for:
+5. Use URL Inspection to request indexing for these representative pages (the
+   full list is in `public/sitemap.xml`):
    - `/`
    - `/seo/convert-pdf-to-word-without-uploading.html`
    - `/seo/free-image-compressor-online.html`

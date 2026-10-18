@@ -138,6 +138,126 @@ test("processLicense surfaces provider and product errors", async () => {
   assert.equal(productError.status, 403);
 });
 
+test("processLicense validates configuration before calling Creem", async () => {
+  setEnv({ CREEM_API_KEY: undefined, CREEM_PRODUCT_IDS: "prod-pro" });
+  const noKey = await processLicense({ action: "activate", key: "x" });
+  assert.equal(noKey.status, 503);
+  assert.equal(noKey.json.error, "License service is not configured");
+
+  setEnv({
+    CREEM_API_KEY: "secret",
+    CREEM_PRODUCT_IDS: undefined,
+    CREEM_TOKEN_PRODUCT_IDS: undefined,
+    CREEM_INVOICE_PRODUCT_IDS: undefined,
+    CREEM_INVOICE_TOKEN_PRODUCT_IDS: undefined,
+  });
+  const noProducts = await processLicense({ action: "activate", key: "x" });
+  assert.equal(noProducts.status, 503);
+  assert.equal(noProducts.json.error, "License products are not configured");
+});
+
+test("isAllowedProduct rejects every product when no product ids are configured", () => {
+  setEnv({
+    CREEM_PRODUCT_IDS: undefined,
+    CREEM_TOKEN_PRODUCT_IDS: undefined,
+    CREEM_INVOICE_PRODUCT_IDS: undefined,
+    CREEM_INVOICE_TOKEN_PRODUCT_IDS: undefined,
+  });
+  assert.equal(isAllowedProduct({ product_id: "prod-pro" }), false);
+});
+
+test("processLicense maps validate and deactivate to the correct Creem endpoints", async () => {
+  setEnv({
+    CREEM_API_KEY: "secret",
+    CREEM_PRODUCT_IDS: "prod-pro",
+    CREEM_API_BASE: "https://api.creem.test/v1",
+  });
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        status: "active",
+        product_id: "prod-pro",
+        instance: [{ id: "inst-1" }],
+      }),
+    };
+  };
+
+  const activated = await processLicense({
+    action: "validate",
+    key: " KEY ",
+    instance: "PC-A",
+  });
+  assert.equal(calls[0].url, "https://api.creem.test/v1/licenses/activate");
+  assert.deepEqual(calls[0].body, { key: "KEY", instance_name: "PC-A" });
+  assert.equal(activated.json.valid, true);
+
+  const validated = await processLicense({
+    action: "validate",
+    key: "KEY",
+    instanceId: "inst-1",
+  });
+  assert.equal(calls[1].url, "https://api.creem.test/v1/licenses/validate");
+  assert.deepEqual(calls[1].body, { key: "KEY", instance_id: "inst-1" });
+  assert.equal(validated.json.valid, true);
+
+  const deactivated = await processLicense({
+    action: "deactivate",
+    key: "KEY",
+    instanceId: "inst-1",
+  });
+  assert.equal(calls[2].url, "https://api.creem.test/v1/licenses/deactivate");
+  assert.deepEqual(calls[2].body, { key: "KEY", instance_id: "inst-1" });
+  assert.equal(deactivated.json.valid, false);
+  assert.equal(deactivated.json.deactivated, true);
+
+  const missingInstance = await processLicense({ action: "deactivate", key: "KEY" });
+  assert.equal(missingInstance.status, 400);
+  assert.equal(missingInstance.json.error, "Instance ID is required");
+  assert.equal(calls.length, 3);
+});
+
+test("processLicense maps provider outages and inactive keys", async () => {
+  setEnv({
+    CREEM_API_KEY: "secret",
+    CREEM_PRODUCT_IDS: "prod-pro",
+    CREEM_API_BASE: "https://api.creem.test/v1",
+  });
+
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 500,
+    json: async () => ({ error: "provider down" }),
+  });
+  const providerDown = await processLicense({ action: "activate", key: "x" });
+  assert.equal(providerDown.status, 502);
+  assert.equal(providerDown.json.error, "provider down");
+
+  globalThis.fetch = async () => {
+    throw new Error("offline");
+  };
+  const unreachable = await processLicense({ action: "activate", key: "x" });
+  assert.equal(unreachable.status, 502);
+  assert.equal(unreachable.json.error, "License provider is unreachable");
+
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ status: "inactive", product_id: "prod-pro" }),
+  });
+  const inactive = await processLicense({
+    action: "validate",
+    key: "x",
+    instanceId: "inst-1",
+  });
+  assert.equal(inactive.status, 200);
+  assert.equal(inactive.json.valid, false);
+  assert.equal(inactive.json.activated, false);
+});
+
 test("metadata is disabled when Supabase is not configured", async () => {
   setEnv({
     METADATA_ENABLED: undefined,

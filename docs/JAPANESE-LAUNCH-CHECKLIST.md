@@ -59,13 +59,8 @@
 ## 6. 部署前验证
 
 ```powershell
-npm run lint
-npx tsc -b --pretty false
-npm test
-npm run check:config
-npm run build
-npm run test:e2e
-npm run test:e2e:tools
+npm run verify:full    # config + lint + test + build + dist 检查 + 全 E2E/OCR/UI/SEO 审计
+npm run verify:launch  # 上记 + ocr-accuracy（需 samples/ocr/labels.json）
 ```
 
 - [ ] `dist/` 中不存在 `example.com`、`prod_xxx`、`support@example.com`、

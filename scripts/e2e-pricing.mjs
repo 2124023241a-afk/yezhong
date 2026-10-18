@@ -174,7 +174,29 @@ async function main() {
       && state.annualPrice === "¥9,800"
       && !state.error
       && state.overflow <= 1;
-    console.log(JSON.stringify({ passed, result: state }, null, 2));
+
+    // Checkout return flow: Stripe redirects back to /?checkout=success#/pricing.
+    // The app must show the success notice and strip the query param so a refresh
+    // does not re-trigger it.
+    await send("Page.navigate", { url: `${BASE_URL}/?checkout=success#/pricing` });
+    await waitFor(send, ".checkout-success");
+    await sleep(400);
+    const checkout = await evaluate(
+      send,
+      `JSON.stringify({
+        notice: !!document.querySelector(".checkout-success"),
+        title: document.querySelector(".checkout-success strong")?.textContent?.trim() || "",
+        desc: document.querySelector(".checkout-success span")?.textContent?.trim() || "",
+        search: window.location.search,
+        hash: window.location.hash
+      })`
+    );
+    const checkoutPassed = checkout.notice
+      && checkout.title === "お支払いが完了しました"
+      && checkout.desc.length > 0
+      && !checkout.search.includes("checkout")
+      && checkout.hash === "#/pricing";
+    console.log(JSON.stringify({ passed: passed && checkoutPassed, result: state, checkout }, null, 2));
     ws.close();
 
     const version = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`).then((r) => r.json());
@@ -184,7 +206,7 @@ async function main() {
       browser.onerror = reject;
     });
     browser.send(JSON.stringify({ id: 1, method: "Browser.close" }));
-    if (!passed) process.exitCode = 1;
+    if (!(passed && checkoutPassed)) process.exitCode = 1;
   } finally {
     server.kill();
     edge.kill();

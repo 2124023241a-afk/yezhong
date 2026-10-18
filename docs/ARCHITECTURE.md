@@ -74,7 +74,9 @@ be exposed to the client.
 
 ```bash
 npm run verify        # config, lint, unit tests, production build, dist check, API smoke
-npm run verify:full   # verify plus all browser/e2e/OCR/UI audits
+npm run verify:full   # verify plus all E2E (invoice/tools/pricing/create/boards),
+                      # OCR worker audit, React UI layout audit, static SEO layout audit
+npm run verify:launch # verify:full plus ocr-accuracy (requires samples/ocr/labels.json)
 ```
 
 ## Stale build self-healing

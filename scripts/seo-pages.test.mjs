@@ -95,3 +95,28 @@ test("homepage structured data prices match the billing plans", async () => {
     );
   }
 });
+
+test("build manifest lists exactly the SEO pages that exist", async () => {
+  const seoDir = new URL("seo/", publicUrl);
+  const files = (await readdir(seoDir)).filter((file) => file.endsWith(".html"));
+  const onDisk = new Set(files.map((file) => `seo/${file}`));
+
+  const checkDist = await readFile(new URL("check-dist.cjs", import.meta.url), "utf8");
+  const inManifest = new Set(
+    [...checkDist.matchAll(/"(seo\/[^"]+\.html)"/g)].map((match) => match[1])
+  );
+
+  const missingFromManifest = [...onDisk].filter((file) => !inManifest.has(file)).sort();
+  const staleInManifest = [...inManifest].filter((file) => !onDisk.has(file)).sort();
+
+  assert.deepEqual(
+    missingFromManifest,
+    [],
+    `these SEO pages exist but are not in check-dist.cjs REQUIRED: ${missingFromManifest.join(", ")}`
+  );
+  assert.deepEqual(
+    staleInManifest,
+    [],
+    `check-dist.cjs REQUIRED lists SEO pages that no longer exist: ${staleInManifest.join(", ")}`
+  );
+});
