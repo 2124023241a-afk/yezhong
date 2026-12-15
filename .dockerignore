@@ -1,7 +1,9 @@
 node_modules
 dist
 .git
-.env
+.github
+.agents
+.vscode
 .env.*
 !.env.example
 *.log
@@ -10,3 +12,10 @@ dist
 .artifacts
 .backup-template
 .npm-cache
+
+# Large local-only evaluation data and fetched model weights. The image build
+# re-downloads the OCR assets during `npm run build`; sending them as build
+# context only wastes several hundred MB.
+samples
+.ocr-model
+public/ocr

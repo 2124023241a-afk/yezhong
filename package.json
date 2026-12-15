@@ -4,31 +4,37 @@
   "version": "0.0.0",
   "type": "module",
   "overrides": {
-    "@xmldom/xmldom": "^0.8.15"
+    "@xmldom/xmldom": "^0.8.15",
+    "argparse": "^2.0.1",
+    "dompurify": "^3.5.1",
+    "source-map-js": "^1.2.2"
   },
   "scripts": {
     "check:config": "node scripts/check-env.cjs",
     "deploy": "node scripts/deploy.mjs",
     "preflight": "npm run check:config && npm run lint && npm run build && node scripts/check-dist.cjs",
     "predev": "node scripts/check-env.cjs build",
-    "prebuild": "node scripts/check-env.cjs build",
+    "prebuild": "node scripts/check-env.cjs build && node scripts/fetch-ocr-models.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test scripts/build-bizdocvqa-labels.test.mjs scripts/ocr-metrics.test.mjs scripts/ocr-ctc.test.mjs scripts/invoice-phase2.test.mjs scripts/server-core.test.mjs scripts/license-client.test.mjs scripts/subscriptions.test.mjs scripts/audit-trail.test.mjs scripts/operator.test.mjs scripts/file-hash.test.mjs scripts/ebunsho-plan.test.mjs scripts/lifecycle.test.mjs scripts/ocr-pages.test.mjs scripts/board-ocr-mapping.test.mjs scripts/board-core.test.mjs scripts/accounting-core.test.mjs scripts/ai-customers.test.mjs scripts/validation.test.mjs scripts/field-learning.test.mjs scripts/service-worker.test.mjs scripts/seo-pages.test.mjs scripts/modal-a11y.test.mjs",
+    "test": "node --test scripts/build-bizdocvqa-labels.test.mjs scripts/ocr-metrics.test.mjs scripts/ocr-holdout-validation.test.mjs scripts/ocr-assets.test.mjs scripts/ocr-ctc.test.mjs scripts/invoice-phase2.test.mjs scripts/server-core.test.mjs scripts/server-static.test.mjs scripts/license-client.test.mjs scripts/subscriptions.test.mjs scripts/audit-trail.test.mjs scripts/audit-evidence-package.test.mjs scripts/operator.test.mjs scripts/file-hash.test.mjs scripts/ebunsho-plan.test.mjs scripts/lifecycle.test.mjs scripts/ocr-pages.test.mjs scripts/board-trial.test.mjs scripts/board-ocr-mapping.test.mjs scripts/board-core.test.mjs scripts/accounting-core.test.mjs scripts/ai-customers.test.mjs scripts/validation.test.mjs scripts/field-learning.test.mjs scripts/importers.test.mjs scripts/usage-stats.test.mjs scripts/service-worker.test.mjs scripts/privacy-copy.test.mjs scripts/seo-pages.test.mjs scripts/modal-a11y.test.mjs scripts/backup-all.test.mjs scripts/sync-webdav.test.mjs scripts/storage-health.test.mjs",
     "test:api": "node scripts/api-smoke.mjs",
     "test:e2e": "node scripts/e2e-invoice.mjs",
     "test:e2e:tools": "node scripts/e2e-tools.mjs",
     "test:e2e:pricing": "node scripts/e2e-pricing.mjs",
     "test:e2e:create": "node scripts/e2e-create.mjs",
     "test:e2e:boards": "node scripts/e2e-boards.mjs",
+    "test:e2e:data-safety": "node scripts/e2e-data-safety.mjs",
     "ocr-audit": "node scripts/ocr-load-audit.mjs",
+    "ocr-assets:check": "node scripts/fetch-ocr-models.mjs --check",
     "ocr-accuracy": "node scripts/ocr-accuracy.mjs",
     "ocr:real": "node scripts/ocr-real.mjs",
+    "ocr:holdout": "node scripts/ocr-holdout-validation.mjs",
     "ui-audit:deep": "node scripts/ui-layout-deep.mjs",
     "seo-audit": "node scripts/seo-layout-audit.mjs",
     "verify": "npm run check:config && npm run lint && npm test && npm run build && node scripts/check-dist.cjs && npm run test:api",
-    "verify:full": "npm run verify && npm run test:e2e && npm run test:e2e:tools && npm run test:e2e:pricing && npm run test:e2e:create && npm run test:e2e:boards && npm run ocr-audit && npm run ui-audit:deep && npm run seo-audit",
+    "verify:full": "npm run verify && npm run test:e2e && npm run test:e2e:tools && npm run test:e2e:pricing && npm run test:e2e:create && npm run test:e2e:boards && npm run test:e2e:data-safety && npm run ocr-audit && npm run ui-audit:deep && npm run seo-audit",
     "verify:launch": "npm run verify:full && npm run ocr-accuracy",
     "preview": "vite preview",
     "start": "node server.cjs"
@@ -61,6 +67,6 @@
     "@vitejs/plugin-react": "^4.7.0",
     "oxlint": "^1.71.0",
     "typescript": "~6.0.2",
-    "vite": "^6.4.3"
+    "vite": "6.4.6"
   }
 }

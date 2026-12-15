@@ -119,6 +119,36 @@ function assertConfig(mode = "all") {
     errors.push("CREEM_API_BASE (optional Creem API base URL)");
   }
 
+  const boardProductIds = valueFor("CREEM_BOARD_PRODUCT_IDS", dotEnv);
+  if (boardProductIds) {
+    if (isPlaceholder(boardProductIds)) {
+      errors.push("CREEM_BOARD_PRODUCT_IDS (optional board product mapping)");
+    } else {
+      const boardIds = new Set([
+        "accounting",
+        "construction",
+        "care",
+        "logistics",
+        "retail",
+      ]);
+      const entries = boardProductIds.split(",").map((entry) => entry.trim()).filter(Boolean);
+      const invalid = entries.some((entry) => {
+        const separator = entry.includes("=") ? "=" : ":";
+        const splitAt = entry.indexOf(separator);
+        const boardId = splitAt > 0 ? entry.slice(0, splitAt).trim() : "";
+        const products = splitAt > 0
+          ? entry.slice(splitAt + 1).split("|").map((id) => id.trim()).filter(Boolean)
+          : [];
+        return !boardIds.has(boardId) || products.length === 0;
+      });
+      if (!entries.length || invalid) {
+        errors.push(
+          "CREEM_BOARD_PRODUCT_IDS (expected board=product[|product],... with known board ids)"
+        );
+      }
+    }
+  }
+
   if (errors.length) {
     console.error(
       "[check-env] FAIL: " +
@@ -131,7 +161,7 @@ function assertConfig(mode = "all") {
   console.log(`[check-env] ${mode} configuration OK`);
 }
 
-module.exports = { assertConfig };
+module.exports = { assertConfig, loadDotEnv };
 
 if (require.main === module) {
   assertConfig(process.argv[2] || "all");

@@ -1,5 +1,6 @@
-﻿import { ArrowRight, Camera, Layers, Plus, ScanText, Share2, ShieldCheck } from "lucide-react";
+﻿import { ArrowRight, Camera, Plus, ScanText, Share2, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { useAppLocale } from "./useAppLocale";
 import { useToast } from "./useToast";
 import BoardSelector from "./BoardSelector";
@@ -27,6 +28,8 @@ const TOOL_GROUPS: Record<string, string> = {
 };
 
 const GROUP_KEYS = ["pdf", "office", "image", "ai", "security"];
+const RECOMMENDED_TOOL_IDS = ["docx2pdf", "merge", "split", "img2pdf"];
+type GroupKey = (typeof GROUP_KEYS)[number];
 
 interface ToolCardData {
   id: string;
@@ -75,6 +78,7 @@ export default function Home({
 }: Props) {
   const { t } = useAppLocale();
   const { toast } = useToast();
+  const [activeGroup, setActiveGroup] = useState<GroupKey | "all">("all");
 
   const shareHandler = async () => {
     const text = `${t("appName")} - ${t("shareToolDesc")}`;
@@ -103,15 +107,22 @@ export default function Home({
   const groups = GROUP_KEYS
     .map((key) => ({ key, tools: tools.filter((tool) => TOOL_GROUPS[tool.id] === key) }))
     .filter((group) => group.tools.length > 0);
+  const visibleGroups = activeGroup === "all"
+    ? groups
+    : groups.filter((group) => group.key === activeGroup);
   const recent = recentIds
     .map((id) => tools.find((tool) => tool.id === id))
     .filter((tool): tool is ToolCardData => Boolean(tool));
+  const quickTools = (recent.length > 0
+    ? recent
+    : RECOMMENDED_TOOL_IDS.map((id) => tools.find((tool) => tool.id === id))
+  ).filter((tool): tool is ToolCardData => Boolean(tool)).slice(0, 4);
   const isUnlimited = isPro || isTrial;
   const quotaLabel = isUnlimited
     ? t("proActiveDevice")
     : isTokenUser
       ? t("tokenPackActive")
-      : t("freeQuotaToday", { done: proRemaining, limit: proLimit });
+      : t("freeQuotaLabel");
   const quotaValue = isUnlimited
     ? t("unlimited")
     : isTokenUser
@@ -119,21 +130,12 @@ export default function Home({
         ? t("remainingCount", { count: tokenBalance })
         : t("tokenPackUsedUp")
       : `${proRemaining} / ${proLimit}`;
-  const quotaHint = isUnlimited
-    ? t("unlimitedFeatures")
-    : isTokenUser
-      ? tokenBalance > 0
-        ? t("useRemainingTokens")
-        : t("buyMoreOrPro")
-      : t("goProUnlimited");
-  const quotaPercent = isUnlimited ? 100 : Math.max(4, Math.round((proRemaining / Math.max(1, proLimit)) * 100));
   const planBadge = isUnlimited ? "Pro" : isTokenUser ? "Token" : "Free";
 
   return (
     <div className="home">
       <section className="home-head">
         <div className="home-head-copy">
-          <p className="home-eyebrow">{t("heroEyebrow")}</p>
           <h1>{t("heroHeadline1")}<span>{t("heroHeadline2")}</span></h1>
           <p className="home-lead">{t("heroTagline")}</p>
           <div className="home-quick-actions">
@@ -153,49 +155,27 @@ export default function Home({
               <Camera size={14} />
               <span>{t("captureEntry")}</span>
             </button>
-            <button className="home-utility-btn" type="button" onClick={() => document.querySelector(".board-selector")?.scrollIntoView({ behavior: "smooth" })}>
-              <Layers size={14} />
-              <span>{t("boardsTitle")}</span>
-            </button>
-            <button className="home-utility-btn" type="button" onClick={() => document.querySelector(".catalog-section-head")?.scrollIntoView({ behavior: "smooth" })}>
-              <ArrowRight size={14} />
-              <span>{t("toolsSection")}</span>
-            </button>
             <button className="home-utility-btn" type="button" onClick={() => void shareHandler()}>
               <Share2 size={14} />
               <span>{t("shareTool")}</span>
             </button>
           </div>
+          <button className="home-privacy-banner" type="button" onClick={onPrivacy}>
+            <span className="home-privacy-icon"><ShieldCheck size={15} /></span>
+            <span className="home-privacy-copy">
+              <strong>{t("privacyBannerTitle")}</strong>
+              <small>{t("privacyBannerDesc")}</small>
+            </span>
+            <span className="home-privacy-cta">{t("privacyBannerCta")} <ArrowRight size={13} /></span>
+          </button>
         </div>
         <div className="home-head-side">
-          <div className="home-flow-card" aria-hidden="true">
-            <div className="home-flow-paper">
-              <span className="home-flow-doc-type">領収書</span>
-              <strong>ご利用明細</strong>
-              <i className="home-flow-line wide" />
-              <i className="home-flow-line" />
-              <i className="home-flow-line short" />
-              <b>¥32,480</b>
-            </div>
-            <div className="home-flow-link">
-              <ScanText size={14} />
-              <span>端末内OCR</span>
-              <ArrowRight size={13} />
-            </div>
-            <div className="home-flow-result">
-              <span>CSV READY</span>
-              <strong>freee / 弥生</strong>
-              <small>確認待ち 0件</small>
-            </div>
-          </div>
           <div className="home-status-card">
             <div className="home-status-head">
               <span>{quotaLabel}</span>
               <small>{planBadge}</small>
             </div>
             <strong>{quotaValue}</strong>
-            <div className="home-quota-track"><i style={{ width: `${quotaPercent}%` }} /></div>
-            <p>{quotaHint}</p>
             {!isUnlimited && (
               <button className="home-status-cta" onClick={onUpgrade}>
                 {t("plans")} <ArrowRight size={14} />
@@ -203,7 +183,6 @@ export default function Home({
             )}
           </div>
           <div className="home-trust-strip">
-            <span><ShieldCheck size={14} /> {t("localProcessing")}</span>
             <span>{t("complianceInvoice")}</span>
             <span>{t("complianceBookkeeping")}</span>
             <span>{t("accountingIntegration")}</span>
@@ -211,26 +190,23 @@ export default function Home({
         </div>
       </section>
 
-      <BoardSelector onOpenBoard={onOpenBoard} />
-
-      <button className="home-privacy-banner" type="button" onClick={onPrivacy}>
-        <span className="home-privacy-icon"><ShieldCheck size={16} /></span>
-        <span className="home-privacy-copy">
-          <strong>{t("privacyBannerTitle")}</strong>
-          <small>{t("privacyBannerDesc")}</small>
-        </span>
-        <span className="home-privacy-cta">{t("privacyBannerCta")} <ArrowRight size={14} /></span>
-      </button>
-
-      {recent.length > 0 && (
-        <section className="home-recent">
+      {quickTools.length > 0 && (
+        <section
+          className="home-recent home-quick-tools"
+          data-source={recent.length > 0 ? "recent" : "recommended"}
+        >
           <div className="home-recent-head">
-            <h2>{t("recentTools")}</h2>
-            <span>{recent.length}</span>
+            <h2>{recent.length > 0 ? t("recentTools") : t("popularTools")}</h2>
+            <span>{quickTools.length}</span>
           </div>
           <div className="home-recent-list">
-            {recent.map((tool) => (
-              <button key={tool.id} className="recent-chip" onClick={() => onSelect(tool.id)}>
+            {quickTools.map((tool) => (
+              <button
+                key={tool.id}
+                className="recent-chip"
+                data-tool-id={tool.id}
+                onClick={() => onSelect(tool.id)}
+              >
                 <span className="catalog-icon"><tool.icon size={14} /></span>
                 <span className="recent-name">{tool.name}</span>
                 <ArrowRight size={14} className="recent-arrow" />
@@ -240,16 +216,37 @@ export default function Home({
         </section>
       )}
 
-      <SharedFiles />
-
-      <WhySection />
+      <BoardSelector onOpenBoard={onOpenBoard} />
 
       <div className="catalog-section-head">
         <h2>{t("toolsSection")}</h2>
         <p>{t("toolsSectionDesc")}</p>
       </div>
-      <section className="home-catalog">
+      <div className="catalog-filter" role="group" aria-label={t("toolsSection")}>
+        <button
+          type="button"
+          className={activeGroup === "all" ? "active" : ""}
+          aria-pressed={activeGroup === "all"}
+          onClick={() => setActiveGroup("all")}
+        >
+          <span>{t("consFilterAll")}</span>
+          <small>{tools.length}</small>
+        </button>
         {groups.map((group) => (
+          <button
+            key={group.key}
+            type="button"
+            className={activeGroup === group.key ? "active" : ""}
+            aria-pressed={activeGroup === group.key}
+            onClick={() => setActiveGroup(group.key)}
+          >
+            <span>{groupTitle(group.key)}</span>
+            <small>{group.tools.length}</small>
+          </button>
+        ))}
+      </div>
+      <section className="home-catalog">
+        {visibleGroups.map((group) => (
           <div key={group.key} className="catalog-group">
             <div className="catalog-head">
               <span>{groupTitle(group.key)}</span>
@@ -270,6 +267,8 @@ export default function Home({
         ))}
       </section>
 
+      <WhySection />
+
       {!isUnlimited && !isTokenUser && (
         <button className="home-upgrade" onClick={onUpgrade}>
           <span>
@@ -279,6 +278,8 @@ export default function Home({
           <ArrowRight size={14} />
         </button>
       )}
+
+      <SharedFiles />
     </div>
   );
 }

@@ -118,7 +118,11 @@ async function main() {
       send,
       `JSON.stringify({
         hero: !!document.querySelector(".pricing-hero"),
-        trialBanner: !!document.querySelector(".pricing-trial-cta"),
+        heroActions: document.querySelectorAll(".pricing-hero-actions button").length,
+        viewPlansCta: [...document.querySelectorAll(".pricing-hero-actions button")]
+          .some((button) => button.textContent.includes("プランを見る")),
+        proposalCta: [...document.querySelectorAll(".pricing-hero-actions button")]
+          .some((button) => button.textContent.includes("提案資料を生成")),
         statusCard: !!document.querySelector(".pricing-status-card"),
         quotaTrack: !!document.querySelector(".pricing-quota-track"),
         licenseToggle: !!document.querySelector(".license-toggle"),
@@ -154,9 +158,11 @@ async function main() {
       })`
     );
     const passed = state.hero
-      && state.trialBanner
-      && state.statusCard
-      && state.quotaTrack
+      && state.heroActions === 2
+      && state.viewPlansCta
+      && state.proposalCta
+      && !state.statusCard
+      && !state.quotaTrack
       && state.licenseToggle
       && state.moduleCards >= 5
       && state.moduleRows === 1
@@ -174,6 +180,32 @@ async function main() {
       && state.annualPrice === "¥9,800"
       && !state.error
       && state.overflow <= 1;
+
+    await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 720, deviceScaleFactor: 1, mobile: true });
+    await send("Page.navigate", { url: `${BASE_URL}/?e2e_pricing_mobile=1#/pricing` });
+    await waitFor(send, ".pricing-hero-actions");
+    await sleep(400);
+    const mobile = await evaluate(
+      send,
+      `JSON.stringify((() => {
+        const actions = document.querySelector(".pricing-hero-actions");
+        const buttons = [...actions.querySelectorAll("button")];
+        const valuePoints = document.querySelector(".pricing-hero-points");
+        const rects = buttons.map((button) => button.getBoundingClientRect());
+        return {
+          buttons: buttons.length,
+          actionsAbovePoints: actions.getBoundingClientRect().top < valuePoints.getBoundingClientRect().top,
+          buttonsVisible: rects.every((rect) => rect.width > 0 && rect.height >= 44 && rect.left >= 0 && rect.right <= window.innerWidth),
+          overflow: document.documentElement.scrollWidth - window.innerWidth,
+          error: document.body.innerText.includes("エラーが発生") || document.body.innerText.includes("Something went wrong")
+        };
+      })())`
+    );
+    const mobilePassed = mobile.buttons === 2
+      && mobile.actionsAbovePoints
+      && mobile.buttonsVisible
+      && mobile.overflow <= 1
+      && !mobile.error;
 
     // Checkout return flow: Stripe redirects back to /?checkout=success#/pricing.
     // The app must show the success notice and strip the query param so a refresh
@@ -196,7 +228,7 @@ async function main() {
       && checkout.desc.length > 0
       && !checkout.search.includes("checkout")
       && checkout.hash === "#/pricing";
-    console.log(JSON.stringify({ passed: passed && checkoutPassed, result: state, checkout }, null, 2));
+    console.log(JSON.stringify({ passed: passed && mobilePassed && checkoutPassed, result: state, mobile, checkout }, null, 2));
     ws.close();
 
     const version = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`).then((r) => r.json());
@@ -206,7 +238,7 @@ async function main() {
       browser.onerror = reject;
     });
     browser.send(JSON.stringify({ id: 1, method: "Browser.close" }));
-    if (!(passed && checkoutPassed)) process.exitCode = 1;
+    if (!(passed && mobilePassed && checkoutPassed)) process.exitCode = 1;
   } finally {
     server.kill();
     edge.kill();

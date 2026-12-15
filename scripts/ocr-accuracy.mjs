@@ -26,6 +26,10 @@ import { ACCURACY_FIELDS, fieldMatch, textSimilarity } from "./ocr-metrics.mjs";
 //   OCR_ACC_LIMIT=20|file-a.jpg,file-b.jpg
 //   OCR_ACC_TIMEOUT_MS=30000
 //   OCR_ACC_CACHE=0               (disable samples/ocr/.ocr-cache)
+//   OCR_ACC_CACHE_DIR=.ocr-cache-preprocess
+//   OCR_ACC_REPORT=report-preprocess.json
+//   VITE_OCR_PREPROCESS=on        (banded contrast stretch; usually a no-op)
+//   VITE_OCR_PREPROCESS=force     (unconditional stretch, for A/B arms)
 // ---------------------------------------------------------------------------
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -36,7 +40,12 @@ const SAMPLES_DIR = resolve(ROOT, process.env.OCR_ACC_SAMPLES || "samples/ocr");
 const OCR_ENGINE = process.env.OCR_ACC_ENGINE === "accurate" ? "accurate" : "fast";
 const OCR_TIMEOUT_MS = Math.max(5000, Number(process.env.OCR_ACC_TIMEOUT_MS || 30000));
 const OCR_CACHE_ENABLED = process.env.OCR_ACC_CACHE !== "0";
-const OCR_CACHE_DIR = join(SAMPLES_DIR, ".ocr-cache");
+const resolveFromSamples = (value, fallback) =>
+  resolve(SAMPLES_DIR, value || fallback);
+const OCR_CACHE_DIR = resolveFromSamples(process.env.OCR_ACC_CACHE_DIR, ".ocr-cache");
+const OCR_REPORT_PATH = resolveFromSamples(process.env.OCR_ACC_REPORT, "report.json");
+const OCR_PREPROCESS_MODE = process.env.VITE_OCR_PREPROCESS || null;
+const OCR_PREPROCESS_ENABLED = OCR_PREPROCESS_MODE === "on" || OCR_PREPROCESS_MODE === "force";
 let BASE_URL = `http://127.0.0.1:${DEV_PORT}`;
 let SAMPLES_URL = `http://127.0.0.1:${SAMPLES_PORT}`;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -53,6 +62,30 @@ function findBrowser() {
     "/usr/bin/chromium",
   ].filter(Boolean);
   return candidates.find((candidate) => existsSync(candidate)) || "msedge";
+}
+
+function killBrowserProfile(profileDir) {
+  if (process.platform !== "win32") return;
+  const command = "$profile=$env:OCR_ACC_PROFILE_DIR; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like ('*' + $profile + '*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
+  try {
+    execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
+      env: { ...process.env, OCR_ACC_PROFILE_DIR: profileDir },
+      stdio: "ignore",
+      windowsHide: true,
+    });
+  } catch {}
+}
+
+async function removeProfileDir(profileDir) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      rmSync(profileDir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (attempt === 7) throw error;
+      await sleep(250);
+    }
+  }
 }
 
 function engineLabel(engine = OCR_ENGINE) {
@@ -323,7 +356,13 @@ async function main() {
                 const blob = await (await fetch("${SAMPLES_URL}/${entry.file}")).blob();
                 const file = new File([blob], ${JSON.stringify(entry.file)});
                 const result = await ocrFileDetailed(file, "jpn");
-                return JSON.stringify({ text: result.text, lines: result.lines, pageWidth: result.pageWidth, pageHeight: result.pageHeight });
+                return JSON.stringify({
+                  text: result.text,
+                  lines: result.lines,
+                  pageWidth: result.pageWidth,
+                  pageHeight: result.pageHeight,
+                  quality: result.quality
+                });
               } catch (e) {
                 return JSON.stringify({ error: String(e && e.message || e) });
               }
@@ -358,7 +397,14 @@ async function main() {
         })()`,
         true
       );
-      results.push({ file: entry.file, expected: entry.expected, actual: extracted.fields, detailCount: extracted.detailRows?.length || 0, ocrText: ocr.text });
+      results.push({
+        file: entry.file,
+        expected: entry.expected,
+        actual: extracted.fields,
+        detailCount: extracted.detailRows?.length || 0,
+        ocrText: ocr.text,
+        quality: ocr.quality,
+      });
       console.log(`  ${entry.file}: done`);
     }
     ws.close();
@@ -381,6 +427,9 @@ async function main() {
       engine: OCR_ENGINE,
       engineLabel: engineLabel(),
       cacheEnabled: OCR_CACHE_ENABLED,
+      cacheDir: OCR_CACHE_DIR,
+      preprocess: OCR_PREPROCESS_ENABLED,
+      preprocessMode: OCR_PREPROCESS_MODE,
       timeoutMs: OCR_TIMEOUT_MS,
       sampleCount: entries.length,
       completedCount,
@@ -389,7 +438,8 @@ async function main() {
       itemNameDiagnostics,
       perDocument: results,
     };
-    writeFileSync(join(SAMPLES_DIR, "report.json"), JSON.stringify(report, null, 2));
+    mkdirSync(resolve(OCR_REPORT_PATH, ".."), { recursive: true });
+    writeFileSync(OCR_REPORT_PATH, JSON.stringify(report, null, 2));
 
     console.log("\n=== FIELD ACCURACY ===");
     for (const field of FIELDS) {
@@ -422,18 +472,30 @@ async function main() {
     }
 
     console.log(`SAMPLES: ${completedCount}/${entries.length} completed, ${failedCount} failed`);
-    console.log(`Report written to ${join(SAMPLES_DIR, "report.json")}`);
+    console.log(`Report written to ${OCR_REPORT_PATH}`);
   } catch (error) {
     console.error("FAILED:", error.message);
     process.exitCode = 1;
   } finally {
+    try {
+      const version = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`).then((response) => response.json());
+      const browser = new WebSocket(version.webSocketDebuggerUrl);
+      await new Promise((resolve, reject) => {
+        browser.onopen = resolve;
+        browser.onerror = reject;
+      });
+      browser.send(JSON.stringify({ id: 1, method: "Browser.close" }));
+      await sleep(500);
+    } catch {}
+    killBrowserProfile(profileDir);
+    await sleep(300);
     server.kill();
     edge.kill();
     try {
       if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(edge.pid), "/T", "/F"], { stdio: "ignore" });
     } catch {}
     samplesServer.close();
-    rmSync(profileDir, { recursive: true, force: true });
+    await removeProfileDir(profileDir);
   }
 }
 

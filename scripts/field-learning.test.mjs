@@ -45,14 +45,25 @@ test("fieldLearning: 学習対象外のフィールドは無視", () => {
   assert.equal(getLearnedValue("c1", "A社", "total"), null);
 });
 
-test("fieldLearning: getLearnedFields は複数項目を返す", () => {
+test("fieldLearning: 5つの学習対象項目をまとめて返す", () => {
   mockStorage();
-  recordFieldValue("c1", "A社", "category", "消耗品費");
-  recordFieldValue("c1", "A社", "category", "消耗品費");
-  recordFieldValue("c1", "A社", "paymentMethod", "クレジット");
-  recordFieldValue("c1", "A社", "paymentMethod", "クレジット");
+  const expected = {
+    category: "消耗品費",
+    taxRate: "10%",
+    paymentMethod: "クレジット",
+    itemName: "事務用品",
+    bankInfo: "三井住友銀行 普通 1234567",
+  };
+  for (const [field, value] of Object.entries(expected)) {
+    recordFieldValue("c1", "A社", field, value);
+    recordFieldValue("c1", "A社", field, value);
+  }
   const fields = getLearnedFields("c1", "A社");
-  assert.equal(fields.length, 2);
+  assert.equal(fields.length, 5);
+  assert.deepEqual(
+    Object.fromEntries(fields.map((entry) => [entry.field, entry.value])),
+    expected
+  );
 });
 
 test("fieldLearning: clearLearned で消去できる", () => {

@@ -201,7 +201,7 @@ function buildHtml(draft: InvoiceDraft): string {
     ${draft.paymentTerm && draft.paymentTerm !== "custom" && PAYMENT_TERM_LABELS[draft.paymentTerm as keyof typeof PAYMENT_TERM_LABELS] ? `<p style="font-size:12px;color:#374151">支払条件: ${esc(PAYMENT_TERM_LABELS[draft.paymentTerm as keyof typeof PAYMENT_TERM_LABELS])}</p>` : ""}
     ${draft.paymentMethod ? `<p style="font-size:12px;color:#374151">支払方法: ${esc(draft.paymentMethod)}</p>` : ""}
     ${draft.bankInfo ? `<p style="font-size:12px;color:#374151">振込先: ${esc(draft.bankInfo)}</p>` : ""}
-    <p style="font-size:12px;color:#6b7280;margin-top:24px">業種AIで端末内作成・PDF出力。この書類は端末内で生成され、サーバーに送信されません。</p>
+    <p style="font-size:12px;color:#6b7280;margin-top:24px">業種AIで端末内作成・PDF出力。この作成処理はブラウザ内で行われ、当社サーバーへ自動送信されません。</p>
   </div>`;
 }
 
@@ -226,7 +226,7 @@ function sendCoverHtml(draft: InvoiceDraft): string {
       <tr><th style="text-align:left;padding:6px 8px;background:#eef2ef">金額</th><td style="padding:6px 8px">${formatYen(totals.total)}</td></tr>
     </table>
     ${draft.notes ? `<p style="font-size:12px;color:#374151">備考: ${esc(draft.notes)}</p>` : ""}
-    <p style="font-size:12px;color:#6b7280;margin-top:32px">業種AIで端末内作成・PDF出力。この書類は端末内で生成され、サーバーに送信されません。</p>
+    <p style="font-size:12px;color:#6b7280;margin-top:32px">業種AIで端末内作成・PDF出力。この作成処理はブラウザ内で行われ、当社サーバーへ自動送信されません。</p>
   </div>`;
 }
 

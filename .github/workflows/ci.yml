@@ -5,6 +5,22 @@ on:
     branches: [master, main]
   pull_request:
 
+# `.env` is intentionally not committed, and `npm run build` / `server.cjs`
+# fail fast without these values (scripts/check-env.cjs). CI only needs
+# syntactically valid, non-placeholder values: they get baked into the throwaway
+# dist/ used by the checks below and are never shipped.
+env:
+  VITE_PAYMENT_MONTHLY: https://ci-regression.test/checkout/monthly
+  VITE_PAYMENT_ANNUAL: https://ci-regression.test/checkout/annual
+  VITE_PAYMENT_TOKENS: https://ci-regression.test/checkout/tokens
+  VITE_PAYMENT_LIFETIME: https://ci-regression.test/checkout/lifetime
+  VITE_SITE_URL: https://ci-regression.test
+  VITE_SUPPORT_EMAIL: ci@ci-regression.test
+  VITE_CUSTOMER_PORTAL_URL: https://ci-regression.test/portal
+  CREEM_API_KEY: ci-regression-key
+  CREEM_PRODUCT_IDS: ci-regression-pro
+  CREEM_TOKEN_PRODUCT_IDS: ci-regression-token
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -13,7 +29,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 20
           cache: npm
 
       - name: Install dependencies
@@ -28,13 +44,22 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Production asset check
+        run: node scripts/check-dist.cjs
+
+      - name: API smoke tests
+        run: npm run test:api
+
+      - name: Dependency audit (high and critical)
+        run: npm audit --omit=dev --audit-level=high
+
   audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 20
           cache: npm
       - run: npm ci
       - name: Config check

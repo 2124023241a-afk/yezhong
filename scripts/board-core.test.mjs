@@ -97,6 +97,7 @@ test("buildProposalHtml は顧客タイプ別の内容を含む", () => {
   assert.ok(accounting.includes("選ばれる理由"));
 
   const care = buildProposalHtml("care");
-  assert.ok(care.includes("端末内でのみ保存"));
+  assert.ok(care.includes("標準では端末内に保存"));
+  assert.ok(care.includes("外部連携は利用者が明示した場合のみ"));
   assert.ok(care.includes("加算"));
 });

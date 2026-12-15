@@ -10,15 +10,17 @@ import { fallbackEnum } from "../../lib/sanitize";
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
-import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
-import { isBoardSubscribed } from "../../lib/subscriptions";
+import { BOARD_TRIAL_LIMIT, boardTrialRemaining, countActiveBoardRecords, trialFull } from "../../config/boards";
+import { useBilling } from "../../components/BillingContext";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import BoardSaveStatus from "../../components/BoardSaveStatus";
 import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
 import ModalShell from "../../components/ModalShell";
 import BoardOcrButton from "../../components/BoardOcrButton";
 import { appendOcrNote, buildOcrAuditNote, mapRetailOcr } from "../../lib/boardOcrMapping";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
+import type { PersistStatus } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 import { isHeaderRow, parseBoardCsv, pick, pickNum } from "../../lib/boardCsv";
 
@@ -80,12 +82,18 @@ const PAY_ICONS: Record<PayMethod, typeof Wallet> = {
 export default function RetailWorkspace() {
   const { t } = useAppLocale();
   const { toast } = useToast();
+  const { boardEntitlements } = useBilling();
 
   const [expenses, setExpenses] = useState<RetailExpense[]>([]);
   const [revenues, setRevenues] = useState<RetailRevenue[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [persistStatuses, setPersistStatuses] = useState<Record<string, PersistStatus>>({});
   const [tab, setTab] = useState<Tab>("list");
   const [month, setMonth] = useState(currentMonth());
+
+  const updatePersistStatus = useCallback((key: string, status: PersistStatus) => {
+    setPersistStatuses((current) => current[key] === status ? current : { ...current, [key]: status });
+  }, []);
 
   const [modal, setModal] = useState(false);
   const [exDate, setExDate] = useState(todayStr());
@@ -102,15 +110,26 @@ export default function RetailWorkspace() {
   const [rvCustomer, setRvCustomer] = useState("");
   const [rvNote, setRvNote] = useState("");
 
+  const hasBoardAccess = boardEntitlements.includes("retail");
+  const trialUsed = useMemo(
+    () => countActiveBoardRecords(expenses, revenues),
+    [expenses, revenues]
+  );
+
   const saveExpenses = useCallback((e: RetailExpense[]) => {
-    void saveExpensesAsync(e).catch((err) => console.warn("retail save failed", err));
+    return saveExpensesAsync(e);
   }, []);
   const saveRevenues = useCallback((r: RetailRevenue[]) => {
-    void saveRevenuesAsync(r).catch((err) => console.warn("retail revenues save failed", err));
+    return saveRevenuesAsync(r);
   }, []);
 
-  useDebouncedPersist(loaded, expenses, saveExpenses);
-  useDebouncedPersist(loaded, revenues, saveRevenues);
+  const retryExpenses = useDebouncedPersist(loaded, expenses, saveExpenses, 120, (status) => updatePersistStatus("expenses", status));
+  const retryRevenues = useDebouncedPersist(loaded, revenues, saveRevenues, 120, (status) => updatePersistStatus("revenues", status));
+
+  const retryFailedSaves = () => {
+    if (persistStatuses.expenses === "error") retryExpenses();
+    if (persistStatuses.revenues === "error") retryRevenues();
+  };
 
   useEffect(() => {
     let alive = true;
@@ -212,8 +231,16 @@ export default function RetailWorkspace() {
         toast("info", t("retailCsvEmpty"));
         return;
       }
-      setExpenses((prev) => [...prev, ...added]);
-      toast("success", t("retailCsvImported", { count: added.length }));
+      const accepted = hasBoardAccess ? added : added.slice(0, boardTrialRemaining(trialUsed));
+      if (!accepted.length) {
+        toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+        return;
+      }
+      setExpenses((prev) => [...prev, ...accepted]);
+      const skipped = added.length - accepted.length;
+      toast("success", skipped
+        ? t("boardBatchTrimmed", { limit: BOARD_TRIAL_LIMIT, accepted: accepted.length, skipped })
+        : t("retailCsvImported", { count: accepted.length }));
     } catch (err) {
       console.error(err);
       toast("error", t("retailCsvError"));
@@ -226,7 +253,7 @@ export default function RetailWorkspace() {
       toast("info", t("retailAmountRequired"));
       return;
     }
-    if (trialFull(expenses.length) && !isBoardSubscribed("retail")) {
+    if (trialFull(trialUsed) && !hasBoardAccess) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
     }
@@ -235,7 +262,6 @@ export default function RetailWorkspace() {
       { id: newRetailId(), date: exDate, category: exCategory, payMethod: exPay, amount, vendor: exVendor.trim(), note: exNote.trim(), taxRate: exTaxRate, createdAt: Date.now() },
     ]);
     setModal(false);
-    toast("success", t("retailSaved"));
   };
 
   const deleteExpense = (id: string) => {
@@ -252,6 +278,10 @@ export default function RetailWorkspace() {
     [expenses]
   );
   const restoreItem = (id: string) => {
+    if (trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, deletedAt: undefined } : e)));
     toast("success", t("recycleRestored"));
   };
@@ -295,13 +325,16 @@ export default function RetailWorkspace() {
       toast("info", t("retailAmountRequired"));
       return;
     }
+    if (trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     setRevenues((prev) => [
       ...prev,
       { id: newRetailId(), date: rvDate, amount, customer: rvCustomer.trim(), note: rvNote.trim(), createdAt: Date.now() },
     ]);
     setSalesModal(false);
     setRvAmount(""); setRvCustomer(""); setRvNote("");
-    toast("success", t("retailSaved"));
   };
   const deleteRevenue = (id: string) => {
     setRevenues((prev) => prev.map((r) => (r.id === id ? { ...r, deletedAt: Date.now() } : r)));
@@ -344,7 +377,8 @@ export default function RetailWorkspace() {
         </div>
       </div>
 
-      <BetaTrialBanner boardId="retail" count={expenses.length} />
+      <BoardSaveStatus statuses={Object.values(persistStatuses)} onRetry={retryFailedSaves} />
+      <BetaTrialBanner boardId="retail" count={trialUsed} />
 
       <OnboardStrip boardId="retail" title={t("retailOnboardTitle")} steps={[t("retailAddExpense"), t("retailAddSale"), t("retailSummary")]} />
 

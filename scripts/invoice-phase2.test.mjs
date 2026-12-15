@@ -79,7 +79,11 @@ import {
   buildDuplicateMap,
   buildLedgerRows,
   findDuplicateCandidates,
+  mergeDuplicateItems,
+  previewDuplicateMerge,
+  resolveDuplicateDecision,
   itemQualityStats,
+  shouldOfferAccurateRetry,
   ledgerCsv,
   ledgerCsvWithClient,
   monthlyCloseCsv,
@@ -964,6 +968,113 @@ test("ledger duplicate detection finds same number and same amount", () => {
   assert.equal(findDuplicateCandidates(b, [queued]).length, 0);
 });
 
+test("duplicate decisions suppress only the exact document and reason pair", () => {
+  const base = makeItem().fields;
+  const first = makeItem({ id: "first", status: "confirmed", fields: { ...base, issuer: "A社", invoiceNumber: "INV-001", total: "11000", issueDate: "2026-08-01" } });
+  const second = makeItem({ id: "second", fields: { ...base, issuer: "A社", invoiceNumber: "INV-001", total: "11000", issueDate: "2026-08-02" } });
+  const third = makeItem({ id: "third", fields: { ...base, issuer: "A社", invoiceNumber: "INV-001", total: "11000", issueDate: "2026-08-03" } });
+
+  const resolved = resolveDuplicateDecision(
+    [first, second, third],
+    "second",
+    "first",
+    "number",
+    "distinct",
+    { resolvedAt: "2026-08-10T00:00:00.000Z", resolvedBy: "経理担当" }
+  );
+  const secondMatches = findDuplicateCandidates(resolved[1], resolved);
+  assert.equal(secondMatches.some((match) => match.itemId === "first" && match.reason === "number"), false);
+  assert.equal(secondMatches.some((match) => match.itemId === "third" && match.reason === "number"), true);
+  assert.equal(findDuplicateCandidates(resolved[0], resolved).some((match) => match.itemId === "second"), false);
+  assert.equal(resolved[1].duplicateDecisions[0].kind, "distinct");
+  assert.equal(resolved[1].duplicateDecisions[0].resolvedBy, "経理担当");
+  assert.equal(resolved[0].duplicateDecisions[0].matchedItemId, "second");
+});
+
+test("ignoring a duplicate warning persists across the duplicate map rebuild", () => {
+  const base = makeItem().fields;
+  const matched = makeItem({ id: "matched", status: "confirmed", fields: { ...base, issuer: "A社", invoiceNumber: "INV-9", total: "9000", issueDate: "2026-08-01" } });
+  const source = makeItem({ id: "source", fields: { ...base, issuer: "A社", invoiceNumber: "INV-9", total: "9000", issueDate: "2026-08-02" } });
+  const resolved = resolveDuplicateDecision([matched, source], "source", "matched", "number", "ignored", {
+    resolvedAt: "2026-08-10T00:00:00.000Z",
+  });
+  const restored = JSON.parse(JSON.stringify(resolved));
+  assert.deepEqual(buildDuplicateMap(restored), {});
+  assert.equal(restored[1].duplicateDecisions[0].kind, "ignored");
+});
+
+test("merging duplicates keeps the confirmed document and fills only missing fields", () => {
+  const base = makeItem().fields;
+  const canonical = makeItem({
+    id: "canonical",
+    status: "confirmed",
+    createdAt: "2026-08-01T00:00:00.000Z",
+    fields: { ...base, issuer: "A社", invoiceNumber: "INV-5", total: "15000", issueDate: "2026-08-01", category: "外注費", notes: "", registrationNumber: "" },
+  });
+  const duplicate = makeItem({
+    id: "duplicate",
+    status: "review",
+    createdAt: "2026-08-02T00:00:00.000Z",
+    fields: { ...base, issuer: "A社", invoiceNumber: "INV-5", total: "15000", issueDate: "2026-08-02", category: "雑費", notes: "原本はPDF", registrationNumber: "T1234567890123" },
+  });
+  const result = mergeDuplicateItems([duplicate, canonical], "duplicate", "canonical", "number", {
+    resolvedAt: "2026-08-10T00:00:00.000Z",
+    resolvedBy: "経理担当",
+  });
+  const preview = previewDuplicateMerge(canonical, duplicate);
+  assert.ok(result);
+  assert.ok(preview);
+  assert.deepEqual(preview.filledFields.sort(), ["notes", "registrationNumber"]);
+  assert.ok(preview.conflictingFields.includes("category"));
+  assert.ok(preview.conflictingFields.includes("issueDate"));
+  assert.equal(result.canonicalId, "canonical");
+  assert.equal(result.mergedId, "duplicate");
+  assert.deepEqual(result.filledFields.sort(), ["notes", "registrationNumber"]);
+  const mergedCanonical = result.items.find((item) => item.id === "canonical");
+  const archived = result.items.find((item) => item.id === "duplicate");
+  assert.equal(mergedCanonical.fields.category, "外注費");
+  assert.equal(mergedCanonical.fields.notes, "原本はPDF");
+  assert.equal(mergedCanonical.fields.registrationNumber, "T1234567890123");
+  assert.equal(archived.deletedAt, "2026-08-10T00:00:00.000Z");
+  assert.equal(archived.mergedIntoId, "canonical");
+  assert.deepEqual(buildDuplicateMap(result.items.filter((item) => !item.deletedAt)), {});
+});
+
+test("merged duplicate decisions preserve the audit-ready archive record through backup", () => {
+  const base = makeItem().fields;
+  const item = makeItem({
+    id: "merged",
+    deletedAt: "2026-08-10T00:00:00.000Z",
+    mergedIntoId: "canonical",
+    mergedAt: "2026-08-10T00:00:00.000Z",
+    duplicateDecisions: [{
+      kind: "merged",
+      matchedItemId: "canonical",
+      reason: "number",
+      resolvedAt: "2026-08-10T00:00:00.000Z",
+      resolvedBy: "経理担当",
+      filledFields: ["notes"],
+    }],
+    fields: { ...base },
+  });
+  const backup = {
+    schemaVersion: 1,
+    exportedAt: "2026-08-11T00:00:00.000Z",
+    clients: [{ id: "client-1", name: "顧客A" }],
+    batches: [],
+    items: [item],
+    templates: [],
+    corrections: [],
+    issuerMaster: [],
+    customCategories: {},
+  };
+  const restored = parseBackup(serializeBackup(backup));
+  const sanitized = sanitizeBackup(restored);
+  const roundTripped = sanitized.items[0];
+  assert.equal(roundTripped.mergedIntoId, "canonical");
+  assert.deepEqual(roundTripped.duplicateDecisions, item.duplicateDecisions);
+});
+
 test("ledger rows sort, flag duplicates, and export CSV", () => {
   const base = makeItem().fields;
   const items = [
@@ -1022,6 +1133,13 @@ test("item quality stats report average and low confidence", () => {
   assert.equal(stats.lowCount, 1);
   assert.equal(itemQualityStats({}).avg, 0);
   assert.equal(itemQualityStats({}).lowCount, 0);
+});
+
+test("accurate OCR retry is offered only for quality-flagged fast results", () => {
+  assert.equal(shouldOfferAccurateRetry({ ocrEngine: "fast", qualityHint: "" }, 90), false);
+  assert.equal(shouldOfferAccurateRetry({ ocrEngine: "fast", qualityHint: "" }, 70), true);
+  assert.equal(shouldOfferAccurateRetry({ ocrEngine: undefined, qualityHint: "画像が暗い" }, 90), true);
+  assert.equal(shouldOfferAccurateRetry({ ocrEngine: "accurate", qualityHint: "画像が暗い" }, 70), false);
 });
 
 test("category master adds, removes, and merges custom categories", () => {

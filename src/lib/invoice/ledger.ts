@@ -1,9 +1,31 @@
-import type { InvoiceDocType, InvoiceFieldKey, InvoiceItem, InvoiceTemplate } from "./types";
+import type {
+  InvoiceDocType,
+  InvoiceDuplicateDecision,
+  InvoiceDuplicateDecisionKind,
+  InvoiceDuplicateReason,
+  InvoiceFieldKey,
+  InvoiceItem,
+  InvoiceTemplate,
+} from "./types";
 
 export interface DuplicateMatch {
   itemId: string;
-  reason: "number" | "amount";
+  reason: InvoiceDuplicateReason;
   matchedDate: string;
+}
+
+export interface DuplicateMergeResult {
+  items: InvoiceItem[];
+  canonicalId: string;
+  mergedId: string;
+  filledFields: InvoiceFieldKey[];
+}
+
+export interface DuplicateMergePreview {
+  canonicalId: string;
+  duplicateId: string;
+  filledFields: InvoiceFieldKey[];
+  conflictingFields: InvoiceFieldKey[];
 }
 
 export interface LedgerRow {
@@ -80,6 +102,46 @@ export function itemQualityStats(confidence: Record<InvoiceFieldKey, number>): {
   return { avg, lowCount };
 }
 
+export function shouldOfferAccurateRetry(
+  item: Pick<InvoiceItem, "ocrEngine" | "qualityHint">,
+  avgConfidence: number
+): boolean {
+  if (item.ocrEngine === "accurate") return false;
+  return Boolean(item.qualityHint) || (avgConfidence > 0 && avgConfidence < LOW_CONFIDENCE_THRESHOLD);
+}
+
+export function resolveItemQualityNotice(
+  item: Pick<InvoiceItem, "qualityHint">,
+  avgConfidence: number,
+  labels: { lowQuality: string; lowConfidence: string; lowConfidenceHint: string }
+): { label: string; hint: string } {
+  const lowConfidence = (avgConfidence > 0 && avgConfidence < LOW_CONFIDENCE_THRESHOLD) ||
+    item.qualityHint === labels.lowConfidenceHint;
+  const hasImageWarning = Boolean(item.qualityHint && item.qualityHint !== labels.lowConfidenceHint);
+  const reasons = [item.qualityHint, lowConfidence ? labels.lowConfidenceHint : ""]
+    .filter((reason, index, all): reason is string => Boolean(reason) && all.indexOf(reason) === index);
+  const labelsToShow = [
+    hasImageWarning ? labels.lowQuality : "",
+    lowConfidence ? labels.lowConfidence : "",
+  ].filter(Boolean);
+  return { label: labelsToShow.join("・"), hint: reasons.join("\n") };
+}
+
+function decisionCovers(
+  item: InvoiceItem,
+  matchedItemId: string,
+  reason: InvoiceDuplicateReason
+): boolean {
+  return Boolean(item.duplicateDecisions?.some(
+    (decision) => decision.matchedItemId === matchedItemId && decision.reason === reason
+  ));
+}
+
+export function isDuplicateSuppressed(item: InvoiceItem, match: DuplicateMatch, other?: InvoiceItem): boolean {
+  return decisionCovers(item, match.itemId, match.reason)
+    || Boolean(other && decisionCovers(other, item.id, match.reason));
+}
+
 export function findDuplicateCandidates(item: InvoiceItem, history: InvoiceItem[]): DuplicateMatch[] {
   const matches: DuplicateMatch[] = [];
   const issuer = normalizeKeyValue(item.fields.issuer);
@@ -113,7 +175,7 @@ export function findDuplicateCandidates(item: InvoiceItem, history: InvoiceItem[
       reason = "amount";
     }
 
-    if (reason) {
+    if (reason && !isDuplicateSuppressed(item, { itemId: other.id, reason, matchedDate: "" }, other)) {
       matches.push({ itemId: other.id, reason, matchedDate: other.fields.issueDate || "" });
     }
   }
@@ -128,6 +190,164 @@ export function buildDuplicateMap(items: InvoiceItem[]): Record<string, Duplicat
     if (matches.length) map[item.id] = matches;
   }
   return map;
+}
+
+function upsertDuplicateDecision(
+  item: InvoiceItem,
+  decision: InvoiceDuplicateDecision
+): InvoiceItem {
+  const decisions = (item.duplicateDecisions || []).filter(
+    (entry) => !(entry.matchedItemId === decision.matchedItemId && entry.reason === decision.reason)
+  );
+  return { ...item, duplicateDecisions: [...decisions, decision] };
+}
+
+export function resolveDuplicateDecision(
+  items: InvoiceItem[],
+  sourceId: string,
+  matchedItemId: string,
+  reason: InvoiceDuplicateReason,
+  kind: Exclude<InvoiceDuplicateDecisionKind, "merged">,
+  options: { resolvedAt?: string; resolvedBy?: string } = {}
+): InvoiceItem[] {
+  const source = items.find((item) => item.id === sourceId);
+  const matched = items.find((item) => item.id === matchedItemId);
+  if (!source || !matched) return items;
+  const resolvedAt = options.resolvedAt || new Date().toISOString();
+  const base = { kind, reason, resolvedAt, resolvedBy: options.resolvedBy };
+  return items.map((item) => {
+    if (item.id === sourceId) {
+      return upsertDuplicateDecision(item, { ...base, matchedItemId });
+    }
+    if (item.id === matchedItemId) {
+      return upsertDuplicateDecision(item, { ...base, matchedItemId: sourceId });
+    }
+    return item;
+  });
+}
+
+function isEmptyField(value: string): boolean {
+  return !String(value || "").trim();
+}
+
+function chooseCanonical(source: InvoiceItem, matched: InvoiceItem): [InvoiceItem, InvoiceItem] {
+  if (source.status === "confirmed" && matched.status !== "confirmed") return [source, matched];
+  if (matched.status === "confirmed" && source.status !== "confirmed") return [matched, source];
+  const sourceDate = source.createdAt || source.fields.issueDate || "";
+  const matchedDate = matched.createdAt || matched.fields.issueDate || "";
+  return sourceDate <= matchedDate ? [source, matched] : [matched, source];
+}
+
+export function previewDuplicateMerge(
+  source: InvoiceItem,
+  matched: InvoiceItem
+): DuplicateMergePreview | null {
+  if (source.deletedAt || matched.deletedAt) return null;
+  const [canonical, duplicate] = chooseCanonical(source, matched);
+  const filledFields: InvoiceFieldKey[] = [];
+  const conflictingFields: InvoiceFieldKey[] = [];
+  for (const key of Object.keys(canonical.fields) as InvoiceFieldKey[]) {
+    const canonicalValue = String(canonical.fields[key] || "");
+    const duplicateValue = String(duplicate.fields[key] || "");
+    const missing = key === "direction" ? canonicalValue === "unset" : isEmptyField(canonicalValue);
+    if (missing && !isEmptyField(duplicateValue) && duplicateValue !== "unset") {
+      filledFields.push(key);
+    } else if (
+      !missing &&
+      !isEmptyField(duplicateValue) &&
+      duplicateValue !== "unset" &&
+      normalizeKeyValue(canonicalValue) !== normalizeKeyValue(duplicateValue)
+    ) {
+      conflictingFields.push(key);
+    }
+  }
+  return {
+    canonicalId: canonical.id,
+    duplicateId: duplicate.id,
+    filledFields,
+    conflictingFields,
+  };
+}
+
+export function mergeDuplicateItems(
+  items: InvoiceItem[],
+  sourceId: string,
+  matchedItemId: string,
+  reason: InvoiceDuplicateReason,
+  options: { resolvedAt?: string; resolvedBy?: string } = {}
+): DuplicateMergeResult | null {
+  const source = items.find((item) => item.id === sourceId);
+  const matched = items.find((item) => item.id === matchedItemId);
+  if (!source || !matched || source.deletedAt || matched.deletedAt) return null;
+
+  const [canonical, duplicate] = chooseCanonical(source, matched);
+  const fields = { ...canonical.fields };
+  const filledFields: InvoiceFieldKey[] = [];
+  for (const key of Object.keys(fields) as InvoiceFieldKey[]) {
+    if (key === "direction") {
+      if (
+        fields.direction === "unset" &&
+        (duplicate.fields.direction === "income" || duplicate.fields.direction === "expense")
+      ) {
+        fields.direction = duplicate.fields.direction;
+        filledFields.push(key);
+      }
+      continue;
+    }
+    if (key === "docType") {
+      if (fields.docType === "unknown" && duplicate.fields.docType !== "unknown") {
+        fields.docType = duplicate.fields.docType;
+        filledFields.push(key);
+      }
+      continue;
+    }
+    const duplicateValue = duplicate.fields[key];
+    if (isEmptyField(fields[key]) && !isEmptyField(duplicateValue)) {
+      fields[key] = duplicateValue;
+      filledFields.push(key);
+    }
+  }
+  const confidence = { ...canonical.confidence };
+  for (const field of filledFields) {
+    confidence[field] = duplicate.confidence[field] ?? confidence[field] ?? 0;
+  }
+
+  const resolvedAt = options.resolvedAt || new Date().toISOString();
+  const baseDecision = { reason, resolvedAt, resolvedBy: options.resolvedBy };
+  const nextItems = items.map((item) => {
+    if (item.id === canonical.id) {
+      const merged = {
+        ...item,
+        fields,
+        confidence,
+        detailRows: item.detailRows?.length ? item.detailRows : duplicate.detailRows,
+        taxBreakdown: item.taxBreakdown?.length ? item.taxBreakdown : duplicate.taxBreakdown,
+        sourcePositions: item.sourcePositions || duplicate.sourcePositions,
+        templateId: item.templateId || duplicate.templateId,
+      };
+      return upsertDuplicateDecision(merged, {
+        ...baseDecision,
+        kind: "merged",
+        matchedItemId: duplicate.id,
+        filledFields,
+      });
+    }
+    if (item.id === duplicate.id) {
+      const archived = {
+        ...item,
+        deletedAt: item.deletedAt || resolvedAt,
+        mergedIntoId: canonical.id,
+        mergedAt: resolvedAt,
+      };
+      return upsertDuplicateDecision(archived, {
+        ...baseDecision,
+        kind: "merged",
+        matchedItemId: canonical.id,
+      });
+    }
+    return item;
+  });
+  return { items: nextItems, canonicalId: canonical.id, mergedId: duplicate.id, filledFields };
 }
 
 function csvCell(value: string | number): string {

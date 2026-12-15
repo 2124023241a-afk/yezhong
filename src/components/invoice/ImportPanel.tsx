@@ -1,13 +1,28 @@
-﻿import { useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, FileUp, Import, RefreshCw, Upload, XCircle } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, Download, FileUp, Import, RefreshCw, Undo2, Upload, XCircle } from "lucide-react";
 import type { InvoiceT } from "./InvoiceHeader";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
-import { parseInvoiceCsvToItems, validateInvoiceCsv } from "../../lib/invoice/importers";
-import type { ImportValidationResult, ImportedItem } from "../../lib/invoice/importers";
+import {
+  buildImportPreflight,
+  importReportCsv,
+  validateInvoiceCsv,
+} from "../../lib/invoice/importers";
+import type {
+  ExistingImportItem,
+  ImportApplySummary,
+  ImportPreflight,
+  ImportUndoFailure,
+  ImportUndoHandle,
+  ImportUndoResult,
+  ImportValidationResult,
+  ImportedItem,
+} from "../../lib/invoice/importers";
 
 interface Props {
   t: InvoiceT;
-  onImportItems: (items: ImportedItem[]) => void;
+  existingItems: ExistingImportItem[];
+  onImportItems: (items: ImportedItem[], summary: ImportApplySummary) => ImportUndoHandle | null;
+  onUndoImport: (handle: ImportUndoHandle) => ImportUndoResult;
 }
 
 const FORMAT_LABELS: Record<ImportValidationResult["format"], InvoiceI18nKey> = {
@@ -18,19 +33,36 @@ const FORMAT_LABELS: Record<ImportValidationResult["format"], InvoiceI18nKey> = 
   unknown: "importFormatUnknown",
 };
 
-export default function ImportPanel({ t, onImportItems }: Props) {
+const MAX_VISIBLE_ISSUES = 16;
+
+const UNDO_FAILURE_KEYS: Record<ImportUndoFailure, InvoiceI18nKey> = {
+  expired: "importUndoExpired",
+  protected: "importUndoProtected",
+  unavailable: "importUndoUnavailable",
+};
+
+export default function ImportPanel({ t, existingItems, onImportItems, onUndoImport }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState("");
   const [result, setResult] = useState<ImportValidationResult | null>(null);
   const [rawText, setRawText] = useState("");
   const [imported, setImported] = useState(false);
+  const [applied, setApplied] = useState<{ preflight: ImportPreflight; summary: ImportApplySummary } | null>(null);
+  const [undoHandle, setUndoHandle] = useState<ImportUndoHandle | null>(null);
+  const [undoResult, setUndoResult] = useState<ImportUndoResult | null>(null);
   const [error, setError] = useState("");
+
+  const preflight = useMemo(
+    () => (rawText ? buildImportPreflight(rawText, existingItems) : null),
+    [existingItems, rawText]
+  );
 
   const handleFile = (file: File | undefined | null) => {
     if (!file) return;
     setError("");
     setResult(null);
     setImported(false);
+    setApplied(null);
     setFileName(file.name);
     const reader = new FileReader();
     reader.onload = () => {
@@ -50,19 +82,64 @@ export default function ImportPanel({ t, onImportItems }: Props) {
     setResult(null);
     setRawText("");
     setImported(false);
+    setApplied(null);
+    setUndoHandle(null);
+    setUndoResult(null);
     setFileName("");
     if (inputRef.current) inputRef.current.value = "";
   };
 
-  const errors = result?.issues.filter((issue) => issue.severity === "error") ?? [];
+  const globalErrors = result?.issues.filter(
+    (issue) => issue.severity === "error" && issue.row === 0
+  ) ?? [];
   const warnings = result?.issues.filter((issue) => issue.severity === "warning") ?? [];
-  const importable = result && rawText ? parseInvoiceCsvToItems(rawText) : [];
-  const canImport = result !== null && errors.length === 0 && importable.length > 0 && !imported;
+  // 取込後は帳簿が増えて再判定結果が変わるため、実行時の検査結果を保持して表示する。
+  const activePreflight = imported ? (applied?.preflight ?? preflight) : preflight;
+  const importable = activePreflight?.rows ?? [];
+  const existingDuplicates = activePreflight?.duplicates.filter((row) => row.reason === "existing").length ?? 0;
+  const fileDuplicates = activePreflight?.duplicates.filter((row) => row.reason === "file").length ?? 0;
+  const failedRows = activePreflight?.failedRows.length ?? 0;
+  const canImport = result !== null && globalErrors.length === 0 && importable.length > 0 && !imported;
+  const visibleIssues = result
+    ? [...result.issues].sort((a, b) => a.row - b.row).slice(0, MAX_VISIBLE_ISSUES)
+    : [];
+  const hiddenIssueCount = (result?.issues.length ?? 0) - visibleIssues.length;
 
   const doImport = () => {
-    if (!importable.length) return;
-    onImportItems(importable);
+    if (!preflight || !importable.length || globalErrors.length) return;
+    const summary: ImportApplySummary = {
+      imported: importable.length,
+      skipped: preflight.duplicates.length,
+      failed: preflight.failedRows.length,
+    };
+    setApplied({ preflight, summary });
+    const handle = onImportItems(importable.map((row) => row.item), summary);
+    setUndoHandle(handle);
+    setUndoResult(null);
     setImported(true);
+  };
+
+  const undoImport = () => {
+    if (!undoHandle) return;
+    const undo = onUndoImport(undoHandle);
+    setUndoHandle(null);
+    setUndoResult(undo);
+    if (undo.ok) {
+      setImported(false);
+      setApplied(null);
+    }
+  };
+
+  const downloadReport = () => {
+    if (!activePreflight) return;
+    const csv = importReportCsv(activePreflight, true);
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `CSV取込結果-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -88,9 +165,23 @@ export default function ImportPanel({ t, onImportItems }: Props) {
         )}
       </div>
 
+      {undoHandle && !undoResult && (
+        <div className="invoice-import-undo">
+          <button type="button" className="btn-secondary" onClick={undoImport}>
+            <Undo2 size={14} /> {t("importUndo")}
+          </button>
+        </div>
+      )}
+      {undoResult && (
+        <p className={"invoice-import-undo-state " + (undoResult.ok ? "ok" : "error")} role="status">
+          {undoResult.ok ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
+          {undoResult.ok ? t("importUndoDone") : t(UNDO_FAILURE_KEYS[undoResult.reason])}
+        </p>
+      )}
+
       {error && <p className="invoice-import-error"><AlertTriangle size={14} /> {error}</p>}
 
-      {result && (
+      {result && activePreflight && (
         <div className="invoice-import-result">
           <div className="invoice-import-summary">
             <span><CheckCircle2 size={14} /> {t("importFormat")}: {t(FORMAT_LABELS[result.format])}</span>
@@ -106,19 +197,32 @@ export default function ImportPanel({ t, onImportItems }: Props) {
                 </span>
               </>
             )}
-            <span className={errors.length ? "import-bad" : "import-ok"}>
-              {errors.length ? <XCircle size={14} /> : <CheckCircle2 size={14} />}
-              {errors.length ? `${t("importErrors")}: ${errors.length}` : t("importNoIssues")}
+            <span className={globalErrors.length ? "import-bad" : "import-ok"}>
+              {globalErrors.length ? <XCircle size={14} /> : <CheckCircle2 size={14} />}
+              {globalErrors.length ? `${t("importErrors")}: ${globalErrors.length}` : t("importNoIssues")}
             </span>
+            {existingDuplicates > 0 && (
+              <span className="import-warn">{t("importSkippedExisting", { count: existingDuplicates })}</span>
+            )}
+            {fileDuplicates > 0 && (
+              <span className="import-warn">{t("importSkippedFile", { count: fileDuplicates })}</span>
+            )}
+            {failedRows > 0 && (
+              <span className="import-bad"><XCircle size={14} /> {t("importFailedRows", { count: failedRows })}</span>
+            )}
             {warnings.length > 0 && (
               <span className="import-warn"><AlertTriangle size={14} /> {t("importWarnings")}: {warnings.length}</span>
             )}
           </div>
 
-          {result.issues.length > 0 && (
+          {globalErrors.length > 0 && (
+            <p className="invoice-import-error"><XCircle size={14} /> {t("importGlobalBlocked")}</p>
+          )}
+
+          {visibleIssues.length > 0 && (
             <ul className="invoice-import-issues">
-              {result.issues.map((issue, index) => (
-                <li key={index} className={`issue-${issue.severity}`}>
+              {visibleIssues.map((issue, index) => (
+                <li key={`${issue.row}-${issue.field || ""}-${index}`} className={`issue-${issue.severity}`}>
                   {issue.severity === "error" ? <XCircle size={14} /> : <AlertTriangle size={14} />}
                   <span>{issue.row > 0 ? t("importRowLabel", { row: issue.row }) : ""}</span>
                   {issue.field ? <strong>{issue.field}:</strong> : null}
@@ -127,11 +231,17 @@ export default function ImportPanel({ t, onImportItems }: Props) {
               ))}
             </ul>
           )}
+          {hiddenIssueCount > 0 && (
+            <p className="invoice-import-more">{t("importMoreIssues", { count: hiddenIssueCount })}</p>
+          )}
 
-          {importable.length > 0 && (
+          {importable.length > 0 && !imported && (
             <p className="invoice-import-ready">
               <CheckCircle2 size={14} /> {t("importReady", { count: importable.length })}
             </p>
+          )}
+          {failedRows > 0 && !imported && (
+            <p className="invoice-import-note"><AlertTriangle size={14} /> {t("importPartialHint")}</p>
           )}
 
           {canImport && (
@@ -140,7 +250,19 @@ export default function ImportPanel({ t, onImportItems }: Props) {
             </button>
           )}
           {imported && (
-            <p className="invoice-import-ok-msg"><CheckCircle2 size={14} /> {t("importDone")}</p>
+            <div className="invoice-import-complete">
+              <p className="invoice-import-ok-msg">
+                <CheckCircle2 size={14} />
+                {t("importDoneWithSummary", {
+                  imported: importable.length,
+                  skipped: applied?.summary.skipped ?? activePreflight.duplicates.length,
+                  failed: applied?.summary.failed ?? activePreflight.failedRows.length,
+                })}
+              </p>
+              <button className="btn-secondary" onClick={downloadReport}>
+                <Download size={14} /> {t("importReportDownload")}
+              </button>
+            </div>
           )}
         </div>
       )}

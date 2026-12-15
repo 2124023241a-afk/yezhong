@@ -112,7 +112,7 @@ test("監査イベントに操作者が記録され、検証も通る", async ()
     operator: "山田 太郎（経理部）",
     operatorRole: "admin",
   });
-  assert.equal(stamped.audit.version, 3);
+  assert.equal(stamped.audit.version, 4);
   assert.equal(stamped.audit.operator, "山田 太郎（経理部）");
   assert.equal(stamped.audit.operatorRole, "admin");
   assert.equal((await verifyItemAudit(stamped)).valid, true);

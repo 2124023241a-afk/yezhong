@@ -1,11 +1,18 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { validateOcrAssets } = require("./ocr-assets.cjs");
+const { loadDotEnv } = require("./check-env.cjs");
 
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
-const SITE_URL = (process.env.VITE_SITE_URL || "").replace(/\/+$/, "");
+// `npm run build` resolves these from `.env` when the shell does not define
+// them, so the verification has to read the same source.
+const dotEnv = loadDotEnv();
+const SITE_URL = (process.env.VITE_SITE_URL || dotEnv.VITE_SITE_URL || "").replace(/\/+$/, "");
+const SUPPORT_EMAIL = process.env.VITE_SUPPORT_EMAIL || dotEnv.VITE_SUPPORT_EMAIL || "";
 
 const FORBIDDEN = [
+  /YOUR_DOMAIN/,
   /example\.com/i,
   /prod_{2,}x/i,
   /support@example\.[a-z]{2,}/i,
@@ -74,6 +81,8 @@ function isText(file) {
 
 const errors = [];
 
+errors.push(...validateOcrAssets(DIST, "dist"));
+
 for (const rel of REQUIRED) {
   if (!fs.existsSync(path.join(DIST, rel))) {
     errors.push(`missing required file: ${rel}`);
@@ -100,6 +109,14 @@ if (SITE_URL) {
   if (!sitemap.includes(SITE_URL)) {
     errors.push("VITE_SITE_URL was not injected into dist/sitemap.xml");
   }
+}
+
+const securityTxt = fs.readFileSync(path.join(DIST, ".well-known", "security.txt"), "utf8");
+if (SUPPORT_EMAIL && !securityTxt.includes(SUPPORT_EMAIL)) {
+  errors.push("VITE_SUPPORT_EMAIL was not injected into dist/.well-known/security.txt");
+}
+if (/^Contact: mailto:\s*$/m.test(securityTxt)) {
+  errors.push("dist/.well-known/security.txt has an empty Contact address");
 }
 
 // Every asset referenced by index.html (hashed JS/CSS entrypoints) must exist.

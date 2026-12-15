@@ -134,6 +134,58 @@ async function waitForRoute(send, selector, hash = "") {
   throw new Error(`Timed out waiting for route ${hash || "(root)"} and ${selector}`);
 }
 
+async function openInvoiceToolsModal(send, label, selector) {
+  const opened = await evaluate(
+    send,
+    `JSON.stringify((() => {
+      const details = document.querySelector(".invoice-tools");
+      if (details && !details.open) details.querySelector("summary")?.click();
+      const button = [...document.querySelectorAll(".invoice-tools .invoice-payment-bar button")]
+        .find((candidate) => candidate.textContent.includes(${JSON.stringify(label)}));
+      if (!button) return { clicked: false, buttons: [...document.querySelectorAll(".invoice-tools .invoice-payment-bar button")].map((item) => item.textContent.trim()) };
+      button.click();
+      return { clicked: true, label: button.textContent.trim() };
+    })())`
+  );
+  if (!opened.clicked) throw new Error(`Invoice tool button not found: ${label} ${JSON.stringify(opened.buttons)}`);
+  await waitFor(send, selector);
+  await sleep(350);
+  await evaluate(send, `document.querySelector(${JSON.stringify(selector)})?.scrollTo(0,0); window.scrollTo(0,0); "ok"`);
+}
+
+async function closeModal(send, selector) {
+  await evaluate(send, `document.querySelector(${JSON.stringify(selector)})?.querySelector(".cons-modal-close")?.click(); "ok"`);
+  for (let i = 0; i < 20; i++) {
+    const closed = await evaluate(send, `JSON.stringify({ closed: !document.querySelector(${JSON.stringify(selector)}) })`);
+    if (closed.closed) return;
+    await sleep(100);
+  }
+  throw new Error(`Modal did not close: ${selector}`);
+}
+
+async function auditModal(send, selector) {
+  const audit = await evaluate(send, AUDIT_JS(`${selector} *`));
+  const geometry = await evaluate(
+    send,
+    `JSON.stringify((() => {
+      const modal = document.querySelector(${JSON.stringify(selector)});
+      if (!modal) return { present: false };
+      const rect = modal.getBoundingClientRect();
+      const style = getComputedStyle(modal);
+      return {
+        present: true,
+        viewport: [window.innerWidth, window.innerHeight],
+        rect: [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)],
+        horizontalOverflow: modal.scrollWidth - modal.clientWidth,
+        verticalOverflow: modal.scrollHeight - modal.clientHeight,
+        overflowX: style.overflowX,
+        overflowY: style.overflowY
+      };
+    })())`
+  );
+  return { audit, geometry };
+}
+
 const routeHash = (route) => {
   const index = route.indexOf("#");
   return index === -1 ? "" : route.slice(index);
@@ -507,6 +559,30 @@ async function main() {
     await sleep(300);
     await evaluate(send, `document.querySelector(".feedback-modal")?.scrollTo(0,0); window.scrollTo(0,0); "ok"`);
     report["feedback-modal"] = await evaluate(send, AUDIT_JS(".feedback-modal *"));
+
+    for (const viewport of [
+      { name: "desktop", width: 1440, height: 1000, mobile: false },
+      { name: "390", width: 390, height: 844, mobile: true },
+      { name: "360", width: 360, height: 740, mobile: true },
+    ]) {
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: viewport.width,
+        height: viewport.height,
+        deviceScaleFactor: 1,
+        mobile: viewport.mobile,
+      });
+      await send("Page.navigate", { url: `${BASE_URL}/?invoice-seeded=1#/invoice` });
+      await waitFor(send, ".invoice-tools");
+      await sleep(400);
+
+      await openInvoiceToolsModal(send, "全ボードバックアップ", ".backup-modal");
+      report[`backup-modal-${viewport.name}`] = await auditModal(send, ".backup-modal");
+      await closeModal(send, ".backup-modal");
+
+      await openInvoiceToolsModal(send, "同期", ".sync-modal");
+      report[`sync-modal-${viewport.name}`] = await auditModal(send, ".sync-modal");
+      await closeModal(send, ".sync-modal");
+    }
 
     console.log(JSON.stringify(report, null, 2));
     ws.close();

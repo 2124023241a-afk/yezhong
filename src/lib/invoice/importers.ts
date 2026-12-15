@@ -1,5 +1,6 @@
-import type { InvoiceDocType } from "./types";
+import type { InvoiceBatch, InvoiceDocType, InvoiceItem } from "./types";
 import { normalizeKeyValue, PRESET_INVOICE_CATEGORIES } from "./ledger.ts";
+import { csvCell } from "./csv.ts";
 
 export interface ImportIssue {
   row: number;
@@ -17,6 +18,12 @@ export interface ImportValidationResult {
   creditTotal: number;
   balanced: boolean;
   detectedColumns: string[];
+  failedRows: ImportFailedRow[];
+}
+
+export interface ImportFailedRow {
+  row: number;
+  messages: string[];
 }
 
 const FREE_HEADERS = ["収支区分", "取引日", "決済日", "取引先", "勘定科目", "税区分", "金額", "税額", "備考"] as const;
@@ -186,7 +193,7 @@ function validateRow(rowIdx: number, cells: string[], header: string[], format: 
 export function validateInvoiceCsv(text: string): ImportValidationResult {
   const rows = parseCsvText(text);
   if (!rows.length) {
-    return { format: "unknown", totalRows: 0, parsedRows: 0, issues: [{ row: 0, message: "CSV データが空です", severity: "error" }], debitTotal: 0, creditTotal: 0, balanced: true, detectedColumns: [] };
+    return { format: "unknown", totalRows: 0, parsedRows: 0, issues: [{ row: 0, message: "CSV データが空です", severity: "error" }], debitTotal: 0, creditTotal: 0, balanced: true, detectedColumns: [], failedRows: [] };
   }
   const header = rows[0];
   const format = detectFormat(header);
@@ -195,6 +202,7 @@ export function validateInvoiceCsv(text: string): ImportValidationResult {
   let debitTotal = 0;
   let creditTotal = 0;
   let parsedRows = 0;
+  const failedRows: ImportFailedRow[] = [];
 
   if (format === "generic" || format === "unknown") {
     issues.push({
@@ -209,6 +217,10 @@ export function validateInvoiceCsv(text: string): ImportValidationResult {
     issues.push(...rowIssues);
     const hasError = rowIssues.some((issue) => issue.severity === "error");
     if (!hasError) parsedRows++;
+    else failedRows.push({
+      row: i + 2,
+      messages: rowIssues.filter((issue) => issue.severity === "error").map((issue) => issue.message),
+    });
     debitTotal += debit;
     creditTotal += credit;
   }
@@ -229,6 +241,7 @@ export function validateInvoiceCsv(text: string): ImportValidationResult {
     creditTotal,
     balanced: format !== "moneyforward" && format !== "yayoi" ? true : Math.abs(debitTotal - creditTotal) <= 0.01,
     detectedColumns: header,
+    failedRows,
   };
 }
 
@@ -252,6 +265,115 @@ export interface ImportedItem {
   notes?: string;
 }
 
+export interface ParsedImportRow {
+  row: number;
+  item: ImportedItem;
+}
+
+export interface ImportDuplicate {
+  row: number;
+  item: ImportedItem;
+  reason: "existing" | "file";
+  matchedItemId?: string;
+}
+
+export interface ImportPreflight {
+  rows: ParsedImportRow[];
+  duplicates: ImportDuplicate[];
+  failedRows: ImportFailedRow[];
+}
+
+export interface ImportApplySummary {
+  imported: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface ImportUndoHandle {
+  token: string;
+  itemIds: string[];
+  batchId: string;
+  createdBatch: boolean;
+  importedAt: string;
+}
+
+export type ImportUndoFailure = "expired" | "protected" | "unavailable";
+
+export type ImportUndoResult =
+  | { ok: true }
+  | { ok: false; reason: ImportUndoFailure };
+
+export const IMPORT_UNDO_WINDOW_MS = 30 * 60 * 1000;
+
+export interface ExistingImportItem {
+  id: string;
+  deletedAt?: string;
+  fields: {
+    issuer: string;
+    issueDate: string;
+    category: string;
+    total: string;
+    notes: string;
+  };
+}
+
+function stableJson(value: unknown): string {
+  if (value === null || value === undefined) return "null";
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const entries = Object.keys(record)
+      .sort()
+      .flatMap((key) => record[key] === undefined ? [] : [`${JSON.stringify(key)}:${stableJson(record[key])}`]);
+    return `{${entries.join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+function undoComparable(item: InvoiceItem): string {
+  const copy = { ...item } as Record<string, unknown>;
+  // 監査スタンプは保存のたびに進むため、取消可否の比較から除外する。
+  delete copy.audit;
+  delete copy.auditEvents;
+  return stableJson(copy);
+}
+
+/** 直前の CSV 取込を安全に取り消せるか、現在の帳簿状態と照合する。 */
+export function inspectImportUndo(
+  handle: ImportUndoHandle,
+  importedItems: InvoiceItem[],
+  currentItems: InvoiceItem[],
+  batches: InvoiceBatch[],
+  now = new Date()
+): ImportUndoResult {
+  const importedAt = Date.parse(handle.importedAt);
+  if (!Number.isFinite(importedAt)) return { ok: false, reason: "unavailable" };
+  if (now.getTime() - importedAt > IMPORT_UNDO_WINDOW_MS) {
+    return { ok: false, reason: "expired" };
+  }
+  if (!handle.itemIds.length || new Set(handle.itemIds).size !== handle.itemIds.length) {
+    return { ok: false, reason: "unavailable" };
+  }
+
+  const baselineById = new Map(importedItems.map((item) => [item.id, item]));
+  const currentById = new Map(currentItems.map((item) => [item.id, item]));
+  for (const id of handle.itemIds) {
+    const baseline = baselineById.get(id);
+    const current = currentById.get(id);
+    if (!baseline || !current) return { ok: false, reason: "unavailable" };
+    if (current.deletedAt || current.mergedIntoId || undoComparable(baseline) !== undoComparable(current)) {
+      return { ok: false, reason: "protected" };
+    }
+  }
+
+  const batch = batches.find((candidate) => candidate.id === handle.batchId);
+  if (!batch) return { ok: false, reason: "unavailable" };
+  if (handle.itemIds.some((id) => !batch.itemIds.includes(id))) {
+    return { ok: false, reason: "protected" };
+  }
+  return { ok: true };
+}
+
 function normalizedDate(value: string): string {
   const s = String(value || "").trim();
   const m = s.match(/^(\d{4})[/\-年](\d{1,2})[/\-月](\d{1,2})日?$/);
@@ -267,43 +389,150 @@ function amountString(value: string): string {
   return cleaned;
 }
 
-// Convert validated CSV rows into ledger-ready items. Only rows that passed
-// validation are included, so the dry-run and the actual import stay in sync.
-export function parseInvoiceCsvToItems(text: string): ImportedItem[] {
-  const rows = parseCsvText(text);
-  if (rows.length < 2) return [];
-  const header = rows[0];
-  const format = detectFormat(header);
-  const items: ImportedItem[] = [];
+function rowToImportedItem(cells: string[], header: string[]): ImportedItem {
   const normHeader = header.map((h) => normalizeKeyValue(h));
   const findCol = (needle: string): number => {
     const n = normalizeKeyValue(needle);
     return normHeader.findIndex((h) => h.includes(n) || n.includes(h));
   };
+  const get = (needle: string): string => {
+    const idx = findCol(needle);
+    return idx >= 0 ? (cells[idx] || "") : "";
+  };
+  const docType = docTypeFromRow({
+    "収支区分": get("収支区分"),
+    "方向": get("収支区分"),
+    "金額": get("金額") || get("借方金額") || get("借方金額(円)"),
+  });
+  const amount = get("金額") || get("合計金額") || get("合計") || get("借方金額(円)") || get("貸方金額(円)") || get("借方金額") || get("貸方金額");
+  return {
+    docType,
+    issueDate: normalizedDate(get("取引日") || get("日付")),
+    issuer: get("取引先") || get("摘要") || get("備考") || "",
+    category: get("勘定科目") || get("借方勘定科目") || "",
+    total: amountString(amount),
+    notes: get("備考") || get("摘要") || "",
+  };
+}
+
+// Validation and conversion use the same row decisions so the dry-run and the
+// actual import cannot drift apart.
+export function parseInvoiceCsvRows(text: string): { rows: ParsedImportRow[]; failedRows: ImportFailedRow[] } {
+  const rows = parseCsvText(text);
+  if (rows.length < 2) return { rows: [], failedRows: [] };
+  const header = rows[0];
+  const format = detectFormat(header);
+  const parsed: ParsedImportRow[] = [];
+  const failedRows: ImportFailedRow[] = [];
 
   for (let i = 1; i < rows.length; i++) {
     const cells = rows[i];
-    const { issues } = validateRow(i + 1, cells, header, format);
-    if (issues.some((issue) => issue.severity === "error")) continue;
+    const rowNumber = i + 1;
+    const { issues } = validateRow(rowNumber, cells, header, format);
+    const errors = issues.filter((issue) => issue.severity === "error");
+    if (errors.length) {
+      failedRows.push({ row: rowNumber, messages: errors.map((issue) => issue.message) });
+      continue;
+    }
+    parsed.push({ row: rowNumber, item: rowToImportedItem(cells, header) });
+  }
+  return { rows: parsed, failedRows };
+}
 
-    const get = (needle: string): string => {
-      const idx = findCol(needle);
-      return idx >= 0 ? (cells[idx] || "") : "";
-    };
-    const docType = docTypeFromRow({
-      "収支区分": get("収支区分"),
-      "方向": get("収支区分"),
-      "金額": get("金額") || get("借方金額") || get("借方金額(円)"),
+export function parseInvoiceCsvToItems(text: string): ImportedItem[] {
+  return parseInvoiceCsvRows(text).rows.map((row) => row.item);
+}
+
+function importMatchKey(item: ImportedItem): string {
+  const amount = amountString(item.total).replace(/^(-?)0+(?=\d)/, "$1");
+  return [
+    normalizeKeyValue(item.issueDate),
+    normalizeKeyValue(item.issuer),
+    amount,
+    normalizeKeyValue(item.category),
+  ].join("\u0001");
+}
+
+export function buildImportPreflight(text: string, existingItems: ExistingImportItem[]): ImportPreflight {
+  const parsed = parseInvoiceCsvRows(text);
+  const existingKeys = new Map<string, string>();
+  for (const item of existingItems) {
+    if (item.deletedAt) continue;
+    const key = importMatchKey({
+      docType: "unknown",
+      issueDate: item.fields.issueDate,
+      issuer: item.fields.issuer,
+      category: item.fields.category,
+      total: item.fields.total,
+      notes: item.fields.notes,
     });
-    const amount = get("金額") || get("合計金額") || get("合計") || get("借方金額(円)") || get("貸方金額(円)") || get("借方金額") || get("貸方金額");
-    items.push({
-      docType,
-      issueDate: normalizedDate(get("取引日") || get("日付")),
-      issuer: get("取引先") || get("摘要") || get("備考") || "",
-      category: get("勘定科目") || get("借方勘定科目") || "",
-      total: amountString(amount),
-      notes: get("備考") || get("摘要") || "",
+    if (!existingKeys.has(key)) existingKeys.set(key, item.id);
+  }
+  const seen = new Map<string, number>();
+  const rows: ParsedImportRow[] = [];
+  const duplicates: ImportDuplicate[] = [];
+  for (const row of parsed.rows) {
+    const key = importMatchKey(row.item);
+    const matchedItemId = existingKeys.get(key);
+    if (matchedItemId) {
+      duplicates.push({ row: row.row, item: row.item, reason: "existing", matchedItemId });
+      continue;
+    }
+    if (seen.has(key)) {
+      duplicates.push({ row: row.row, item: row.item, reason: "file" });
+      continue;
+    }
+    seen.set(key, row.row);
+    rows.push(row);
+  }
+  return { rows, duplicates, failedRows: parsed.failedRows };
+}
+
+export function importReportCsv(
+  preflight: ImportPreflight,
+  imported: boolean
+): string {
+  const header = ["状態", "行", "取引日", "取引先", "金額", "勘定科目", "理由"];
+  const entries: Array<{
+    row: number;
+    status: string;
+    item?: ImportedItem;
+    reason?: string;
+  }> = [];
+  for (const row of preflight.rows) {
+    entries.push({
+      row: row.row,
+      status: imported ? "取込済み" : "取込対象",
+      item: row.item,
     });
   }
-  return items;
+  for (const duplicate of preflight.duplicates) {
+    entries.push({
+      row: duplicate.row,
+      status: "スキップ",
+      item: duplicate.item,
+      reason: duplicate.reason === "file" ? "CSV内の重複" : "既存の帳簿と重複",
+    });
+  }
+  for (const row of preflight.failedRows) {
+    entries.push({
+      row: row.row,
+      status: "エラー",
+      reason: row.messages.join(" / "),
+    });
+  }
+  entries.sort((a, b) => a.row - b.row);
+  const lines = [header.map(csvCell).join(",")];
+  for (const entry of entries) {
+    lines.push([
+      entry.status,
+      entry.row,
+      entry.item?.issueDate || "",
+      entry.item?.issuer || "",
+      entry.item?.total || "",
+      entry.item?.category || "",
+      entry.reason || "",
+    ].map(csvCell).join(","));
+  }
+  return lines.join("\n");
 }

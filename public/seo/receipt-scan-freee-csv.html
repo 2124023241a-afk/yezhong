@@ -5,16 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="index,follow" />
     <title>領収書スキャン freee CSV｜アップロード不要で経費をデータ化</title>
-    <meta name="description" content="撮影した領収書をブラウザ内のOCRで読み取り、freeeインポート用CSVを作成。仕訳形式で書き出し、ファイルは端末から出ません。電子帳簿保存法対応パックも利用可能。" />
+    <meta name="description" content="撮影した領収書をブラウザ内のOCRで読み取り、freeeインポート用CSVを作成。標準OCRは本製品のサーバーへ送信しません。電子帳簿保存法対応パックも利用可能。" />
     <link rel="canonical" href="%SITE_URL%/seo/receipt-scan-freee-csv.html" />
     <meta property="og:title" content="領収書スキャン freee CSV｜アップロード不要で経費をデータ化" />
-    <meta property="og:description" content="撮影した領収書をブラウザ内のOCRで読み取り、freeeインポート用CSVを作成。仕訳形式で書き出し、ファイルは端末から出ません。" />
+    <meta property="og:description" content="撮影した領収書をブラウザ内のOCRで読み取り、freeeインポート用CSVを作成。標準OCRは本製品のサーバーへ送信しません。" />
     <meta property="og:url" content="%SITE_URL%/seo/receipt-scan-freee-csv.html" />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="%SITE_URL%/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="領収書スキャン freee CSV｜アップロード不要で経費をデータ化" />
-    <meta name="twitter:description" content="撮影した領収書をブラウザ内のOCRで読み取り、freeeインポート用CSVを作成。仕訳形式で書き出し、ファイルは端末から出ません。" />
+    <meta name="twitter:description" content="撮影した領収書をブラウザ内のOCRで読み取り、freeeインポート用CSVを作成。標準OCRは本製品のサーバーへ送信しません。" />
     <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
     <script type="application/ld+json">
     {
@@ -42,7 +42,7 @@
           "name": "領収書の画像はサーバーに送信されますか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "いいえ。OCRはブラウザ内で動作し、領収書の画像と抽出テキストは端末内に留まります。"
+            "text": "この領収書OCRの標準処理では、画像と抽出テキストを本製品のサーバーへ送信しません。AI高精度抽出を有効にした場合は対象画像を、AI月次レポートを実行した場合は集計テキストを、設定したAIサービスへ送信します。"
           }
         },
         {
@@ -126,7 +126,7 @@
       </header>
 
       <h1>領収書をスキャンして freee 用 CSV に</h1>
-      <p class="lead">撮影した領収書をブラウザ内のOCRで読み取り、freeeにインポートできる仕訳形式のCSVを書き出します。ファイルは端末から出ず、クラウドに領収書を送信しません。</p>
+      <p class="lead">撮影した領収書をブラウザ内の標準OCRで読み取り、freeeにインポートできる仕訳形式のCSVを書き出します。原票を本製品のサーバーへ送信しません。</p>
       <a class="cta" href="%SITE_URL%/#/invoice">領収書AIを開く</a>
 
       <section>
@@ -154,7 +154,7 @@
 
       <section>
         <h2>プライバシーとファイルの取り扱い</h2>
-        <p>領収書の画像、OCRテキスト、書き出したCSVはブラウザ内で処理されます。業種AIのサーバーに送信される領収書データはありません。</p>
+        <p>領収書の標準OCR、抽出テキスト、CSV生成はブラウザ内で実行され、原票を本製品のサーバーへ送信しません。AI高精度抽出とAI月次レポートは既定でオフで、設定して操作した場合のみ対象データを設定先へ送信します。</p>
       </section>
 
       <section>
@@ -169,7 +169,7 @@
         </div>
         <div class="faq-item">
           <strong>領収書の画像はサーバーに送信されますか？</strong>
-          <p>いいえ。OCRはブラウザ内で動作し、領収書の画像と抽出テキストは端末内に留まります。</p>
+          <p>この領収書OCRの標準処理では送信しません。AI高精度抽出を有効にした場合は対象画像を、AI月次レポートを実行した場合は集計テキストを、設定したAIサービスへ送信します。</p>
         </div>
         <div class="faq-item">
           <strong>電子帳簿保存法の対応パックはありますか？</strong>

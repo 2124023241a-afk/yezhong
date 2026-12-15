@@ -1,4 +1,4 @@
-// 自托管 API 連携: 全ボードデータを自前サーバー（server-api.cjs）へ送信し、
+// セルフホストAPI連携: 全ボードデータを利用者のサーバー（server-api.cjs）へ送信し、
 // 取引先・会計システム・BI 向けに CSV を公開する。
 
 import { collectAllBackup } from "./backupAll";
@@ -39,7 +39,7 @@ function base(url: string): string {
 
 export async function pushApiSync(cfg: ApiSyncConfig): Promise<void> {
   // API 同期はデータ分析・CSV 公開用の軽量データ。原票 base64 は含めない。
-  const data = await collectAllBackup({ includeSourceDocuments: false });
+  const data = await collectAllBackup({ includeSourceDocuments: false, includeExtendedBoardData: false });
   const res = await fetch(base(cfg.url) + "/api/sync", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-Token": cfg.token },
@@ -60,7 +60,7 @@ export interface BankRowDto {
   name?: string;
 }
 
-// 自托管サーバーに登録された銀行明細（Moneytree LINK 等の代理取込）を取得する。
+// セルフホストサーバーに登録された銀行明細（Moneytree LINK 等の代理取込）を取得する。
 export async function fetchBankRowsFromApi(cfg: ApiSyncConfig): Promise<BankRowDto[]> {
   const res = await fetch(base(cfg.url) + "/api/bank/latest", { headers: { "X-API-Token": cfg.token } });
   if (!res.ok) throw new Error(`銀行データ取得に失敗 (${res.status})`);
