@@ -5,21 +5,17 @@ import { exportImportGuidePdf } from "../lib/invoice/ebunsho";
 import type { Plan } from "../config/billing";
 import { OFFICE_MODULES } from "../config/modules";
 import { BOARDS, BOARD_DISCOUNTS, BOARD_TRIAL_LIMIT, isBoardOpen, type BoardConfig } from "../config/boards";
-import { isBoardSubscribed } from "../lib/subscriptions";
 import { useToast } from "./useToast";
 import LicenseManager from "./LicenseManager";
 import ProposalModal from "./ProposalModal";
 import { useAppLocale } from "./useAppLocale";
+import { useBilling } from "./BillingContext";
 import { trackEvent } from "../lib/analytics";
 
 interface Props {
   isPro: boolean;
   isTrial: boolean;
   isTokenUser: boolean;
-  tokenBalance: number;
-  trialEndsAt: string | null;
-  remaining: number;
-  limit: number;
   onActivatePro: () => void;
   onOpenBoard?: (board: BoardConfig) => void;
   checkoutSuccess?: boolean;
@@ -35,11 +31,11 @@ const COMPARISON_JA: [string, string, string][] = [
 ];
 
 const PRIVACY_JA: [string, string, string][] = [
-  ["ファイルの保存先", "端末内のみ", "サーバーに送信"],
-  ["アップロードの待ち時間", "なし（即時処理）", "アップロード待ち"],
-  ["インターネットが使えない環境", "利用可", "利用不可"],
-  ["外部サービスの障害影響", "なし", "あり"],
-  ["データ保持期間", "端末に残る限り", "サービス側のポリシー次第"],
+  ["ファイルの標準処理", "ブラウザ内で実行", "サーバーへアップロード"],
+  ["アップロードの待ち時間", "標準処理は待ち時間なし", "アップロード待ち"],
+  ["インターネットが使えない環境", "標準処理は利用可", "利用不可"],
+  ["外部サービスの障害影響", "標準処理は受けにくい", "あり"],
+  ["データ保持期間", "端末保存＋任意連携先", "サービス側のポリシー次第"],
 ];
 
 const BOARD_ICONS = {
@@ -75,9 +71,10 @@ function useMediaQuery(query: string) {
 
 
 
-export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance, trialEndsAt, remaining, limit, onActivatePro, onOpenBoard, checkoutSuccess }: Props) {
+export default function PricingPage({ isPro, isTrial, isTokenUser, onActivatePro, onOpenBoard, checkoutSuccess }: Props) {
   const { toast } = useToast();
   const { t } = useAppLocale();
+  const { boardEntitlements } = useBilling();
   const [proposalOpen, setProposalOpen] = useState(false);
   const narrowPlans = useMediaQuery(NARROW_PLANS_QUERY);
   const COMPARISON = COMPARISON_JA;
@@ -104,9 +101,6 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
     toast("info", t("plans") + " チェックアウトが未設定です。公開前に VITE_PAYMENT_* を設定してください。");
   };
 
-  const dateLabel = trialEndsAt
-    ? new Date(trialEndsAt).toLocaleDateString("ja-JP")
-    : "";
   const currentPlans = new Set<string>();
   if (isPro || isTrial) {
     currentPlans.add("pro-monthly");
@@ -196,7 +190,7 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
         </div>
         {board.status === "beta" && (
           <span className="board-trial-chip">
-            {isBoardSubscribed(board.id) ? t("boardSubscribedPlan") : t("boardsTrialChip")}
+            {boardEntitlements.includes(board.id) ? t("boardSubscribedPlan") : t("boardsTrialChip")}
           </span>
         )}
         <ul>
@@ -243,53 +237,31 @@ export default function PricingPage({ isPro, isTrial, isTokenUser, tokenBalance,
             <span className="pricing-kicker"><Crown size={14} /> {t("pricingKicker")}</span>
             <h2>{t("pricingHeadline")}</h2>
             <p>{t("pricingDesc")}</p>
+            <div className="pricing-hero-actions">
+              <button
+                className="btn-primary"
+                type="button"
+                onClick={() => document.getElementById("pricing-plans")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              >
+                <Zap size={15} /> {t("viewPlans")}
+              </button>
+              <button className="cons-btn ghost proposal-btn" type="button" onClick={() => setProposalOpen(true)}>
+                <FileText size={14} /> {t("proposalTitle")}
+              </button>
+            </div>
             <div className="pricing-hero-points">
               <span><ShieldCheck size={14} /> {t("localProcessing")}</span>
               <span><Globe size={14} /> {t("localPointUpload")}</span>
               <span><Table2 size={14} /> {t("localPointNoSend")}</span>
             </div>
             <p className="pricing-roi"><Clock size={14} /> {t("roiCallout")}</p>
-            <button className="cons-btn ghost proposal-btn" onClick={() => setProposalOpen(true)}>
-              <FileText size={14} /> {t("proposalTitle")}
-            </button>
           </div>
           <div className="pricing-hero-side">
-            <div className="pricing-status-card">
-              {isPro ? (
-                <div className="pricing-status-line ok">
-                  <CheckCircle2 size={14} />
-                  <strong>{t("proActiveDevice")}</strong>
-                </div>
-              ) : isTrial ? (
-                <div className="pricing-status-line">
-                  <Sparkles size={14} />
-                  <strong>{dateLabel ? t("trialUntilDate", { date: dateLabel }) : t("proTrialActive")}</strong>
-                </div>
-              ) : isTokenUser ? (
-                <div className="pricing-status-line">
-                  <Zap size={14} />
-                  <strong>{tokenBalance > 0 ? t("tokenLeft", { count: tokenBalance }) : t("tokenPackUsedUp")}</strong>
-                </div>
-              ) : (
-                <div className="pricing-quota">
-                  <div className="pricing-quota-row">
-                    <Zap size={14} />
-                    <strong>{t("freeLeftToday", { done: remaining, limit })}</strong>
-                  </div>
-                  <div className="pricing-quota-track">
-                    <i style={{ width: `${Math.round((Math.min(remaining, limit) / Math.max(limit, 1)) * 100)}%` }} />
-                  </div>
-                </div>
-              )}
-              {!isPro && (
-                <div className="pricing-trial-cta">
-                  <span className="pricing-trial-text"><Sparkles size={14} /> {t("trialBanner")}</span>
-                  {DEMO_PRO_ENABLED && (
-                    <button className="btn-primary" onClick={onActivatePro}>{t("demoActivate")}</button>
-                  )}
-                </div>
-              )}
-            </div>
+            {!isPro && DEMO_PRO_ENABLED && (
+              <button className="pricing-demo-cta" type="button" onClick={onActivatePro}>
+                <Sparkles size={14} /> {t("demoActivate")}
+              </button>
+            )}
             <LicenseManager collapsible />
           </div>
         </div>

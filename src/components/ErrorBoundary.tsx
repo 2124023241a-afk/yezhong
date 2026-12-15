@@ -1,16 +1,9 @@
 ﻿import { Component, type ReactNode } from "react";
 
+import { isRecoverableModuleError } from "../lib/errorRecovery";
+
 interface Props { children: ReactNode; }
 interface State { error: Error | null; }
-
-function isStaleChunkError(e: Error): boolean {
-  const message = e && e.message ? e.message : "";
-  return (
-    message.includes("Failed to fetch dynamically imported module") ||
-    message.includes("Importing a module script failed") ||
-    message.includes("Error loading dynamically imported module")
-  );
-}
 
 function tryAutoRecover(): boolean {
   const KEY = "ft-recover-once";
@@ -40,7 +33,7 @@ export default class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
   static getDerivedStateFromError(e: Error) { return { error: e }; }
   componentDidCatch(error: Error) {
-    if (isStaleChunkError(error)) {
+    if (isRecoverableModuleError(error)) {
       tryAutoRecover();
     }
   }

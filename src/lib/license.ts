@@ -3,7 +3,13 @@
   error?: string;
   instanceId?: string;
   plan?: string;
+  boards?: BoardId[];
+  checked?: boolean;
+  serverStatus?: number;
 }
+
+import type { BoardId } from "../config/boards";
+import { clearBoardEntitlements, normalizeBoardEntitlements } from "./subscriptions.ts";
 
 const KEY_STORAGE = "ft-license-key";
 const INSTANCE_STORAGE = "ft-license-instance";
@@ -15,7 +21,7 @@ const INSTANCE_NAME = "shorui-ai-web";
 const GRACE_MS = 24 * 60 * 60 * 1000;
 import { readSigned, wrapSigned } from "./tamper.ts";
 
-export type LicensePlan = "pro" | "tokens" | "invoice_pro" | "invoice_tokens";
+export type LicensePlan = "pro" | "tokens" | "invoice_pro" | "invoice_tokens" | "board";
 
 export function getStoredLicenseKey(): string | null {
   return localStorage.getItem(KEY_STORAGE);
@@ -27,7 +33,7 @@ export function getStoredInstanceId(): string | null {
 
 export function getStoredLicensePlan(): LicensePlan | null {
   const raw = localStorage.getItem(PLAN_STORAGE);
-  return raw === "tokens" || raw === "pro" || raw === "invoice_pro" || raw === "invoice_tokens"
+  return raw === "tokens" || raw === "pro" || raw === "invoice_pro" || raw === "invoice_tokens" || raw === "board"
     ? (raw as LicensePlan)
     : null;
 }
@@ -74,6 +80,7 @@ export function clearStoredLicense(): void {
   localStorage.removeItem(PLAN_STORAGE);
   localStorage.removeItem(TOKEN_BALANCE_STORAGE);
   localStorage.removeItem(INVOICE_TOKEN_BALANCE_STORAGE);
+  clearBoardEntitlements();
 }
 
 async function callLicense(action: string, body: Record<string, unknown>): Promise<LicenseResult> {
@@ -87,9 +94,16 @@ async function callLicense(action: string, body: Record<string, unknown>): Promi
       | (LicenseResult & { activated?: boolean })
       | null;
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-      return { valid: false, error: "License service returned an invalid response" };
+      return { valid: false, checked: false, error: "License service returned an invalid response" };
     }
-    if (!res.ok) return { valid: false, error: data.error || "License service unavailable" };
+    if (!res.ok) {
+      return {
+        valid: false,
+        checked: true,
+        serverStatus: res.status,
+        error: data.error || "License service unavailable",
+      };
+    }
     const valid = action === "deactivate"
       ? true
       : action === "activate"
@@ -97,12 +111,15 @@ async function callLicense(action: string, body: Record<string, unknown>): Promi
         : !!data.valid;
     return {
       valid,
+      checked: true,
+      serverStatus: res.status,
       error: data.error || (valid ? undefined : "License is not active"),
       instanceId: data.instanceId,
       plan: data.plan,
+      boards: normalizeBoardEntitlements(data.boards),
     };
   } catch {
-    return { valid: false, error: "Network error while checking license" };
+    return { valid: false, checked: false, error: "Network error while checking license" };
   }
 }
 

@@ -57,6 +57,8 @@ Run this once per paid product. The table below keeps the results.
 - [ ] `4507 9900 0000 0044` fails with incorrect CVC.
 - [ ] A key from a product not in `CREEM_PRODUCT_IDS`/`CREEM_TOKEN_PRODUCT_IDS`
       is rejected by the license API.
+- [ ] A board product key unlocks only its mapped board; an unmapped or
+      non-board key does not unlock any board.
 
 ## Cancellation and refund
 
@@ -85,6 +87,7 @@ Fill in the actual outcome and date after each test.
 | Pro Annual | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
 | 50 Conversions | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
 | Lifetime | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
+| Board product (construction) | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
 
 ## Escalation
 
@@ -94,5 +97,8 @@ Fill in the actual outcome and date after each test.
 - If activation is rejected: check product IDs in `CREEM_PRODUCT_IDS` and
   `CREEM_TOKEN_PRODUCT_IDS`, and confirm License Key Management is enabled on
   the product.
+- If a board does not unlock: check its `board=product` entry in
+  `CREEM_BOARD_PRODUCT_IDS` (use `|` for multiple products) and confirm the
+  license response includes the expected `boards` array.
 - If the return URL does not show "お支払いが完了しました": check the product's
   default success URL in Creem.

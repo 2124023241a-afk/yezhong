@@ -1,6 +1,6 @@
 // 監査証跡（SHA-256 ハッシュチェーン）。
-// 各取引（InvoiceItem）の内容変更をハッシュで連鎖させ、改ざん防止の
-// 代替措置（電子帳簿保存法・JIIMA 認証の要件）に対応する。
+// 各取引（InvoiceItem）の内容変更をハッシュで連鎖させ、端末内データの
+// 整合性確認を補助する。時刻保証・第三者認証・法令適合を単独で証明するものではない。
 
 import type { InvoiceAuditEvent, InvoiceItem } from "./types";
 import { csvCell } from "./csv.ts";
@@ -18,19 +18,39 @@ export interface AuditActor {
   operatorRole?: string;
 }
 
-// 監査メタデータ（audit / auditEvents）を除いた「内容」の正規化表現。
-// 監査フィールドを除外することで、監査情報の付与が内容ハッシュに影響しない。
+// v1-v3 の既存チェーンを再現するための旧内容キー。
+// 検証互換性のため計算方法を変更してはいけない。
 export function auditContentKey(item: InvoiceItem): string {
   const { audit: _audit, auditEvents: _events, ...rest } = item;
   return JSON.stringify(rest);
 }
 
-// 内容が同一かどうかを監査メタデータ抜きで判定する。
+// v4 以降の安定内容キー。プレビュー URL やファイルメタデータは端末の状態で
+// 変わるため除外し、原本そのものを示す sourceFileHash は監査対象に残す。
+export function auditStableContentKey(item: InvoiceItem): string {
+  const {
+    audit: _audit,
+    auditEvents: _events,
+    auditBaseline: _baseline,
+    previewDataUrl: _preview,
+    sourceFileSize: _size,
+    sourceFileMime: _mime,
+    ...rest
+  } = item;
+  return JSON.stringify(rest);
+}
+
+// 内容が同一かどうかを監査メタデータと実行時情報を除いて判定する。
 export function auditsContentEqual(a: InvoiceItem, b: InvoiceItem): boolean {
-  return auditContentKey(a) === auditContentKey(b);
+  return auditStableContentKey(a) === auditStableContentKey(b);
 }
 
 async function eventHash(event: InvoiceAuditEvent): Promise<string> {
+  if (event.version === 4) {
+    return sha256(
+      `${event.contentHash}|${event.prevHash}|${event.op}|${event.ts}|${event.operator || ""}|${event.operatorRole || ""}|${event.sourceFileHash || ""}`
+    );
+  }
   if (event.version === 3) {
     return sha256(
       `${event.contentHash}|${event.prevHash}|${event.op}|${event.ts}|${event.operator || ""}|${event.operatorRole || ""}`
@@ -48,6 +68,26 @@ function normalizedEvent(event: InvoiceAuditEvent): InvoiceAuditEvent {
   return event.version ? event : { ...event, version: 1 };
 }
 
+// 旧イベントはプレビュー URL などの実行時情報を含む内容ハッシュを持つ場合がある。
+// 旧イベント自体は書き換えず、読み込み時点の安定内容を移行基準として付ける。
+// 次回の保存で実内容が変わっていれば v4 イベントとして追記される。
+export async function prepareLoadedAuditItem(item: InvoiceItem): Promise<InvoiceItem> {
+  const latest = item.auditEvents?.length ? item.auditEvents.at(-1) : item.audit;
+  if (!latest || latest.version === 4) return item;
+  const contentHash = await sha256(auditStableContentKey(item));
+  if (item.auditBaseline?.eventHash === latest.hash && item.auditBaseline.contentHash === contentHash) {
+    return item;
+  }
+  return {
+    ...item,
+    auditBaseline: {
+      contentHash,
+      eventHash: latest.hash,
+      createdAt: new Date().toISOString(),
+    },
+  };
+}
+
 // 内容が変わっている場合のみ新しいスタンプを付与する。
 // force を指定すると内容が同じでも操作イベントを追記する（復元など内容を変えない操作の記録用）。
 export async function stampItem(
@@ -55,33 +95,46 @@ export async function stampItem(
   op?: string,
   options?: { force?: boolean } & AuditActor,
 ): Promise<InvoiceItem> {
-  const content = auditContentKey(item);
+  const content = auditStableContentKey(item);
   const contentHash = await sha256(content);
-  if (!options?.force && item.audit && item.audit.contentHash === contentHash) {
+  const history = item.auditEvents?.length
+    ? [...item.auditEvents]
+    : item.audit
+      ? [normalizedEvent(item.audit)]
+      : [];
+  const latest = history.at(-1);
+  const legacyContentHash = latest && latest.version !== 4
+    ? await sha256(auditContentKey(item))
+    : "";
+  const baselineUnchanged = !!latest &&
+    latest.version !== 4 &&
+    item.auditBaseline?.eventHash === latest.hash &&
+    item.auditBaseline.contentHash === contentHash;
+  const unchanged = latest?.version === 4
+    ? latest.contentHash === contentHash
+    : !!latest && (latest.contentHash === legacyContentHash || baselineUnchanged);
+  if (!options?.force && item.audit && unchanged) {
     if (!item.auditEvents?.length) {
       const legacy = normalizedEvent(item.audit);
       return { ...item, audit: legacy, auditEvents: [legacy] };
     }
     return item;
   }
-  const history = item.auditEvents?.length
-    ? [...item.auditEvents]
-    : item.audit
-      ? [normalizedEvent(item.audit)]
-      : [];
   const prevHash = history.at(-1)?.hash || "";
   const ts = new Date().toISOString();
   const nextOp = op || (item.audit ? "update" : "create");
   const operator = (options?.operator || "").trim();
   const operatorRole = (options?.operatorRole || "").trim();
-  const hash = await sha256(`${contentHash}|${prevHash}|${nextOp}|${ts}|${operator}|${operatorRole}`);
+  const sourceFileHash = item.sourceFileHash || "";
+  const hash = await sha256(`${contentHash}|${prevHash}|${nextOp}|${ts}|${operator}|${operatorRole}|${sourceFileHash}`);
   const stamp: AuditStamp = {
     hash,
     prevHash,
     contentHash,
     ts,
     op: nextOp,
-    version: 3,
+    version: 4,
+    ...(sourceFileHash ? { sourceFileHash } : {}),
     ...(operator ? { operator } : {}),
     ...(operatorRole ? { operatorRole } : {}),
   };
@@ -119,8 +172,8 @@ export async function verifyItemAudit(item: InvoiceItem): Promise<{ valid: boole
       ? [normalizedEvent(item.audit)]
       : [];
   if (!events.length) return { valid: false, reason: "no-audit" };
-  const content = auditContentKey(item);
-  const contentHash = await sha256(content);
+  const legacyContentHash = await sha256(auditContentKey(item));
+  const stableContentHash = await sha256(auditStableContentKey(item));
   // 履歴は最大 500 件で切り詰めるため、先頭イベントの prevHash を起点に検証する。
   // （切り捨てられた過去分は検証対象外だが、以降の連鎖と内容ハッシュは検証できる）
   let prevHash = events[0].prevHash;
@@ -131,7 +184,12 @@ export async function verifyItemAudit(item: InvoiceItem): Promise<{ valid: boole
     prevHash = event.hash;
   }
   const latest = events[events.length - 1];
-  if (contentHash !== latest.contentHash) return { valid: false, reason: "content-mismatch" };
+  const directContentMatch = stableContentHash === latest.contentHash ||
+    (latest.version !== 4 && legacyContentHash === latest.contentHash);
+  const migratedLegacyMatch = latest.version !== 4 &&
+    item.auditBaseline?.eventHash === latest.hash &&
+    item.auditBaseline.contentHash === stableContentHash;
+  if (!directContentMatch && !migratedLegacyMatch) return { valid: false, reason: "content-mismatch" };
   if (item.audit && item.audit.hash !== latest.hash) return { valid: false, reason: "latest-stamp-mismatch" };
   return { valid: true };
 }
@@ -155,7 +213,7 @@ export function auditRecordOf(item: InvoiceItem): AuditRecord | null {
   const auditEvents = item.auditEvents?.length
     ? item.auditEvents
     : [normalizedEvent(item.audit)];
-  return { content: auditContentKey(item), audit: item.audit, auditEvents };
+  return { content: auditStableContentKey(item), audit: item.audit, auditEvents };
 }
 
 // 保存前: 状態側のアイテム（監査情報が無い・古い）にチェーン末尾を引き継がせる。
@@ -173,12 +231,18 @@ export function applyAuditRecord(item: InvoiceItem, records: AuditRecordMap): In
   const record = records.get(item.id);
   if (!record) return item;
   if (item.audit?.hash === record.audit.hash && item.auditEvents?.length) return item;
-  if (auditContentKey(item) !== record.content) return item;
+  if (auditStableContentKey(item) !== record.content) return item;
   return { ...item, audit: record.audit, auditEvents: record.auditEvents };
 }
 
+export interface AuditIntegrityResult {
+  valid: number;
+  invalid: number;
+  issues: string[];
+}
+
 // 監査チェーンの整合性を一括検証（改ざん・欠損の検出）。
-export async function verifyAuditIntegrity(items: InvoiceItem[]): Promise<{ valid: number; invalid: number; issues: string[] }> {
+export async function verifyAuditIntegrity(items: InvoiceItem[]): Promise<AuditIntegrityResult> {
   const issues: string[] = [];
   let valid = 0;
   let invalid = 0;
@@ -214,12 +278,17 @@ export const AUDIT_OP_LABELS: Record<string, string> = {
   payment: "入金消込",
   reconcile: "明細突合",
   "issuer-master-apply": "取引先マスタ反映",
+  "attach-source": "原票補録",
+  "merge-duplicate": "重複統合",
+  "duplicate-distinct": "重複を別書類として確認",
+  "duplicate-ignore": "重複警告を非表示",
   "backup-restore": "バックアップ復元",
   "board-sync": "ボード間同期",
   "export-csv": "CSV出力",
   "export-excel": "Excel出力",
   "export-pdf": "PDF出力",
   "export-ebunsho": "電子帳簿等保存パック出力",
+  "export-audit-evidence": "監査証跡パッケージ出力",
   print: "印刷",
 };
 

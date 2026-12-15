@@ -1,8 +1,8 @@
 ﻿import { Sparkles, ArrowRight, Lock, CheckCircle2 } from "lucide-react";
 import type { BoardId } from "../config/boards";
 import { BOARD_TRIAL_LIMIT, boardById, trialFull, trialNearLimit } from "../config/boards";
-import { isBoardSubscribed } from "../lib/subscriptions";
 import { useAppLocale } from "./useAppLocale";
+import { useBilling } from "./BillingContext";
 
 interface Props {
   boardId: BoardId;
@@ -14,6 +14,7 @@ interface Props {
 // 継続利用が有効な端末では無制限。
 export default function BetaTrialBanner({ boardId, count }: Props) {
   const { t } = useAppLocale();
+  const { boardEntitlements } = useBilling();
   const board = boardById(boardId);
 
   const goPricing = () => {
@@ -22,7 +23,7 @@ export default function BetaTrialBanner({ boardId, count }: Props) {
 
   if (board.status !== "beta") return null;
 
-  if (isBoardSubscribed(boardId)) {
+  if (boardEntitlements.includes(boardId)) {
     return (
       <div className="beta-banner subscribed">
         <span className="beta-banner-badge"><CheckCircle2 size={14} /> {t("betaSubscribed")}</span>

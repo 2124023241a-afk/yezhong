@@ -22,15 +22,17 @@ import {
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
-import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
-import { isBoardSubscribed } from "../../lib/subscriptions";
+import { BOARD_TRIAL_LIMIT, boardTrialRemaining, countActiveBoardRecords, trialFull } from "../../config/boards";
+import { useBilling } from "../../components/BillingContext";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import BoardSaveStatus from "../../components/BoardSaveStatus";
 import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
 import ModalShell from "../../components/ModalShell";
 import { applyBlackboard } from "../../lib/construction/blackboard";
 import { isHeaderRow, parseBoardCsv, pick, pickNum } from "../../lib/boardCsv";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
+import type { PersistStatus } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 import BoardOcrButton from "../../components/BoardOcrButton";
 import { appendOcrNote, buildOcrAuditNote, mapConstructionCostOcr } from "../../lib/boardOcrMapping";
@@ -78,6 +80,7 @@ interface Props {
 export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const { t } = useAppLocale();
   const { toast } = useToast();
+  const { boardEntitlements } = useBilling();
 
   const [projects, setProjects] = useState<ConstructionProject[]>([]);
   const [photos, setPhotos] = useState<ConstructionPhoto[]>([]);
@@ -86,6 +89,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [inspections, setInspections] = useState<ConstructionInspection[]>([]);
   const [costs, setCosts] = useState<ConstructionCostDocument[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [persistStatuses, setPersistStatuses] = useState<Record<string, PersistStatus>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
 
@@ -151,6 +155,10 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const csvInputRef = useRef<HTMLInputElement>(null);
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
 
+  const updatePersistStatus = useCallback((key: string, status: PersistStatus) => {
+    setPersistStatuses((current) => current[key] === status ? current : { ...current, [key]: status });
+  }, []);
+
   const [phTitle, setPhTitle] = useState("");
   const [phCat, setPhCat] = useState<PhotoCategory>("progress");
   const [phNote, setPhNote] = useState("");
@@ -162,6 +170,12 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   const [lgWorkers, setLgWorkers] = useState("1");
   const [lgMachines, setLgMachines] = useState("");
   const [lgNotes, setLgNotes] = useState("");
+
+  const hasBoardAccess = boardEntitlements.includes("construction");
+  const trialUsed = useMemo(
+    () => countActiveBoardRecords(projects, photos, logs, phases, inspections, costs),
+    [projects, photos, logs, phases, inspections, costs]
+  );
 
   // ---- load ----
   useEffect(() => {
@@ -188,30 +202,39 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
 
   // ---- persist (per-collection debounce + flush on unmount) ----
   const saveProjects = useCallback((p: ConstructionProject[]) => {
-    void saveProjectsAsync(p).catch((err) => console.warn("construction save failed", err));
+    return saveProjectsAsync(p);
   }, []);
   const savePhotos = useCallback((p: ConstructionPhoto[]) => {
-    void savePhotosAsync(p).catch((err) => console.warn("construction photos save failed", err));
+    return savePhotosAsync(p);
   }, []);
   const saveLogs = useCallback((l: ConstructionLog[]) => {
-    void saveLogsAsync(l).catch((err) => console.warn("construction logs save failed", err));
+    return saveLogsAsync(l);
   }, []);
   const savePhases = useCallback((p: ConstructionPhase[]) => {
-    void savePhasesAsync(p).catch((err) => console.warn("construction phases save failed", err));
+    return savePhasesAsync(p);
   }, []);
   const saveInspections = useCallback((i: ConstructionInspection[]) => {
-    void saveInspectionsAsync(i).catch((err) => console.warn("construction inspections save failed", err));
+    return saveInspectionsAsync(i);
   }, []);
   const saveCosts = useCallback((c: ConstructionCostDocument[]) => {
-    void saveCostsAsync(c).catch((err) => console.warn("construction costs save failed", err));
+    return saveCostsAsync(c);
   }, []);
 
-  useDebouncedPersist(loaded, projects, saveProjects);
-  useDebouncedPersist(loaded, photos, savePhotos);
-  useDebouncedPersist(loaded, logs, saveLogs);
-  useDebouncedPersist(loaded, phases, savePhases);
-  useDebouncedPersist(loaded, inspections, saveInspections);
-  useDebouncedPersist(loaded, costs, saveCosts);
+  const retryProjects = useDebouncedPersist(loaded, projects, saveProjects, 120, (status) => updatePersistStatus("projects", status));
+  const retryPhotos = useDebouncedPersist(loaded, photos, savePhotos, 120, (status) => updatePersistStatus("photos", status));
+  const retryLogs = useDebouncedPersist(loaded, logs, saveLogs, 120, (status) => updatePersistStatus("logs", status));
+  const retryPhases = useDebouncedPersist(loaded, phases, savePhases, 120, (status) => updatePersistStatus("phases", status));
+  const retryInspections = useDebouncedPersist(loaded, inspections, saveInspections, 120, (status) => updatePersistStatus("inspections", status));
+  const retryCosts = useDebouncedPersist(loaded, costs, saveCosts, 120, (status) => updatePersistStatus("costs", status));
+
+  const retryFailedSaves = () => {
+    if (persistStatuses.projects === "error") retryProjects();
+    if (persistStatuses.photos === "error") retryPhotos();
+    if (persistStatuses.logs === "error") retryLogs();
+    if (persistStatuses.phases === "error") retryPhases();
+    if (persistStatuses.inspections === "error") retryInspections();
+    if (persistStatuses.costs === "error") retryCosts();
+  };
 
   const selected = useMemo(
     () => projects.find((p) => p.id === selectedId) ?? null,
@@ -278,7 +301,7 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       toast("info", t("consNameRequired"));
       return;
     }
-    if (trialFull(projects.length) && !isBoardSubscribed("construction")) {
+    if (!editProjectId && trialFull(trialUsed) && !hasBoardAccess) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
     }
@@ -290,7 +313,6 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
           ? { ...p, name: pName.trim(), site: pSite.trim(), client: pClient.trim(), start: pStart, end: pEnd, notes: pNotes.trim(), amount: amount || undefined, cost: cost || undefined, status: pStatus }
           : p
       ));
-      toast("success", t("consSaved"));
     } else {
       const id = newProjectId();
       const now = Date.now();
@@ -313,13 +335,21 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   // ---- photo ----
   const addPhotos = async (files: FileList | null) => {
     if (!files || !selectedId || !files.length) return;
+    const candidates = Array.from(files).filter((file) => file.type.startsWith("image/"));
+    if (!candidates.length) return;
+    const available = hasBoardAccess ? candidates.length : boardTrialRemaining(trialUsed);
+    if (!available) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
+    const selectedFiles = candidates.slice(0, available);
+    const skipped = candidates.length - selectedFiles.length;
     setBusy(true);
     try {
       const now = Date.now();
       const added: ConstructionPhoto[] = [];
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        if (!file.type.startsWith("image/")) continue;
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const file = selectedFiles[i];
         const dataUrl = await resizeImage(file);
         added.push({
           id: "cp-" + now + "-" + i + "-" + Math.random().toString(36).slice(2, 6),
@@ -334,7 +364,9 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       }
       if (added.length) {
         setPhotos((prev) => [...prev, ...added]);
-        toast("success", t("consPhotosAdded"));
+        toast("success", skipped
+          ? t("boardBatchTrimmed", { limit: BOARD_TRIAL_LIMIT, accepted: added.length, skipped })
+          : t("consPhotosAdded"));
         setPhTitle(""); setPhNote("");
       }
     } catch (err) {
@@ -363,6 +395,10 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       toast("info", t("consWorkRequired"));
       return;
     }
+    if (trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     const now = Date.now();
     const workers = Math.max(1, Math.min(999, parseInt(lgWorkers, 10) || 1));
     setLogs((prev) => [
@@ -380,7 +416,6 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       },
     ]);
     setLogModal(false);
-    toast("success", t("consSaved"));
   };
   const deleteLog = (id: string) => {
     setLogs((prev) => prev.map((l) => (l.id === id ? { ...l, deletedAt: Date.now() } : l)));
@@ -393,10 +428,13 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       toast("info", t("consPhaseNameRequired"));
       return;
     }
+    if (trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     setPhases((prev) => [...prev, { id: newProjectId(), projectId: selectedId, name: phName.trim(), start: phStart, end: phEnd, done: false, createdAt: Date.now() }]);
     setPhaseModal(false);
     setPhName(""); setPhStart(""); setPhEnd("");
-    toast("success", t("consSaved"));
   };
   const togglePhase = (id: string) => {
     setPhases((prev) => prev.map((p) => (p.id === id ? { ...p, done: !p.done } : p)));
@@ -412,10 +450,13 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       toast("info", t("consInspectionItemRequired"));
       return;
     }
+    if (trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     setInspections((prev) => [...prev, { id: newProjectId(), projectId: selectedId, date: insDate, item: insItem.trim(), result: insResult, note: insNote.trim(), createdAt: Date.now() }]);
     setInsModal(false);
     setInsItem(""); setInsNote(""); setInsResult("ok");
-    toast("success", t("consSaved"));
   };
   const deleteInspection = (id: string) => {
     setInspections((prev) => prev.map((i) => (i.id === id ? { ...i, deletedAt: Date.now() } : i)));
@@ -446,6 +487,10 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
       toast("info", t("consCostRequired"));
       return;
     }
+    if (!editCostId && trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     const values = {
       projectId: selectedId,
       vendor: costVendor.trim(),
@@ -464,7 +509,6 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
     }
     setCostModal(false);
     resetCostForm();
-    toast("success", t("consCostSaved"));
   };
   const deleteCost = (id: string) => {
     setCosts((prev) => prev.map((c) => (c.id === id ? { ...c, deletedAt: Date.now() } : c)));
@@ -510,6 +554,10 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
   }, [projects, photos, logs, costs, t]);
 
   const restoreItem = (id: string) => {
+    if (trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, deletedAt: undefined } : p)));
     setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, deletedAt: undefined } : p)));
     setLogs((prev) => prev.map((l) => (l.id === id ? { ...l, deletedAt: undefined } : l)));
@@ -608,8 +656,16 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
         toast("info", t("consCsvEmpty"));
         return;
       }
-      setProjects((prev) => [...prev, ...added]);
-      toast("success", t("consCsvImported", { count: added.length }));
+      const accepted = hasBoardAccess ? added : added.slice(0, boardTrialRemaining(trialUsed));
+      if (!accepted.length) {
+        toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+        return;
+      }
+      setProjects((prev) => [...prev, ...accepted]);
+      const skipped = added.length - accepted.length;
+      toast("success", skipped
+        ? t("boardBatchTrimmed", { limit: BOARD_TRIAL_LIMIT, accepted: accepted.length, skipped })
+        : t("consCsvImported", { count: accepted.length }));
     } catch (err) {
       console.error(err);
       toast("error", t("consCsvError"));
@@ -686,7 +742,8 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
         </div>
       </div>
 
-      <BetaTrialBanner boardId="construction" count={projects.length + photos.length + logs.length} />
+      <BoardSaveStatus statuses={Object.values(persistStatuses)} onRetry={retryFailedSaves} />
+      <BetaTrialBanner boardId="construction" count={trialUsed} />
 
       <OnboardStrip boardId="construction" title={t("consOnboardTitle")} steps={[t("consNewProject"), t("consAddLog"), t("consCreateInvoice")]} />
 
@@ -827,7 +884,8 @@ export default function ConstructionWorkspace({ onOpenCreator }: Props) {
         </div>
       </div>
 
-      <BetaTrialBanner boardId="construction" count={projects.length + photos.length + logs.length} />
+      <BoardSaveStatus statuses={Object.values(persistStatuses)} onRetry={retryFailedSaves} />
+      <BetaTrialBanner boardId="construction" count={trialUsed} />
 
       <OnboardStrip boardId="construction" title={t("consOnboardTitle")} steps={[t("consNewProject"), t("consAddLog"), t("consCreateInvoice")]} />
 

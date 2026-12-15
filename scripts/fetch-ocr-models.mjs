@@ -1,5 +1,6 @@
 import { mkdirSync, existsSync, writeFileSync, readFileSync, copyFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import ocrAssets from "./ocr-assets.cjs";
 
 // Downloads the PP-OCRv6 small ONNX models (detection + recognition) used by
 // src/lib/ocrPaddle.ts. v6 small outperforms v5_server while staying compact,
@@ -11,9 +12,11 @@ import { join, resolve } from "node:path";
 // Run: node scripts/fetch-ocr-models.mjs
 
 const ROOT = resolve(import.meta.dirname, "..");
+const PUBLIC = join(ROOT, "public");
 const DEST = join(ROOT, "public", "ocr", "paddle-v6");
 const ORT_DEST = join(ROOT, "public", "ocr", "ort");
 const MIRROR = process.env.OCR_MODEL_MIRROR || "https://hf-mirror.com";
+const CHECK_ONLY = process.argv.includes("--check");
 
 const FILES = [
   { url: `${MIRROR}/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/main/inference.onnx`, out: "det.onnx" },
@@ -23,7 +26,12 @@ const FILES = [
 
 async function download(url, out) {
   const target = join(DEST, out);
-  if (existsSync(target)) {
+  const required = ocrAssets.PADDLE_REQUIRED.find((item) => item.rel.endsWith(`/${out}`));
+  const complete =
+    required != null
+      ? ocrAssets.isCompleteOcrAsset(PUBLIC, required.rel, required.minBytes)
+      : existsSync(target) && readFileSync(target).length > 0;
+  if (complete) {
     console.log(`skip (exists): ${out}`);
     return;
   }
@@ -60,22 +68,40 @@ function extractDict() {
 }
 
 async function main() {
-  mkdirSync(DEST, { recursive: true });
-  for (const f of FILES) await download(f.url, f.out);
-  extractDict();
-  console.log(`PaddleOCR v6 models ready in ${DEST}`);
-
-  // Copy the ONNX Runtime Web wasm runtime from node_modules (not committed).
-  mkdirSync(ORT_DEST, { recursive: true });
-  const ortSrc = join(ROOT, "node_modules", "onnxruntime-web", "dist");
-  const variants = ["ort-wasm-simd-threaded.jsep", "ort-wasm-simd-threaded.asyncify", "ort-wasm-simd-threaded"];
-  for (const v of variants) {
-    for (const ext of [".mjs", ".wasm"]) {
-      const from = join(ortSrc, v + ext);
-      if (existsSync(from)) copyFileSync(from, join(ORT_DEST, v + ext));
-    }
+  if (CHECK_ONLY) {
+    const errors = ocrAssets.validateOcrAssets(PUBLIC, "public");
+    if (errors.length) throw new Error("OCR assets are incomplete:\n- " + errors.join("\n- "));
+    console.log("PaddleOCR and ONNX Runtime assets are complete.");
+    return;
   }
-  console.log(`ONNX Runtime wasm copied to ${ORT_DEST}`);
+
+  // A fetch failure must not break a build that already has complete assets
+  // (offline CI, flaky mirrors). Validation below is the source of truth.
+  try {
+    mkdirSync(DEST, { recursive: true });
+    for (const f of FILES) await download(f.url, f.out);
+    extractDict();
+    console.log(`PaddleOCR v6 models ready in ${DEST}`);
+
+    // Copy the ONNX Runtime Web wasm runtime from node_modules (not committed).
+    mkdirSync(ORT_DEST, { recursive: true });
+    const ortSrc = join(ROOT, "node_modules", "onnxruntime-web", "dist");
+    for (const v of ocrAssets.ORT_VARIANTS) {
+      for (const ext of [".mjs", ".wasm"]) {
+        const from = join(ortSrc, v + ext);
+        if (existsSync(from)) copyFileSync(from, join(ORT_DEST, v + ext));
+      }
+    }
+    console.log(`ONNX Runtime wasm copied to ${ORT_DEST}`);
+  } catch (error) {
+    console.warn(`[ocr-assets] fetch step failed: ${error.message}`);
+  }
+
+  const errors = ocrAssets.validateOcrAssets(PUBLIC, "public");
+  if (errors.length) {
+    throw new Error("OCR assets are incomplete after download:\n- " + errors.join("\n- "));
+  }
+  console.log("OCR asset validation passed.");
 }
 
 main().catch((e) => {

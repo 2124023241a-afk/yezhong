@@ -30,14 +30,31 @@ export async function collectSourceDocumentBackups(
   for (const item of items) {
     const file = sourceFiles.get(item.id);
     if (!file) continue;
-    documents.push({
-      itemId: item.id,
-      name: file.name || item.fileName,
-      type: file.type || item.sourceFileMime || "",
-      size: file.size,
-      lastModified: file.lastModified || 0,
-      dataBase64: arrayBufferToBase64(await file.arrayBuffer()),
-    });
+    documents.push(await sourceFileToBackup(item.id, file, item.fileName, item.sourceFileMime));
+  }
+  return documents;
+}
+
+async function sourceFileToBackup(
+  itemId: string,
+  file: File,
+  fallbackName = "",
+  fallbackType = "",
+): Promise<SourceDocumentBackup> {
+  return {
+    itemId,
+    name: file.name || fallbackName,
+    type: file.type || fallbackType,
+    size: file.size,
+    lastModified: file.lastModified || 0,
+    dataBase64: arrayBufferToBase64(await file.arrayBuffer()),
+  };
+}
+
+export async function collectAllSourceDocumentBackups(sourceFiles: Map<string, File>): Promise<SourceDocumentBackup[]> {
+  const documents: SourceDocumentBackup[] = [];
+  for (const [itemId, file] of sourceFiles) {
+    documents.push(await sourceFileToBackup(itemId, file));
   }
   return documents;
 }

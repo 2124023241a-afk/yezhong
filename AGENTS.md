@@ -38,6 +38,7 @@ npm run test:e2e      # headless Edge E2E (invoice workspace)
 npm run test:e2e:tools
 npm run test:e2e:pricing
 npm run test:e2e:create
+npm run test:e2e:data-safety
 npm run test:api      # API smoke tests
 npm run ocr-audit     # OCR worker reuse audit
 npm run ui-audit:deep # layout overflow audit

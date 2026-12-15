@@ -1,8 +1,9 @@
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import JSZip from "jszip";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const PORT = Number(process.env.E2E_PORT || 4180);
@@ -91,6 +92,14 @@ async function waitFor(send, selector) {
   throw new Error(`Timed out waiting for ${selector}: ${JSON.stringify(state)}`);
 }
 
+async function setFileInput(send, selector, filePath) {
+  await send("DOM.enable");
+  const { root } = await send("DOM.getDocument", { depth: -1, pierce: true });
+  const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector });
+  if (!nodeId) throw new Error(`File input not found: ${selector}`);
+  await send("DOM.setFileInputFiles", { nodeId, files: [filePath] });
+}
+
 function scenarioStorage(scenario) {
   const now = new Date().toISOString();
   if (scenario === "template-copy") {
@@ -110,6 +119,49 @@ function scenarioStorage(scenario) {
         { id: "default", name: "テスト企業", industry: "", accountingSoftware: "none", defaultExportFormat: "csv", createdAt: now, updatedAt: now }
       ],
       "ft-pro-usage": { date: "2020-01-01", count: 3, firstUse: Date.now() - 8 * 86400000 },
+    };
+  }
+  if (scenario === "preview-state") {
+    return {
+      "ft-invoice-clients-v1": [
+        { id: "default", name: "テスト企業", industry: "", accountingSoftware: "none", defaultExportFormat: "csv", createdAt: now, updatedAt: now }
+      ],
+      "ft-invoice-batches-v1": [
+        { id: "batch-preview", name: "プレビュー確認", clientId: "default", status: "review", createdAt: now, updatedAt: now, itemIds: ["item-preview"] }
+      ],
+      "ft-invoice-items-v1": [
+        {
+          id: "item-preview",
+          batchId: "batch-preview",
+          clientId: "default",
+          fileName: "preview-missing.png",
+          fileType: "image",
+          status: "review",
+          ocrText: "テスト商事\n合計 1,800",
+          fields: {
+            docType: "invoice",
+            issuer: "テスト商事",
+            invoiceNumber: "",
+            issueDate: "2026-10-01",
+            dueDate: "",
+            subtotal: "",
+            tax: "",
+            total: "1800",
+            registrationNumber: "",
+            paymentMethod: "",
+            bankInfo: "",
+            notes: "",
+            receiptNumber: "",
+            amount: "",
+            taxIncluded: "",
+            itemName: "",
+            category: "",
+            direction: "unset",
+            taxRate: "10%"
+          },
+          confidence: { issuer: 0, total: 88 }
+        }
+      ]
     };
   }
   if (scenario === "source-map") {
@@ -158,6 +210,66 @@ function scenarioStorage(scenario) {
             amount: { x: 0.55, y: 0.7, w: 0.35, h: 0.1 },
             taxIncluded: { x: 0.55, y: 0.82, w: 0.35, h: 0.08 }
           }
+        }
+      ]
+    };
+  }
+  if (scenario === "workflow-actions") {
+    const fields = {
+      docType: "invoice",
+      issuer: "ワークフロー商事",
+      invoiceNumber: "WF-2026-0042",
+      receiptNumber: "",
+      issueDate: "2026-04-05",
+      dueDate: "2026-04-30",
+      subtotal: "20000",
+      tax: "2000",
+      total: "22000",
+      paymentMethod: "振込",
+      bankInfo: "みずほ銀行",
+      notes: "",
+      amount: "22000",
+      taxIncluded: "税込",
+      itemName: "",
+      category: "消耗品費",
+      direction: "expense",
+      taxRate: "10%"
+    };
+    return {
+      "ft-invoice-clients-v1": [
+        { id: "default", name: "テスト企業", industry: "", accountingSoftware: "none", defaultExportFormat: "csv", createdAt: now, updatedAt: now }
+      ],
+      "ft-invoice-batches-v1": [
+        { id: "batch-workflow", name: "重複確認", clientId: "default", status: "review", createdAt: now, updatedAt: now, itemIds: ["dup-canonical", "dup-review"] }
+      ],
+      "ft-invoice-items-v1": [
+        {
+          id: "dup-canonical",
+          batchId: "batch-workflow",
+          clientId: "default",
+          fileName: "workflow-main.pdf",
+          fileType: "pdf",
+          status: "confirmed",
+          ocrText: "ワークフロー商事\n請求書 WF-2026-0042\n合計 22,000",
+          fields: { ...fields, registrationNumber: "" },
+          confidence: { issuer: 95, invoiceNumber: 93, issueDate: 92, total: 91 },
+          createdAt: "2026-10-19T00:00:00.000Z"
+        },
+        {
+          id: "dup-review",
+          batchId: "batch-workflow",
+          clientId: "default",
+          fileName: "workflow-duplicate.pdf",
+          fileType: "pdf",
+          status: "review",
+          ocrText: "ワークフロー商事\n請求書 WF-2026-0042\n合計 22,000",
+          fields: {
+            ...fields,
+            registrationNumber: "T1234567890123",
+            notes: "補完対象の備考"
+          },
+          confidence: { issuer: 88, invoiceNumber: 86, issueDate: 84, total: 83 },
+          createdAt: "2026-10-19T00:01:00.000Z"
         }
       ]
     };
@@ -257,6 +369,7 @@ async function main() {
     { cwd: ROOT, stdio: "ignore", windowsHide: true }
   );
   const profileDir = mkdtempSync(join(tmpdir(), "codex-e2e-invoice-"));
+  const downloadDir = mkdtempSync(join(tmpdir(), "codex-e2e-downloads-"));
   const browserPath = findBrowser();
   const edge = spawn(
     browserPath,
@@ -274,6 +387,11 @@ async function main() {
   try {
     await waitForJson(`${BASE_URL}/`);
     const { ws, send } = await connectCdp();
+    await send("Browser.setDownloadBehavior", {
+      behavior: "allow",
+      downloadPath: downloadDir,
+      eventsEnabled: true,
+    });
     await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await send("Page.navigate", { url: `${BASE_URL}/` });
     await waitFor(send, ".app");
@@ -328,6 +446,40 @@ async function main() {
         });
       })()`
     );
+
+    await resetSite(send, "preview-state");
+    await send("Page.navigate", { url: `${BASE_URL}/?e2e=preview#/invoice` });
+    await waitFor(send, ".invoice-preview");
+    const previewState = await evaluate(
+      send,
+      `JSON.stringify((() => {
+        const empty = document.querySelector(".invoice-preview-unavailable");
+        const noScore = document.querySelector('[data-invoice-field="issueDate"] .invoice-field-label small');
+        const zeroScore = document.querySelector('[data-invoice-field="issuer"] .invoice-field-label small');
+        const score = document.querySelector('[data-invoice-field="total"] .invoice-field-confidence');
+        const noScoreField = document.querySelector('[data-invoice-field="issueDate"]');
+        const zeroScoreField = document.querySelector('[data-invoice-field="issuer"]');
+        return {
+          emptyState: !!empty && empty.getAttribute("role") === "status",
+          fileName: empty?.textContent?.includes("preview-missing.png") === true,
+          unavailableCopy: empty?.textContent?.includes("プレビュー") === true,
+          missingScoreHidden: !noScore,
+          zeroScoreHidden: !zeroScore,
+          missingScoreNeutral: noScoreField?.classList.contains("unscored") === true,
+          zeroScoreNeutral: zeroScoreField?.classList.contains("unscored") === true,
+          positiveScore: score?.textContent?.trim() || null
+        };
+      })())`
+    );
+    const previewStatePassed =
+      previewState.emptyState === true &&
+      previewState.fileName === true &&
+      previewState.unavailableCopy === true &&
+      previewState.missingScoreHidden === true &&
+      previewState.zeroScoreHidden === true &&
+      previewState.missingScoreNeutral === true &&
+      previewState.zeroScoreNeutral === true &&
+      previewState.positiveScore === "88%";
 
     await resetSite(send, "source-map");
     // 操作者（入力者）を設定しておき、監査イベントに記録されることを確認する。
@@ -514,29 +666,47 @@ async function main() {
       })()`,
       true
     );
-    await send("Page.navigate", { url: `${BASE_URL}/?e2e=3b2#/` });
-    await waitFor(send, ".app");
-    await sleep(250);
-    await send("Page.navigate", { url: `${BASE_URL}/?e2e=3b3#/invoice` });
-    await waitFor(send, ".invoice-source-map");
-    await sleep(700);
-    const auditAfterPrintReload = await readAuditState();
-    // 原票を読み込むと、ファイルの SHA-256 が項目と監査イベントに載ること。
-    const pasteDispatched = await evaluate(
+    // 監査証跡パッケージの入口、対象月、原票未収録の注意、検証状態を確認する。
+    const auditEvidencePreview = await evaluate(
       send,
-      `(() => {
-        const target = document.querySelector(".invoice-paste");
-        if (!target) return JSON.stringify({ dispatched: false });
-        const event = new Event("paste", { bubbles: true, cancelable: true });
-        Object.defineProperty(event, "clipboardData", {
-          value: { files: [new File([new Uint8Array([97, 98, 99])], "ehon.pdf", { type: "application/pdf" })] }
-        });
-        const accepted = !target.dispatchEvent(event);
-        return JSON.stringify({ dispatched: true, accepted });
-      })()`
+      `(async () => {
+        const openButton = [...document.querySelectorAll(".invoice-tools .invoice-payment-bar button")]
+          .find((button) => button.textContent.includes("監査証跡パッケージ"));
+        if (!openButton) return JSON.stringify({ opened: false });
+        openButton.click();
+        await new Promise((resolve) => setTimeout(resolve, 220));
+        for (let index = 0; index < 20; index += 1) {
+          if (document.querySelector(".invoice-evidence-status.ok, .invoice-evidence-status.warning")) break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        const modal = document.querySelector(".invoice-evidence-modal");
+        const metrics = [...document.querySelectorAll(".invoice-evidence-metrics > div")]
+          .map((node) => node.textContent?.trim() || "");
+        const status = modal?.querySelector(".invoice-evidence-status");
+        const notices = modal?.querySelector(".invoice-evidence-notices")?.textContent || "";
+        const contents = [...document.querySelectorAll(".invoice-evidence-content li")]
+          .map((node) => node.textContent?.trim() || "");
+        const month = modal?.querySelector("#audit-evidence-month")?.value || "";
+        const exportButton = modal?.querySelector(".invoice-evidence-export-actions .cons-btn.primary");
+        const result = {
+          opened: !!modal,
+          month,
+          metrics,
+          integrityOk: status?.classList.contains("ok") || false,
+          missingWarning: notices.includes("原票1件を収録できません"),
+          operatorWarning: notices.includes("操作者が未設定"),
+          contents: contents.length,
+          limitation: (modal?.querySelector(".invoice-evidence-limitation")?.textContent || "").includes("JIIMA認証"),
+          exportEnabled: !!exportButton && !exportButton.disabled
+        };
+        modal?.querySelector(".cons-modal-close")?.click();
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return JSON.stringify(result);
+      })()`,
+      true
     );
-    await sleep(900);
-    const auditAfterUpload = await readAuditState();
+    // 監査対象の帳票へ、実際のファイル入力から原票を補録する。
+    // 既存の抽出結果を変えず、SHA-256 と IndexedDB 保存が一度だけ記録されることを確認する。
     const readSourceState = () => evaluate(
       send,
       `(async () => {
@@ -568,7 +738,163 @@ async function main() {
       })()`,
       true
     );
+    const sourcePdfPath = join(downloadDir, "ehon.pdf");
+    const attachedSourceHash =
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    writeFileSync(sourcePdfPath, Buffer.from([97, 98, 99]));
+    await waitFor(send, ".invoice-attach-source input");
+    await setFileInput(send, ".invoice-attach-source input", sourcePdfPath);
+    let sourceAfterAttach = [];
+    let auditAfterAttach = [];
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      sourceAfterAttach = await readSourceState();
+      auditAfterAttach = await readAuditState();
+      const attachedRow = auditAfterAttach.find((row) => row.id === "item-e2e");
+      if (
+        sourceAfterAttach.some((row) => row.itemId === "item-e2e" && row.name === "ehon.pdf") &&
+        attachedRow?.sourceFileHash === attachedSourceHash &&
+        attachedRow.ops.filter((op) => op === "attach-source").length === 1
+      ) break;
+      await sleep(150);
+    }
+    await send("Page.navigate", { url: `${BASE_URL}/?e2e=3b2#/` });
+    await waitFor(send, ".app");
+    await sleep(250);
+    await send("Page.navigate", { url: `${BASE_URL}/?e2e=3b3#/invoice` });
+    await waitFor(send, ".invoice-item-row");
+    await sleep(700);
+    const auditAfterPrintReload = await readAuditState();
+    const attachedRowAfterAttach = auditAfterAttach.find((row) => row.id === "item-e2e");
+    const attachedRowAfterReload = auditAfterPrintReload.find((row) => row.id === "item-e2e");
+    // 新規取込した原票にも、ファイルの SHA-256 が項目と監査イベントに載ること。
+    const pasteDispatched = await evaluate(
+      send,
+      `(() => {
+        const target = document.querySelector(".invoice-paste");
+        if (!target) return JSON.stringify({ dispatched: false });
+        const event = new Event("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "clipboardData", {
+          value: { files: [new File([new Uint8Array([97, 98, 99])], "ehon.pdf", { type: "application/pdf" })] }
+        });
+        const accepted = !target.dispatchEvent(event);
+        return JSON.stringify({ dispatched: true, accepted });
+      })()`
+    );
+    await sleep(900);
+    const auditAfterUpload = await readAuditState();
     const sourceAfterUpload = await readSourceState();
+    // 原票取込後に実ZIPを生成し、監査証跡パッケージの収録内容と操作記録を確認する。
+    const auditEvidenceExport = await evaluate(
+      send,
+      `(async () => {
+        const openButton = [...document.querySelectorAll(".invoice-tools .invoice-payment-bar button")]
+          .find((button) => button.textContent.includes("監査証跡パッケージ"));
+        if (!openButton) return JSON.stringify({ opened: false, exported: false });
+        openButton.click();
+        await new Promise((resolve) => setTimeout(resolve, 220));
+        for (let index = 0; index < 20; index += 1) {
+          if (document.querySelector(".invoice-evidence-status.ok, .invoice-evidence-status.warning")) break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        const modal = document.querySelector(".invoice-evidence-modal");
+        const metrics = [...document.querySelectorAll(".invoice-evidence-metrics > div")]
+          .map((node) => node.textContent?.trim() || "");
+        const exportButton = modal?.querySelector(".invoice-evidence-export-actions .cons-btn.primary");
+        if (!exportButton || exportButton.disabled) {
+          return JSON.stringify({ opened: !!modal, exported: false, metrics });
+        }
+        const startedAt = performance.now();
+        exportButton.click();
+        // 初回は PDF エンジンと日本語フォントの読み込みを含むため、完了まで余裕を持って待つ。
+        for (let index = 0; index < 360; index += 1) {
+          const result = modal?.querySelector(".invoice-evidence-result");
+          if (result?.classList.contains("success") || result?.classList.contains("error")) break;
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        const result = modal?.querySelector(".invoice-evidence-result");
+        const payload = {
+          opened: !!modal,
+          exported: result?.classList.contains("success") || false,
+          failed: result?.classList.contains("error") || false,
+          resultText: result?.textContent?.trim() || "",
+          waitMs: Math.round(performance.now() - startedAt),
+          metrics
+        };
+        modal?.querySelector(".cons-modal-close")?.click();
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return JSON.stringify(payload);
+      })()`,
+      true
+    );
+    let evidenceZipName = "";
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      evidenceZipName = readdirSync(downloadDir)
+        .find((name) => name.startsWith("audit-evidence-") && name.endsWith(".zip")) || "";
+      if (evidenceZipName) break;
+      await sleep(250);
+    }
+    let evidenceArchive = { exists: false, entries: [], manifest: null };
+    if (evidenceZipName) {
+      const zip = await JSZip.loadAsync(readFileSync(join(downloadDir, evidenceZipName)));
+      const names = Object.keys(zip.files).filter((name) => !zip.files[name].dir);
+      const manifest = zip.file("manifest.json")
+        ? JSON.parse(await zip.file("manifest.json").async("string"))
+        : null;
+      evidenceArchive = { exists: true, entries: names, manifest };
+    }
+    await sleep(900);
+    const auditAfterEvidence = await readAuditState();
+    // 640px でも監査証跡パッケージの内容が欠けず、横に溢れないことを確認する。
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 640,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: true
+    });
+    await sleep(250);
+    const auditEvidenceMobile = await evaluate(
+      send,
+      `(async () => {
+        const openButton = [...document.querySelectorAll(".invoice-tools .invoice-payment-bar button")]
+          .find((button) => button.textContent.includes("監査証跡パッケージ"));
+        openButton?.click();
+        await new Promise((resolve) => setTimeout(resolve, 220));
+        for (let index = 0; index < 20; index += 1) {
+          if (document.querySelector(".invoice-evidence-status.ok, .invoice-evidence-status.warning")) break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        const modal = document.querySelector(".invoice-evidence-modal");
+        const metrics = document.querySelector(".invoice-evidence-metrics");
+        const content = document.querySelector(".invoice-evidence-content ul");
+        const actions = document.querySelector(".invoice-evidence-export-actions");
+        const exportButton = actions?.querySelector(".cons-btn.primary");
+        const actionsStyle = actions ? getComputedStyle(actions) : null;
+        const actionContentWidth = actions && actionsStyle
+          ? actions.clientWidth - parseFloat(actionsStyle.paddingLeft) - parseFloat(actionsStyle.paddingRight)
+          : 0;
+        const rect = modal?.getBoundingClientRect();
+        const metricColumns = metrics ? getComputedStyle(metrics).gridTemplateColumns.split(" ").filter(Boolean).length : 0;
+        const contentColumns = content ? getComputedStyle(content).gridTemplateColumns.split(" ").filter(Boolean).length : 0;
+        const result = {
+          opened: !!modal,
+          withinViewport: !!rect && rect.left >= -1 && rect.right <= innerWidth + 1,
+          pageOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+          modalOverflow: !!modal && modal.scrollWidth > modal.clientWidth + 1,
+          metricsOverflow: !!metrics && metrics.scrollWidth > metrics.clientWidth + 1,
+          contentOverflow: !!content && content.scrollWidth > content.clientWidth + 1,
+          metricColumns,
+          contentColumns,
+          exportFullWidth: !!exportButton && exportButton.getBoundingClientRect().width >= actionContentWidth - 2,
+          exportClickable: !!exportButton && !exportButton.disabled
+        };
+        modal?.querySelector(".cons-modal-close")?.click();
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return JSON.stringify(result);
+      })()`,
+      true
+    );
+    await send("Emulation.clearDeviceMetricsOverride");
+    await sleep(150);
 
     const readPreviewState = async () => evaluate(
       send,
@@ -689,14 +1015,26 @@ async function main() {
       auditTimeline.filteredRows === 1 &&
       auditTimeline.filteredPrintOnly === true &&
       auditTimeline.closed === true &&
+      sourceAfterAttach.length === 1 &&
+      sourceAfterAttach[0].itemId === "item-e2e" &&
+      sourceAfterAttach[0].name === "ehon.pdf" &&
+      sourceAfterAttach[0].size === 3 &&
+      sourceAfterAttach[0].type === "application/pdf" &&
+      attachedRowAfterAttach?.sourceFileHash === attachedSourceHash &&
+      attachedRowAfterAttach?.ops.filter((op) => op === "attach-source").length === 1 &&
+      attachedRowAfterAttach?.ops.at(-1) === "attach-source" &&
+      attachedRowAfterAttach?.count === auditAfterPrint[0].count + 1 &&
+      attachedRowAfterAttach?.linked === true &&
+      attachedRowAfterAttach?.headHash === attachedRowAfterAttach?.auditHash &&
       auditAfterPrintReload.length === 1 &&
-      auditAfterPrintReload[0].count === auditAfterPrint[0].count &&
-      auditAfterPrintReload[0].headHash === auditAfterPrint[0].headHash &&
+      attachedRowAfterReload?.count === attachedRowAfterAttach?.count &&
+      attachedRowAfterReload?.headHash === attachedRowAfterAttach?.headHash &&
+      attachedRowAfterReload?.ops.filter((op) => op === "attach-source").length === 1 &&
       pasteDispatched.dispatched === true &&
       auditAfterUpload.length === 2 &&
       auditAfterUpload.some(
         (row) =>
-          row.sourceFileHash === "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" &&
+          row.sourceFileHash === attachedSourceHash &&
           row.count === 1 &&
           row.ops[0] === "create" &&
           row.linked === true
@@ -727,6 +1065,52 @@ async function main() {
       restoredRow.ops[restoredRow.ops.length - 1] === "restore" &&
       restoredRow.linked === true &&
       restoredRow.headHash === restoredRow.auditHash;
+    const evidenceExportEvent = auditAfterEvidence.find((row) => row.id === "item-e2e");
+    const auditEvidencePassed =
+      auditEvidencePreview.opened === true &&
+      auditEvidencePreview.month === "2026-02" &&
+      auditEvidencePreview.metrics[0]?.startsWith("1") &&
+      auditEvidencePreview.integrityOk === true &&
+      auditEvidencePreview.missingWarning === true &&
+      auditEvidencePreview.operatorWarning === false &&
+      auditEvidencePreview.contents === 5 &&
+      auditEvidencePreview.limitation === true &&
+      auditEvidencePreview.exportEnabled === true &&
+      auditEvidenceExport.opened === true &&
+      auditEvidenceExport.exported === true &&
+      auditEvidenceExport.failed === false &&
+      auditEvidenceExport.resultText.includes(".zip") &&
+      auditEvidenceExport.metrics[3]?.includes("1 / 1") &&
+      evidenceArchive.exists === true &&
+      evidenceArchive.entries.includes("README.txt") &&
+      evidenceArchive.entries.includes("manifest.json") &&
+      evidenceArchive.entries.includes("SHA256SUMS.txt") &&
+      evidenceArchive.entries.includes("report.pdf") &&
+      evidenceArchive.entries.includes("audit-events.csv") &&
+      evidenceArchive.entries.includes("documents/documents-index.csv") &&
+      evidenceArchive.entries.includes("documents/item-e2e-ehon.pdf") &&
+      evidenceArchive.manifest?.packageType === "audit-evidence" &&
+      evidenceArchive.manifest?.month === "2026-02" &&
+      evidenceArchive.manifest?.documentCount === 1 &&
+      evidenceArchive.manifest?.auditIntegrity?.valid === 1 &&
+      evidenceArchive.manifest?.auditIntegrity?.invalid === 0 &&
+      evidenceArchive.manifest?.sourceDocuments?.included === 1 &&
+      evidenceArchive.manifest?.sourceDocuments?.missing === 0 &&
+      evidenceArchive.manifest?.limitations?.some((line) => line.includes("JIIMA認証")) &&
+      evidenceExportEvent?.ops?.at(-1) === "export-audit-evidence" &&
+      evidenceExportEvent?.operators?.at(-1) === "経理 太郎（経理部）" &&
+      evidenceExportEvent?.linked === true &&
+      evidenceExportEvent?.headHash === evidenceExportEvent?.auditHash &&
+      auditEvidenceMobile.opened === true &&
+      auditEvidenceMobile.withinViewport === true &&
+      auditEvidenceMobile.pageOverflow === false &&
+      auditEvidenceMobile.modalOverflow === false &&
+      auditEvidenceMobile.metricsOverflow === false &&
+      auditEvidenceMobile.contentOverflow === false &&
+      auditEvidenceMobile.metricColumns === 2 &&
+      auditEvidenceMobile.contentColumns === 1 &&
+      auditEvidenceMobile.exportFullWidth === true &&
+      auditEvidenceMobile.exportClickable === true;
 
     // 検証ゲート: エラーは確定を拒否し、要確認だけなら明示同意を求める。
     await resetSite(send, "validation-gate");
@@ -810,6 +1194,264 @@ async function main() {
       gateWarnAcknowledgement.statusAfterCancel === "確認待ち" &&
       gateWarnAcknowledgement.statusAfterAccept === "確認済み";
 
+    const openDuplicateScenario = async () => {
+      await resetSite(send, "workflow-actions");
+      await send("Page.navigate", { url: `${BASE_URL}/?e2e=workflow#/invoice` });
+      await waitFor(send, ".invoice-item-row");
+      await sleep(250);
+      await evaluate(
+        send,
+        `(() => {
+          const row = [...document.querySelectorAll(".invoice-item-row")]
+            .find((node) => node.textContent.includes("workflow-duplicate.pdf"));
+          row?.click();
+          return JSON.stringify({ clicked: !!row });
+        })()`
+      );
+      await waitFor(send, ".invoice-duplicate-review");
+      await sleep(150);
+    };
+
+    await openDuplicateScenario();
+    const duplicateMobile = await evaluate(
+      send,
+      `JSON.stringify((() => {
+        const section = document.querySelector(".invoice-duplicate-review");
+        const candidate = document.querySelector(".invoice-duplicate-candidate");
+        const actions = document.querySelector(".invoice-duplicate-actions");
+        const rect = section?.getBoundingClientRect();
+        return {
+          visible: !!section,
+          withinViewport: !!rect && rect.left >= -1 && rect.right <= innerWidth + 1,
+          sectionOverflow: !!section && section.scrollWidth > section.clientWidth + 1,
+          candidateOverflow: !!candidate && candidate.scrollWidth > candidate.clientWidth + 1,
+          actionsOverflow: !!actions && actions.scrollWidth > actions.clientWidth + 1,
+          actions: [...document.querySelectorAll(".invoice-duplicate-actions button")]
+            .map((button) => button.textContent.trim())
+        };
+      })())`
+    );
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 360,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: true
+    });
+    await sleep(250);
+    const duplicateMobileLayout = await evaluate(
+      send,
+      `JSON.stringify((() => {
+        const section = document.querySelector(".invoice-duplicate-review");
+        const candidate = document.querySelector(".invoice-duplicate-candidate");
+        const actions = document.querySelector(".invoice-duplicate-actions");
+        const rect = section?.getBoundingClientRect();
+        return {
+          withinViewport: !!rect && rect.left >= -1 && rect.right <= innerWidth + 1,
+          sectionOverflow: !!section && section.scrollWidth > section.clientWidth + 1,
+          candidateOverflow: !!candidate && candidate.scrollWidth > candidate.clientWidth + 1,
+          actionsOverflow: !!actions && actions.scrollWidth > actions.clientWidth + 1
+        };
+      })())`
+    );
+    await send("Emulation.clearDeviceMetricsOverride");
+    await sleep(150);
+    const duplicateMerge = await evaluate(
+      send,
+      `(async () => {
+        const button = [...document.querySelectorAll(".invoice-duplicate-actions button")]
+          .find((node) => node.textContent.includes("重複を統合"));
+        button?.click();
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return JSON.stringify({
+          clicked: !!button,
+          rows: document.querySelectorAll(".invoice-item-row").length,
+          duplicateSections: document.querySelectorAll(".invoice-duplicate-review").length,
+          notes: document.querySelector('[data-invoice-field="notes"] input')?.value || "",
+          registration: document.querySelector('[data-invoice-field="registrationNumber"] input')?.value || "",
+          toast: [...document.querySelectorAll(".toast")].map((node) => node.textContent || "").join(" / ")
+        });
+      })()`,
+      true
+    );
+
+    await openDuplicateScenario();
+    const duplicateDistinct = await evaluate(
+      send,
+      `(async () => {
+        const button = [...document.querySelectorAll(".invoice-duplicate-actions button")]
+          .find((node) => node.textContent.includes("別の書類として扱う"));
+        button?.click();
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        return JSON.stringify({
+          clicked: !!button,
+          rows: document.querySelectorAll(".invoice-item-row").length,
+          duplicateSections: document.querySelectorAll(".invoice-duplicate-review").length,
+          toast: [...document.querySelectorAll(".toast")].map((node) => node.textContent || "").join(" / ")
+        });
+      })()`,
+      true
+    );
+
+    await openDuplicateScenario();
+    const duplicateIgnore = await evaluate(
+      send,
+      `(async () => {
+        const button = [...document.querySelectorAll(".invoice-duplicate-actions button")]
+          .find((node) => node.textContent.includes("今回は表示しない"));
+        button?.click();
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        return JSON.stringify({
+          clicked: !!button,
+          rows: document.querySelectorAll(".invoice-item-row").length,
+          duplicateSections: document.querySelectorAll(".invoice-duplicate-review").length,
+          toast: [...document.querySelectorAll(".toast")].map((node) => node.textContent || "").join(" / ")
+        });
+      })()`,
+      true
+    );
+
+    const importCsvPath = join(profileDir, "workflow-import.csv");
+    writeFileSync(
+      importCsvPath,
+      "日付,取引先,勘定科目,金額,備考\n2026-05-12,CSV取引先,消耗品費,4321,取込テスト\n",
+      "utf8"
+    );
+    const openImportScenario = async () => {
+      await resetSite(send, "workflow-actions");
+      await send("Page.navigate", { url: `${BASE_URL}/?e2e=import#/invoice` });
+      await waitFor(send, ".invoice-import input[type=file]");
+      await sleep(300);
+      await setFileInput(send, ".invoice-import input[type=file]", importCsvPath);
+      await waitFor(send, ".invoice-import-result");
+      await sleep(250);
+      const beforeRows = await evaluate(
+        send,
+        `JSON.stringify({
+          rows: document.querySelectorAll(".invoice-item-row").length,
+          text: [...document.querySelectorAll(".invoice-item-row")].map((node) => node.textContent || "").join(" ")
+        })`
+      );
+      const imported = await evaluate(
+        send,
+        `(async () => {
+          const button = document.querySelector(".invoice-import .industry-pack-cta");
+          button?.click();
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          return JSON.stringify({
+            clicked: !!button,
+            rows: document.querySelectorAll(".invoice-item-row").length,
+            undoVisible: !!document.querySelector(".invoice-import-undo"),
+            text: [...document.querySelectorAll(".invoice-item-row")].map((node) => node.textContent || "").join(" ")
+          });
+        })()`,
+        true
+      );
+      return { beforeRows: beforeRows.rows, beforeText: beforeRows.text, imported };
+    };
+
+    const importUndoSuccessFixture = await openImportScenario();
+    const importUndoSuccess = await evaluate(
+      send,
+      `(async () => {
+        const button = document.querySelector(".invoice-import-undo button");
+        button?.click();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const state = document.querySelector(".invoice-import-undo-state");
+        return JSON.stringify({
+          clicked: !!button,
+          rows: document.querySelectorAll(".invoice-item-row").length,
+          text: [...document.querySelectorAll(".invoice-item-row")].map((node) => node.textContent || "").join(" "),
+          state: state?.textContent?.trim() || "",
+          ok: state?.classList.contains("ok") === true
+        });
+      })()`,
+      true
+    );
+
+    const importProtectedFixture = await openImportScenario();
+    await evaluate(
+      send,
+      `(() => {
+        const row = [...document.querySelectorAll(".invoice-item-row")]
+          .find((node) => node.textContent.includes("CSV: CSV取引先"));
+        row?.click();
+        return JSON.stringify({ clicked: !!row });
+      })()`
+    );
+    await sleep(300);
+    await evaluate(
+      send,
+      `(() => {
+        const input = document.querySelector('[data-invoice-field="issuer"] input');
+        input?.focus();
+        input?.select();
+        return JSON.stringify({ focused: !!input });
+      })()`
+    );
+    await send("Input.insertText", { text: "変更後取引先" });
+    await sleep(300);
+    const importProtected = await evaluate(
+      send,
+      `(async () => {
+        const button = document.querySelector(".invoice-import-undo button");
+        button?.click();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const state = document.querySelector(".invoice-import-undo-state");
+        return JSON.stringify({
+          clicked: !!button,
+          rows: document.querySelectorAll(".invoice-item-row").length,
+          state: state?.textContent?.trim() || "",
+          protected: state?.classList.contains("error") === true
+        });
+      })()`,
+      true
+    );
+    const duplicatePassed =
+      duplicateMobile.visible === true &&
+      duplicateMobile.actions.some((label) => label.includes("重複を統合")) &&
+      duplicateMobile.actions.some((label) => label.includes("別の書類として扱う")) &&
+      duplicateMobile.actions.some((label) => label.includes("今回は表示しない")) &&
+      duplicateMobile.withinViewport === true &&
+      duplicateMobile.sectionOverflow === false &&
+      duplicateMobile.candidateOverflow === false &&
+      duplicateMobile.actionsOverflow === false &&
+      duplicateMobileLayout.withinViewport === true &&
+      duplicateMobileLayout.sectionOverflow === false &&
+      duplicateMobileLayout.candidateOverflow === false &&
+      duplicateMobileLayout.actionsOverflow === false &&
+      duplicateMerge.clicked === true &&
+      duplicateMerge.rows === 1 &&
+      duplicateMerge.duplicateSections === 0 &&
+      duplicateMerge.notes === "補完対象の備考" &&
+      duplicateMerge.registration === "T1234567890123" &&
+      duplicateMerge.toast.includes("重複書類を統合しました") &&
+      duplicateDistinct.clicked === true &&
+      duplicateDistinct.rows === 2 &&
+      duplicateDistinct.duplicateSections === 0 &&
+      duplicateDistinct.toast.includes("別の書類として記録しました") &&
+      duplicateIgnore.clicked === true &&
+      duplicateIgnore.rows === 2 &&
+      duplicateIgnore.duplicateSections === 0 &&
+      duplicateIgnore.toast.includes("この重複候補を非表示にしました");
+    const importUndoPassed =
+      importUndoSuccessFixture.imported.clicked === true &&
+      importUndoSuccessFixture.imported.undoVisible === true &&
+      importUndoSuccessFixture.imported.rows === 1 &&
+      importUndoSuccessFixture.imported.text.includes("CSV: CSV取引先") &&
+      importUndoSuccess.clicked === true &&
+      importUndoSuccess.rows === importUndoSuccessFixture.beforeRows &&
+      !importUndoSuccess.text.includes("CSV: CSV取引先") &&
+      importUndoSuccess.ok === true &&
+      importUndoSuccess.state.includes("直前のCSV取込を取り消しました") &&
+      importProtectedFixture.imported.clicked === true &&
+      importProtectedFixture.imported.undoVisible === true &&
+      importProtectedFixture.imported.rows === 1 &&
+      importProtectedFixture.imported.text.includes("CSV: CSV取引先") &&
+      importProtected.clicked === true &&
+      importProtected.rows === 1 &&
+      importProtected.protected === true &&
+      importProtected.state.includes("取込後に書類が変更されたため、取り消せません");
+
     const gatingPassed =
       gating.newClientDisabled === true &&
       gating.clientCount === 1 &&
@@ -825,7 +1467,7 @@ async function main() {
       sourceMapToggle.exists === true &&
       sourceMapToggle.hidden === true &&
       sourceMapToggle.visibleAgain === true;
-    console.log(JSON.stringify({ templateBefore, templateAfter, templateCopyPassed, gating, gatingPassed, sourceMapFocus, sourceMapClick, sourceMapToggle, sourceMapPassed, gateBatchHeldBack, gateErrorBlocked, gateWarnAcknowledgement, gatePassed, operatorChip, auditFirst, confirmClicked, auditAfterConfirm, auditSecond, printClicked, printStubState, auditAfterPrint, auditTimeline, auditAfterPrintReload, pasteDispatched, auditAfterUpload, sourceAfterUpload, previewAfterUpload, previewAfterRefresh, sourceAfterRefresh, deleteClicked, auditAfterDelete, trashOpened, restoreClicked, previewAfterRestore, sourceAfterRestore, auditAfterRestore, auditChainPassed }));
+    console.log(JSON.stringify({ templateBefore, templateAfter, templateCopyPassed, gating, gatingPassed, previewState, previewStatePassed, sourceMapFocus, sourceMapClick, sourceMapToggle, sourceMapPassed, gateBatchHeldBack, gateErrorBlocked, gateWarnAcknowledgement, gatePassed, duplicateMobile, duplicateMobileLayout, duplicateMerge, duplicateDistinct, duplicateIgnore, duplicatePassed, importUndoSuccessFixture, importUndoSuccess, importProtectedFixture, importProtected, importUndoPassed, operatorChip, auditFirst, confirmClicked, auditAfterConfirm, auditSecond, printClicked, printStubState, auditAfterPrint, auditTimeline, auditEvidencePreview, auditAfterPrintReload, pasteDispatched, auditAfterUpload, sourceAfterUpload, auditEvidenceExport, evidenceArchive, auditEvidenceMobile, auditAfterEvidence, auditEvidencePassed, previewAfterUpload, previewAfterRefresh, sourceAfterRefresh, deleteClicked, auditAfterDelete, trashOpened, restoreClicked, previewAfterRestore, sourceAfterRestore, auditAfterRestore, auditChainPassed }));
     ws.close();
 
     const version = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`).then((r) => r.json());
@@ -836,14 +1478,22 @@ async function main() {
     });
     browser.send(JSON.stringify({ id: 1, method: "Browser.close" }));
 
-    if (!templateCopyPassed || !gatingPassed || !sourceMapPassed || !auditChainPassed || !gatePassed) process.exitCode = 1;
+    if (!templateCopyPassed || !gatingPassed || !previewStatePassed || !sourceMapPassed || !auditChainPassed || !auditEvidencePassed || !gatePassed || !duplicatePassed || !importUndoPassed) process.exitCode = 1;
   } finally {
     server.kill();
     edge.kill();
     try {
       if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(edge.pid), "/T", "/F"], { stdio: "ignore" });
     } catch {}
-    rmSync(profileDir, { recursive: true, force: true });
+    for (let attempt = 0; attempt < 8; attempt++) {
+      try {
+        rmSync(profileDir, { recursive: true, force: true });
+        rmSync(downloadDir, { recursive: true, force: true });
+        break;
+      } catch {
+        await sleep(250);
+      }
+    }
   }
 }
 

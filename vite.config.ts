@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -30,8 +30,22 @@ import {
   sharedFilesConfigured,
 } from "./server/core/shared-files-core.mjs";
 
-function siteUrl() {
-  return (process.env.VITE_SITE_URL || "https://YOUR_DOMAIN").replace(/\/+$/, "");
+interface SiteMetadata {
+  url: string;
+  supportEmail: string;
+}
+
+// `.env` is the documented source of truth locally and inside Docker, but Vite
+// never copies env-file values into process.env while evaluating this config.
+// Reading through loadEnv keeps the built canonical/OG/sitemap URLs and the
+// security.txt contact aligned with what check-env.cjs validated; a real
+// process env (deploy dashboard) still wins.
+function resolveSiteMetadata(mode: string): SiteMetadata {
+  const env = loadEnv(mode, process.cwd(), "VITE_");
+  return {
+    url: (env.VITE_SITE_URL || "https://YOUR_DOMAIN").replace(/\/+$/, ""),
+    supportEmail: env.VITE_SUPPORT_EMAIL || "",
+  };
 }
 
 function ocrAssetPlugin(): Plugin {
@@ -119,11 +133,11 @@ async function collectFiles(dir: string): Promise<string[]> {
   return out;
 }
 
-function seoMetadata(): Plugin {
+function seoMetadata(site: SiteMetadata): Plugin {
   return {
     name: "seo-metadata",
     transformIndexHtml(html) {
-      return html.replaceAll("%SITE_URL%", siteUrl());
+      return html.replaceAll("%SITE_URL%", site.url);
     },
     async closeBundle() {
       const dist = path.resolve(process.cwd(), "dist");
@@ -144,8 +158,8 @@ function seoMetadata(): Plugin {
         if (!isTarget) continue;
         const html = await readFile(file, "utf8");
         const replaced = html
-          .replaceAll("%SITE_URL%", siteUrl())
-          .replaceAll("%SUPPORT_EMAIL%", process.env.VITE_SUPPORT_EMAIL || "")
+          .replaceAll("%SITE_URL%", site.url)
+          .replaceAll("%SUPPORT_EMAIL%", site.supportEmail)
           .replaceAll("example.com", "example.invalid");
         await writeFile(file, replaced, "utf8");
       }
@@ -379,29 +393,33 @@ function sharedFilesApiDev(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), licenseApiDev(), metadataApiDev(), analyticsApiDev(), sharedFilesApiDev(), ocrAssetPlugin(), seoMetadata(), swVersionPlugin()],
-  base: "./",
-  resolve: {
-    preserveSymlinks: true,
-  },
-  optimizeDeps: {
-    include: ["onnxruntime-web/webgpu"],
-  },
-  server: {
-    headers: {
-      "Cache-Control": "no-store",
-      "Cross-Origin-Opener-Policy": "same-origin",
-      "Cross-Origin-Embedder-Policy": "require-corp",
+export default defineConfig(({ mode }) => {
+  const site = resolveSiteMetadata(mode);
+  return {
+    plugins: [react(), licenseApiDev(), metadataApiDev(), analyticsApiDev(), sharedFilesApiDev(), ocrAssetPlugin(), seoMetadata(site), swVersionPlugin()],
+    base: "./",
+    resolve: {
+      preserveSymlinks: true,
     },
-  },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          "react-vendor": ["react", "react-dom"],
+    optimizeDeps: {
+      include: ["onnxruntime-web/webgpu"],
+    },
+    server: {
+      host: "127.0.0.1",
+      headers: {
+        "Cache-Control": "no-store",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "require-corp",
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            "react-vendor": ["react", "react-dom"],
+          },
         },
       },
     },
-  },
+  };
 });
