@@ -448,6 +448,16 @@ Commands and results below were produced from the production build served by
   path separators, and HTML escaping now also covers single quotes for any
   future attribute injection surface.
 
+## 2026-12-05 showcase readiness hardening
+
+- `npm audit` and `npm audit --omit=dev --audit-level=high` both report 0 known
+  vulnerabilities after updating Vite to 6.4.6 and DOMPurify to 3.5.1.
+- The Vite development server binds explicitly to `127.0.0.1`.
+- A single global data-management entry now opens the existing encrypted
+  backup/restore flow from the home page and non-accounting workspaces.
+- `npm run test:e2e:data-safety` verifies the entry at 1360, 390, and 360px
+  without horizontal overflow or duplicate modal instances.
+
 ## Build and lint
 
 - `npm run lint` passes. Two pre-existing fast-refresh warnings remain in
@@ -596,6 +606,8 @@ rendered its tool heading and had no horizontal overflow
   icon entries.
 - `/sw.js` returns 200 and registers successfully on localhost.
 - Service worker uses network-first navigation and cache-first hashed assets.
+- A new build waits for the `更新` prompt; activation never force-navigates or
+  reloads a tab on its own, so unsaved form input survives a deploy.
 - SEO pages, sitemap, and robots are emitted to `dist/` with the configured
   `VITE_SITE_URL` origin.
 

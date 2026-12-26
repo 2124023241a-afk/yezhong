@@ -8,6 +8,8 @@ import type { LucideIcon } from 'lucide-react';
 import { BillingContext } from './components/BillingContext';
 import { trackEvent } from './lib/analytics';
 import { AppLocaleProvider } from './components/AppLocaleProvider';
+import DataSafetyProvider from './components/DataSafetyProvider';
+import DataSafetyButton from './components/DataSafetyButton';
 import { useAppLocale } from './components/useAppLocale';
 import { useProTrial } from './components/useProTrial';
 import { useCommandPalette } from './components/CommandPalette';
@@ -16,11 +18,6 @@ import FeedbackModal from './components/FeedbackModal';
 import OcrSettingsModal from './components/OcrSettingsModal';
 import PricingPage from './components/PricingPage';
 import PricingModal from './components/PricingModal';
-import ConstructionWorkspace from './app/construction/ConstructionWorkspace';
-import CareWorkspace from './app/care/CareWorkspace';
-import LogisticsWorkspace from './app/logistics/LogisticsWorkspace';
-import RetailWorkspace from './app/retail/RetailWorkspace';
-import FreeOcrPage from './app/ocr/FreeOcrPage';
 import LegalPage from './components/LegalPage';
 import PrivacyPage from './components/PrivacyPage';
 import { DEMO_PRO_ENABLED, TOKEN_PACK_CONVERSIONS } from './config/billing';
@@ -42,7 +39,14 @@ import {
   storeLicensePlan,
   storeTokenBalance,
   storeInvoiceTokenBalance,
+  type LicensePlan,
+  type LicenseResult,
 } from './lib/license';
+import {
+  clearBoardEntitlements,
+  loadBoardEntitlements,
+  storeBoardEntitlements,
+} from './lib/subscriptions';
 import './App.css';
 
 const DocxToPdf = lazy(() =>import('./tools/DocxToPdf'));
@@ -63,6 +67,11 @@ const PdfEncryptDecrypt = lazy(() =>import('./tools/PdfEncryptDecrypt'));
 const WebImageExtractor = lazy(() =>import('./tools/WebImageExtractor'));
 const InvoiceWorkspace = lazy(() =>import('./app/invoice/InvoiceWorkspace'));
 const InvoiceCreator = lazy(() =>import('./app/create/InvoiceCreator'));
+const ConstructionWorkspace = lazy(() =>import('./app/construction/ConstructionWorkspace'));
+const CareWorkspace = lazy(() =>import('./app/care/CareWorkspace'));
+const LogisticsWorkspace = lazy(() =>import('./app/logistics/LogisticsWorkspace'));
+const RetailWorkspace = lazy(() =>import('./app/retail/RetailWorkspace'));
+const FreeOcrPage = lazy(() =>import('./app/ocr/FreeOcrPage'));
 
 interface ToolDef {
   id: string; name: string; icon: LucideIcon; desc: string; section: string;
@@ -150,6 +159,20 @@ function readRecentTools(): string[] {
   }
 }
 
+function resolveLicensePlan(plan?: string): LicensePlan {
+  if (plan === "tokens" || plan === "invoice_pro" || plan === "invoice_tokens" || plan === "board") {
+    return plan;
+  }
+  return "pro";
+}
+
+function isExplicitLicenseRejection(result: LicenseResult): boolean {
+  const status = result.serverStatus;
+  if (!result.checked || result.valid) return false;
+  if (!status) return true;
+  return status < 500 && status !== 408 && status !== 429;
+}
+
 function Loading() {
   return (
     <div className="app-loading">
@@ -185,7 +208,8 @@ function AppInner() {
   const [isPro, setIsPro] = useState(() => DEMO_PRO_ENABLED && localStorage.getItem('ft-pro-active') === '1');
   const [licenseKey, setLicenseKey] = useState<string | null>(() => getStoredLicenseKey());
   const [licenseBusy, setLicenseBusy] = useState(false);
-  const [licensePlan, setLicensePlan] = useState<"pro" | "tokens" | "invoice_pro" | "invoice_tokens" | null>(() => getStoredLicensePlan());
+  const [licensePlan, setLicensePlan] = useState<LicensePlan | null>(() => getStoredLicensePlan());
+  const [boardEntitlements, setBoardEntitlements] = useState(() => loadBoardEntitlements());
   const [tokenBalance, setTokenBalance] = useState(() => getStoredTokenBalance());
   const [invoiceTokenBalance, setInvoiceTokenBalance] = useState(() => getStoredInvoiceTokenBalance());
   const [recentTools, setRecentTools] = useState<string[]>(readRecentTools);
@@ -266,16 +290,33 @@ function AppInner() {
   useEffect(() => {
     if (!DEMO_PRO_ENABLED) localStorage.removeItem('ft-pro-active');
     const storedKey = getStoredLicenseKey();
-    if (!storedKey) return;
+    const cachedBoards = loadBoardEntitlements();
+    setBoardEntitlements(cachedBoards);
+    if (!storedKey) {
+      if (cachedBoards.length) {
+        clearBoardEntitlements();
+        setBoardEntitlements([]);
+      }
+      return;
+    }
     if (hasLicenseGrace()) {
       const storedPlan = getStoredLicensePlan();
       if (storedPlan === "tokens" || storedPlan === "invoice_tokens") {
+        storeBoardEntitlements([]);
+        setBoardEntitlements([]);
         setLicensePlan(storedPlan);
         return;
       }
       if (storedPlan === "pro" || storedPlan === "invoice_pro") {
+        storeBoardEntitlements([]);
+        setBoardEntitlements([]);
         setLicensePlan(storedPlan);
         setIsPro(true);
+        return;
+      }
+      if (storedPlan === "board" && cachedBoards.length) {
+        setLicensePlan("board");
+        setIsPro(false);
         return;
       }
       // プラン不明・欠落の場合はグレースを信用せずサーバー検証へ。
@@ -285,12 +326,21 @@ function AppInner() {
       .then((result) => {
         if (result.valid) {
           storeLicenseGrace();
-          const plan = result.plan === "tokens" ? "tokens"
-            : result.plan === "invoice_pro" || result.plan === "invoice_tokens" ? result.plan
-              : "pro";
+          const plan = resolveLicensePlan(result.plan);
+          const boards = result.boards ?? [];
+          storeBoardEntitlements(boards);
+          setBoardEntitlements(boards);
           setLicensePlan(plan);
           storeLicensePlan(plan);
           setIsPro(plan === "pro");
+        } else if (isExplicitLicenseRejection(result)) {
+          clearStoredLicense();
+          setLicenseKey(null);
+          setLicensePlan(null);
+          setBoardEntitlements([]);
+          setTokenBalance(0);
+          setInvoiceTokenBalance(0);
+          setIsPro(false);
         }
       })
       .finally(() => setLicenseBusy(false));
@@ -347,9 +397,10 @@ function AppInner() {
       trackEvent("license_activated", { plan: result.plan || "pro" });
       storeLicense(key, result.instanceId || "");
       storeLicenseGrace();
-      const plan = result.plan === "tokens" ? "tokens"
-        : result.plan === "invoice_pro" || result.plan === "invoice_tokens" ? result.plan
-          : "pro";
+      const plan = resolveLicensePlan(result.plan);
+      const boards = result.boards ?? [];
+      storeBoardEntitlements(boards);
+      setBoardEntitlements(boards);
       storeLicensePlan(plan);
       setLicensePlan(plan);
       setLicenseKey(key);
@@ -370,6 +421,12 @@ function AppInner() {
         storeTokenBalance(0);
         setInvoiceTokenBalance(TOKEN_PACK_CONVERSIONS);
         storeInvoiceTokenBalance(TOKEN_PACK_CONVERSIONS);
+        setIsPro(false);
+      } else if (plan === "board") {
+        setTokenBalance(0);
+        storeTokenBalance(0);
+        setInvoiceTokenBalance(0);
+        storeInvoiceTokenBalance(0);
         setIsPro(false);
       } else {
         setTokenBalance(0);
@@ -394,6 +451,7 @@ function AppInner() {
     clearStoredLicense();
     setLicenseKey(null);
     setLicensePlan(null);
+    setBoardEntitlements([]);
     setTokenBalance(0);
     setInvoiceTokenBalance(0);
     setIsPro(false);
@@ -404,6 +462,7 @@ function AppInner() {
     clearStoredLicense();
     setLicenseKey(null);
     setLicensePlan(null);
+    setBoardEntitlements([]);
     setTokenBalance(0);
     setInvoiceTokenBalance(0);
     setIsPro(false);
@@ -474,6 +533,7 @@ function AppInner() {
     activateLicense,
     deactivateLicense,
     removeLicense,
+    boardEntitlements,
     invoicePlan: licensePlan === "invoice_pro" || licensePlan === "invoice_tokens" ? licensePlan : null,
     invoiceTokenBalance,
     consumeInvoiceToken,
@@ -482,7 +542,7 @@ function AppInner() {
 
   return (
     <BillingContext.Provider value={billing}>
-      <div className='app'>
+      <div className={'app' + (active === 'invoice' ? ' app-has-bottom-bar' : '') + (active === null ? ' app-home' : '')}>
         <a className="skip-link" href="#main-content">{t("skipToContent")}</a>
         {cmdModal}
         {cmdHint}
@@ -547,21 +607,24 @@ function AppInner() {
             <button className={'topnav-link ' + (active === 'pricing' ? 'active' : '')} aria-current={active === 'pricing' ? 'page' : undefined} onClick={() =>navigate('pricing')}>{t("plans")}{isPro && <span className='topnav-pro'>{t("active")}</span>}</button>
           </nav>
           <div className='topnav-actions'>
-            <span className='topnav-plan' title={isPro || isTrial ? t("proActiveDevice") : isTokenUser ? t("tokenPackActive") : t("freeLeftToday", { done: remaining, limit })}>
-              {isPro || isTrial ? <><Crown size={14} /> Pro</> : isTokenUser ? <><Zap size={14} /> {tokenBalance}</> : <><Zap size={14} /> {remaining}/{limit}</>}
-            </span>
+            {active !== null && (
+              <span className='topnav-plan' title={isPro || isTrial ? t("proActiveDevice") : isTokenUser ? t("tokenPackActive") : t("freeLeftToday", { done: remaining, limit })}>
+                {isPro || isTrial ? <><Crown size={14} /> Pro</> : isTokenUser ? <><Zap size={14} /> {tokenBalance}</> : <><Zap size={14} /> {remaining}/{limit}</>}
+              </span>
+            )}
             {installPrompt && (
-              <button className='topnav-install' onClick={installApp} title="アプリをインストール">
+              <button className='topnav-install' type="button" onClick={installApp} title="アプリをインストール" aria-label="アプリをインストール">
                 <Download size={14} /> インストール
               </button>
             )}
-            <button className='topnav-search' onClick={() => setOcrSettingsOpen(true)} title={t("ocrSettingsShort")} aria-label={t("ocrSettingsShort")}>
+            <DataSafetyButton />
+            <button className='topnav-search' type="button" onClick={() => setOcrSettingsOpen(true)} title={t("ocrSettingsShort")} aria-label={t("ocrSettingsShort")}>
               <ScanLine size={16} />
             </button>
-            <button className='topnav-search' onClick={() => setGlobalSearchOpen(true)} title={t("globalSearchPlaceholder")} aria-label={t("globalSearchPlaceholder")}>
+            <button className='topnav-search' type="button" onClick={() => setGlobalSearchOpen(true)} title={t("globalSearchPlaceholder")} aria-label={t("globalSearchPlaceholder")}>
               <Search size={16} />
             </button>
-            <button className='topnav-feedback' onClick={() => setFeedbackOpen(true)} title="フィードバック" aria-label="フィードバック">
+            <button className='topnav-feedback' type="button" onClick={() => setFeedbackOpen(true)} title="フィードバック" aria-label="フィードバック">
               <MessageSquareText size={14} />
             </button>
           </div>
@@ -588,7 +651,7 @@ function AppInner() {
           </div>
         )}
 
-        <main id="main-content" className='main'>
+        <main id="main-content" className={'main' + (active === null ? ' main-home' : '')}>
           <Suspense fallback={<Loading />}>
             {active === null ? (
               <Home
@@ -637,10 +700,6 @@ function AppInner() {
                   isPro={isPro}
                   isTrial={isTrial}
                   isTokenUser={isTokenUser}
-                  tokenBalance={tokenBalance}
-                  trialEndsAt={trialEndsAt}
-                  remaining={remaining}
-                  limit={limit}
                   onActivatePro={activatePro}
                   onOpenBoard={(board) => {
                     const route = routeForBoard(board);
@@ -718,7 +777,9 @@ function AppInner() {
 export default function App() {
   return (
     <AppLocaleProvider>
-      <AppInner />
+      <DataSafetyProvider>
+        <AppInner />
+      </DataSafetyProvider>
     </AppLocaleProvider>
   );
 }

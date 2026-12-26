@@ -11,15 +11,17 @@ import {
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
-import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
-import { isBoardSubscribed } from "../../lib/subscriptions";
+import { BOARD_TRIAL_LIMIT, boardTrialRemaining, countActiveBoardRecords, trialFull } from "../../config/boards";
+import { useBilling } from "../../components/BillingContext";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import BoardSaveStatus from "../../components/BoardSaveStatus";
 import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
 import ModalShell from "../../components/ModalShell";
 import BoardOcrButton from "../../components/BoardOcrButton";
 import { appendOcrNote, buildOcrAuditNote, mapLogisticsOcr } from "../../lib/boardOcrMapping";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
+import type { PersistStatus } from "../../lib/useDebouncedPersist";
 import { pushToLedger } from "../../lib/invoice/crossBoard";
 import { htmlToPdfBlob } from "../../utils/converters";
 import { isHeaderRow, parseBoardCsv, pick, pickNum } from "../../lib/boardCsv";
@@ -59,12 +61,18 @@ interface Props {
 export default function LogisticsWorkspace({ onOpenCreator }: Props) {
   const { t } = useAppLocale();
   const { toast } = useToast();
+  const { boardEntitlements } = useBilling();
 
   const [vehicles, setVehicles] = useState<LogisticsVehicle[]>([]);
   const [trips, setTrips] = useState<LogisticsTrip[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [persistStatuses, setPersistStatuses] = useState<Record<string, PersistStatus>>({});
   const [tab, setTab] = useState<Tab>("trips");
   const [summaryMonth, setSummaryMonth] = useState(currentMonth());
+
+  const updatePersistStatus = useCallback((key: string, status: PersistStatus) => {
+    setPersistStatuses((current) => current[key] === status ? current : { ...current, [key]: status });
+  }, []);
 
   const [vehicleModal, setVehicleModal] = useState(false);
   const [vPlate, setVPlate] = useState("");
@@ -85,15 +93,26 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
   const [tpNotes, setTpNotes] = useState("");
   const csvInputRef = useRef<HTMLInputElement>(null);
 
+  const hasBoardAccess = boardEntitlements.includes("logistics");
+  const trialUsed = useMemo(
+    () => countActiveBoardRecords(vehicles, trips),
+    [vehicles, trips]
+  );
+
   const saveVehicles = useCallback((v: LogisticsVehicle[]) => {
-    void saveVehiclesAsync(v).catch((err) => console.warn("logistics vehicles save failed", err));
+    return saveVehiclesAsync(v);
   }, []);
   const saveTrips = useCallback((tr: LogisticsTrip[]) => {
-    void saveTripsAsync(tr).catch((err) => console.warn("logistics trips save failed", err));
+    return saveTripsAsync(tr);
   }, []);
 
-  useDebouncedPersist(loaded, vehicles, saveVehicles);
-  useDebouncedPersist(loaded, trips, saveTrips);
+  const retryVehicles = useDebouncedPersist(loaded, vehicles, saveVehicles, 120, (status) => updatePersistStatus("vehicles", status));
+  const retryTrips = useDebouncedPersist(loaded, trips, saveTrips, 120, (status) => updatePersistStatus("trips", status));
+
+  const retryFailedSaves = () => {
+    if (persistStatuses.vehicles === "error") retryVehicles();
+    if (persistStatuses.trips === "error") retryTrips();
+  };
 
   useEffect(() => {
     let alive = true;
@@ -213,9 +232,12 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
       toast("info", t("logPlateRequired"));
       return;
     }
+    if (trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     setVehicles((prev) => [...prev, { id: newLogisticsId(), plate: vPlate.trim(), type: vType, maxLoad: vLoad.trim(), createdAt: Date.now() }]);
     setVehicleModal(false);
-    toast("success", t("logSaved"));
   };
   const deleteVehicle = (id: string) => {
     setVehicles((prev) => prev.map((v) => (v.id === id ? { ...v, deletedAt: Date.now() } : v)));
@@ -249,8 +271,16 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
         toast("info", t("logCsvEmpty"));
         return;
       }
-      setTrips((prev) => [...prev, ...added]);
-      toast("success", t("logCsvImported", { count: added.length }));
+      const accepted = hasBoardAccess ? added : added.slice(0, boardTrialRemaining(trialUsed));
+      if (!accepted.length) {
+        toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+        return;
+      }
+      setTrips((prev) => [...prev, ...accepted]);
+      const skipped = added.length - accepted.length;
+      toast("success", skipped
+        ? t("boardBatchTrimmed", { limit: BOARD_TRIAL_LIMIT, accepted: accepted.length, skipped })
+        : t("logCsvImported", { count: accepted.length }));
     } catch (err) {
       console.error(err);
       toast("error", t("logCsvError"));
@@ -268,7 +298,7 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
       toast("info", t("logClientRequired"));
       return;
     }
-    if (trialFull(trips.length) && !isBoardSubscribed("logistics")) {
+    if (trialFull(trialUsed) && !hasBoardAccess) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
     }
@@ -295,7 +325,6 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
       },
     ]);
     setTripModal(false);
-    toast("success", t("logSaved"));
   };
   const deleteTrip = (id: string) => {
     setTrips((prev) => prev.map((tr) => (tr.id === id ? { ...tr, deletedAt: Date.now() } : tr)));
@@ -312,6 +341,10 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
     return list.sort((a, b) => b.deletedAt - a.deletedAt);
   }, [vehicles, trips, t]);
   const restoreItem = (id: string) => {
+    if (trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     setVehicles((prev) => prev.map((v) => (v.id === id ? { ...v, deletedAt: undefined } : v)));
     setTrips((prev) => prev.map((tr) => (tr.id === id ? { ...tr, deletedAt: undefined } : tr)));
     toast("success", t("recycleRestored"));
@@ -395,7 +428,8 @@ export default function LogisticsWorkspace({ onOpenCreator }: Props) {
         </div>
       </div>
 
-      <BetaTrialBanner boardId="logistics" count={vehicles.length + trips.length} />
+      <BoardSaveStatus statuses={Object.values(persistStatuses)} onRetry={retryFailedSaves} />
+      <BetaTrialBanner boardId="logistics" count={trialUsed} />
 
       <OnboardStrip boardId="logistics" title={t("logOnboardTitle")} steps={[t("logAddTrip"), t("logByDriver"), t("logCreateInvoice")]} />
 

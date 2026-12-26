@@ -6,6 +6,7 @@ import type { OcrLineData } from "../lib/invoice/types";
 import type { Worker as TesseractWorker } from "tesseract.js";
 import { DEFAULT_OCR_LANGS } from "../lib/ocr";
 import { isLowConfidenceOcr, mergePaddlePageResults, type PaddleOcrPage } from "../lib/ocrPages";
+import type { OcrEngine } from "../lib/ocrSettings";
 import { shouldUseAccurateOcr } from "../lib/ocrSettings";
 import { sanitizeCssValue } from "../lib/css";
 import {
@@ -340,7 +341,23 @@ export interface OcrDetailedResult {
   pageWidth: number;
   pageHeight: number;
   previewDataUrl?: string;
-  quality?: { dark: boolean; bright: boolean; lowDetail: boolean; lowConfidence: boolean };
+  quality?: OcrImageQuality;
+  engine: OcrEngine;
+}
+
+export interface OcrFileDetailedOptions {
+  /** このファイルだけ既定の保存設定を上書きしてOCRする。 */
+  engine?: OcrEngine;
+}
+
+export interface OcrImageQuality {
+  dark: boolean;
+  bright: boolean;
+  lowDetail: boolean;
+  lowConfidence: boolean;
+  meanLuminance?: number;
+  contrast2to98?: number;
+  edgeStrength?: number;
 }
 
 function loadImageSize(dataUrl: string): Promise<{ width: number; height: number }> {
@@ -402,11 +419,14 @@ async function getOcrWorker(
 export async function ocrFileDetailed(
   file: File,
   langs = DEFAULT_OCR_LANGS,
-  onProgress?: (m: { status: string; progress: number }) => void
+  onProgress?: (m: { status: string; progress: number }) => void,
+  options?: OcrFileDetailedOptions
 ): Promise<OcrDetailedResult> {
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  const requestedEngine = options?.engine;
+  const useAccurate = requestedEngine ? requestedEngine === "accurate" : shouldUseAccurateOcr();
   // 高精度エンジン（PaddleOCR PP-OCRv6, 端内）。画像・PDF対応。失敗時は Tesseract へ回退。
-  if (shouldUseAccurateOcr()) {
+  if (useAccurate) {
     try {
       const { runPaddleOcr } = await import("../lib/ocrPaddle");
       const sourcePages = isPdf
@@ -435,8 +455,10 @@ export async function ocrFileDetailed(
         ...merged,
         previewDataUrl: sourcePages[0]?.dataUrl,
         quality,
+        engine: "accurate",
       };
     } catch (err) {
+      if (requestedEngine === "accurate") throw err;
       console.warn("PaddleOCRに失敗。Tesseractへフォールバックします。", err);
     }
   }
@@ -495,6 +517,7 @@ export async function ocrFileDetailed(
       pageHeight: images[0]?.height || 0,
       previewDataUrl: images[0]?.dataUrl,
       quality,
+      engine: "fast",
     };
   } catch (e) {
     try {
@@ -740,8 +763,8 @@ function sharpen(width: number, height: number, pixels: Uint8ClampedArray): void
 
 // Heuristic image-quality check for OCR input. Returns flags that the UI can
 // surface as "retake / use a clearer photo" hints without blocking.
-async function detectImageQuality(dataUrl: string): Promise<OcrDetailedResult["quality"]> {
-  const out: OcrDetailedResult["quality"] = {
+async function detectImageQuality(dataUrl: string): Promise<OcrImageQuality> {
+  const out: OcrImageQuality = {
     dark: false,
     bright: false,
     lowDetail: false,
@@ -759,9 +782,11 @@ async function detectImageQuality(dataUrl: string): Promise<OcrDetailedResult["q
     const data = ctx.getImageData(0, 0, size, size).data;
     let sum = 0;
     let edge = 0;
+    const hist = new Uint32Array(256);
     for (let i = 0; i < data.length; i += 4) {
       const v = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
       sum += v;
+      hist[Math.round(v) & 0xff]++;
     }
     const mean = sum / (data.length / 4);
     for (let y = 0; y < size - 1; y++) {
@@ -773,6 +798,11 @@ async function detectImageQuality(dataUrl: string): Promise<OcrDetailedResult["q
       }
     }
     edge /= size * size;
+    const lowP = percentile(hist, size * size, 2);
+    const highP = percentile(hist, size * size, 98);
+    out.meanLuminance = Number(mean.toFixed(2));
+    out.contrast2to98 = highP - lowP;
+    out.edgeStrength = Number(edge.toFixed(3));
     out.dark = mean < 70;
     out.bright = mean > 220;
     out.lowDetail = edge < 1.2;

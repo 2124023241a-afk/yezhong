@@ -3,6 +3,19 @@ export type InvoiceItemStatus = "queued" | "ocr" | "review" | "confirmed" | "err
 export type InvoiceAccountingSoftware = "none" | "freee" | "moneyforward" | "yayoi" | "other";
 export type InvoiceExportFormat = "csv" | "excel" | "freee" | "moneyforward" | "kintone" | "yayoi";
 export type InvoiceBatchStatus = "processing" | "review" | "done";
+export type InvoiceOcrEngine = "fast" | "accurate";
+export type InvoiceDuplicateReason = "number" | "amount";
+export type InvoiceDuplicateDecisionKind = "distinct" | "ignored" | "merged";
+
+export interface InvoiceDuplicateDecision {
+  kind: InvoiceDuplicateDecisionKind;
+  matchedItemId: string;
+  reason: InvoiceDuplicateReason;
+  resolvedAt: string;
+  resolvedBy?: string;
+  /** 統合時に主レコードへ補充した項目。 */
+  filledFields?: InvoiceFieldKey[];
+}
 
 export interface InvoiceFields {
   docType: InvoiceDocType;
@@ -63,11 +76,20 @@ export interface InvoiceAuditEvent {
   contentHash: string;
   ts: string;
   op: string;
+  /** 操作時点の原票 SHA-256。v4 以降のイベントで記録する。 */
+  sourceFileHash?: string;
   /** 操作者（入力者）の表示名。v3 以降のイベントで記録する。未設定なら undefined。 */
   operator?: string;
   /** 操作時点の権限（admin / staff）。端末内の運用ルール。 */
   operatorRole?: string;
-  version?: 1 | 2 | 3;
+  version?: 1 | 2 | 3 | 4;
+}
+
+/** 旧監査イベントを読み込んだ際の、安定内容キーへの移行基準。 */
+export interface InvoiceAuditBaseline {
+  contentHash: string;
+  eventHash: string;
+  createdAt: string;
 }
 
 export interface LayoutFingerprint {
@@ -103,6 +125,7 @@ export interface InvoiceItem {
   id: string;
   batchId: string;
   clientId?: string;
+  createdAt?: string;
   fileName: string;
   fileType: "pdf" | "image";
   status: InvoiceItemStatus;
@@ -125,10 +148,18 @@ export interface InvoiceItem {
   paidSource?: string;
   /** 論理削除（ゴミ箱）日時。設定された項目は台帳・集計・書き出しから除外し、記録は保持する。 */
   deletedAt?: string;
+  /** 重複候補に対する確定済みの判断。同じ相手・理由の警告だけを抑制する。 */
+  duplicateDecisions?: InvoiceDuplicateDecision[];
+  /** 重複統合でこの項目を吸収した主レコード。 */
+  mergedIntoId?: string;
+  mergedAt?: string;
   audit?: InvoiceAuditEvent;
   auditEvents?: InvoiceAuditEvent[];
+  auditBaseline?: InvoiceAuditBaseline;
   issuerMasterApplied?: InvoiceFieldKey[];
   qualityHint?: string;
+  /** この書類の読み取りに実際に使われたOCRエンジン。 */
+  ocrEngine?: InvoiceOcrEngine;
   detailRows?: InvoiceDetailRow[];
   taxBreakdown?: TaxBreakdownEntry[];
 }

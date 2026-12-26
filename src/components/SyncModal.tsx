@@ -1,9 +1,12 @@
-﻿import { useState } from "react";
-import { CloudUpload, CloudDownload, Plug, Trash2, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, CloudDownload, CloudUpload, Plug, RefreshCw, ShieldAlert, Trash2, X } from "lucide-react";
 import {
-  clearWebdavConfig, listBackups, loadWebdavConfig, pullBackup, pushBackup, saveWebdavConfig, testWebdav,
-  type SyncEntry, type WebdavConfig,
+  clearWebdavConfig, forgetWebdavBaseline, listBackups, loadLastSyncedName, loadWebdavConfig, pullBackup,
+  pushBackup, saveWebdavConfig, testWebdav, WebdavPushConflictError,
+  type PushConflict, type SyncEntry, type WebdavConfig,
 } from "../lib/syncWebdav";
+import { parseBackupNameTimestamp, summarizeSyncEntries } from "../lib/syncWebdavCore";
+import { formatBytes } from "../lib/storageHealth";
 import { useAppLocale } from "./useAppLocale";
 import { useModalA11y } from "./useModalA11y";
 import { useToast } from "./useToast";
@@ -13,20 +16,59 @@ interface Props {
   onRestored?: () => void;
 }
 
+const PREFIX = "gyoshu-ai-backup-";
+const SUFFIX = ".enc.json";
+
+function entryTime(entry: SyncEntry): number | null {
+  if (entry.lastModified) {
+    const parsed = Date.parse(entry.lastModified);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return parseBackupNameTimestamp(entry.name, PREFIX, SUFFIX);
+}
+
+function formatRemoteTime(entry: SyncEntry): string {
+  const timestamp = entryTime(entry);
+  if (timestamp === null) return entry.name.replace(PREFIX, "").replace(SUFFIX, "");
+  return new Intl.DateTimeFormat("ja-JP", { dateStyle: "medium", timeStyle: "short" }).format(timestamp);
+}
+
 // WebDAV（Nextcloud等）へ暗号化バックアップを同期し、複数端末で共有する。
 export default function SyncModal({ onClose, onRestored }: Props) {
   const { t } = useAppLocale();
   const dialog = useModalA11y();
   const { toast } = useToast();
-  const saved = loadWebdavConfig();
-  const [url, setUrl] = useState(saved?.url || "");
-  const [user, setUser] = useState(saved?.user || "");
-  const [pass, setPass] = useState(saved?.pass || "");
+  const [initialConfig] = useState(() => loadWebdavConfig());
+  const [url, setUrl] = useState(initialConfig?.url || "");
+  const [user, setUser] = useState(initialConfig?.user || "");
+  const [pass, setPass] = useState(initialConfig?.pass || "");
   const [backupPassword, setBackupPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [configured, setConfigured] = useState(Boolean(initialConfig));
+  const [listLoaded, setListLoaded] = useState(false);
   const [entries, setEntries] = useState<SyncEntry[]>([]);
+  const [lastSynced, setLastSynced] = useState(() => initialConfig ? loadLastSyncedName(initialConfig) : null);
+  const [conflict, setConflict] = useState<PushConflict | null>(null);
+  const [notice, setNotice] = useState("");
 
+  const summary = useMemo(() => summarizeSyncEntries(entries), [entries]);
   const cfg = (): WebdavConfig => ({ url: url.trim(), user: user.trim(), pass });
+
+  const refreshList = async (showError = true): Promise<boolean> => {
+    if (!configured) return false;
+    try {
+      const list = await listBackups(cfg());
+      setEntries(list);
+      setListLoaded(true);
+      return true;
+    } catch (err) {
+      console.error(err);
+      if (showError) {
+        toast("error", `${t("syncListError")}: ${err instanceof Error ? err.message : ""}`.trim());
+      }
+      return false;
+    }
+  };
 
   const connect = async () => {
     if (!url.trim() || !user.trim() || !pass) {
@@ -38,6 +80,8 @@ export default function SyncModal({ onClose, onRestored }: Props) {
       const ok = await testWebdav(cfg());
       if (!ok) throw new Error("接続失敗");
       saveWebdavConfig(cfg());
+      setConfigured(true);
+      setLastSynced(loadLastSyncedName(cfg()));
       toast("success", t("syncConnected"));
       await refreshList();
     } catch (err) {
@@ -48,27 +92,35 @@ export default function SyncModal({ onClose, onRestored }: Props) {
     }
   };
 
-  const refreshList = async () => {
-    const c = cfg();
-    try {
-      const list = await listBackups(c);
-      setEntries(list);
-    } catch {}
-  };
-
-  const doPush = async () => {
+  const doPush = async (force = false) => {
+    if (!configured) {
+      toast("info", t("syncConfigRequired"));
+      return;
+    }
     if (!backupPassword) {
       toast("info", t("syncBackupPasswordRequired"));
       return;
     }
     setBusy(true);
+    setConflict(null);
+    setNotice("");
     try {
-      const name = await pushBackup(cfg(), backupPassword);
-      toast("success", `${t("syncPushed")} (${name})`);
-      await refreshList();
+      const result = await pushBackup(cfg(), backupPassword, { force });
+      setLastSynced(result.name);
+      if (result.pruneFailures.length) {
+        const message = t("syncPruneFailed", { names: result.pruneFailures.join(", ") });
+        setNotice(message);
+        toast("info", t("syncPrunePartial"));
+      }
+      toast("success", `${t("syncPushed")} (${result.name})`);
+      await refreshList(false);
     } catch (err) {
       console.error(err);
-      toast("error", t("syncPushError"));
+      if (err instanceof WebdavPushConflictError) {
+        setConflict(err.conflict);
+      } else {
+        toast("error", `${t("syncPushError")}: ${err instanceof Error ? err.message : ""}`.trim());
+      }
     } finally {
       setBusy(false);
     }
@@ -81,9 +133,13 @@ export default function SyncModal({ onClose, onRestored }: Props) {
     }
     if (!window.confirm(t("syncPullConfirm"))) return;
     setBusy(true);
+    setNotice("");
     try {
-      await pullBackup(cfg(), name, backupPassword);
-      toast("success", t("syncRestored"));
+      const result = await pullBackup(cfg(), name, backupPassword);
+      setConflict(null);
+      setLastSynced(loadLastSyncedName(cfg()));
+      toast("success", t("syncRestoredWithCount", { count: result.summary.totalRecords }));
+      await refreshList(false);
       onRestored?.();
     } catch (err) {
       console.error(err);
@@ -93,15 +149,22 @@ export default function SyncModal({ onClose, onRestored }: Props) {
     }
   };
 
+  const forcePush = () => {
+    if (!window.confirm(t("syncConflictForceConfirm"))) return;
+    void doPush(true);
+  };
+
   const clearCfg = () => {
+    forgetWebdavBaseline(cfg());
     clearWebdavConfig();
-    setUrl(""); setUser(""); setPass(""); setEntries([]);
+    setUrl(""); setUser(""); setPass(""); setEntries([]); setConflict(null);
+    setConfigured(false); setListLoaded(false); setLastSynced(null); setNotice("");
     toast("success", t("syncCleared"));
   };
 
   return (
     <div className="cons-modal-backdrop" onClick={onClose}>
-      <div className="cons-modal" {...dialog} aria-label={t("syncTitle")} onClick={(e) => e.stopPropagation()}>
+      <div className="cons-modal sync-modal" {...dialog} aria-label={t("syncTitle")} onClick={(e) => e.stopPropagation()}>
         <div className="cons-modal-head">
           <h3><CloudUpload size={16} /> {t("syncTitle")}</h3>
           <button type="button" className="cons-modal-close" onClick={onClose}><X size={16} /></button>
@@ -123,7 +186,7 @@ export default function SyncModal({ onClose, onRestored }: Props) {
             <button type="button" className="cons-capture-btn" disabled={busy} onClick={() => void connect()}>
               <Plug size={14} /> {t("syncConnect")}
             </button>
-            {saved && (
+            {configured && (
               <button type="button" className="cons-capture-btn" disabled={busy} onClick={clearCfg}>
                 <Trash2 size={14} /> {t("syncClear")}
               </button>
@@ -134,22 +197,75 @@ export default function SyncModal({ onClose, onRestored }: Props) {
             <input type="password" value={backupPassword} onChange={(e) => setBackupPassword(e.target.value)} placeholder="••••••••" />
           </label>
           <div className="cons-capture-actions">
-            <button type="button" className="cons-capture-btn" disabled={busy || !saved} onClick={() => void doPush()}>
+            <button type="button" className="cons-capture-btn" disabled={busy || !configured} onClick={() => void doPush()}>
               <CloudUpload size={14} /> {t("syncPush")}
             </button>
-            <button type="button" className="cons-capture-btn" disabled={busy || !saved} onClick={() => void refreshList()}>
-              <CloudDownload size={14} /> {t("syncList")}
+            <button type="button" className="cons-capture-btn" disabled={busy || !configured} onClick={() => void refreshList()}>
+              <RefreshCw size={14} /> {t("syncList")}
             </button>
           </div>
 
+          {lastSynced && (
+            <small className="sync-baseline">{t("syncLastSync")}: {formatRemoteTime({ name: lastSynced, size: 0, lastModified: null })}</small>
+          )}
+
+          {listLoaded && (
+            <div className="sync-summary" aria-label={t("syncSummary")}>
+              <div>
+                <span>{t("syncCount")}</span>
+                <strong>{summary.count}</strong>
+              </div>
+              <div>
+                <span>{t("syncTotalSize")}</span>
+                <strong>{formatBytes(summary.totalSize)}</strong>
+              </div>
+              <div>
+                <span>{t("syncLatest")}</span>
+                <strong>{summary.latest ? formatRemoteTime(summary.latest) : "—"}</strong>
+              </div>
+            </div>
+          )}
+
+          {conflict && (
+            <div className="sync-conflict" role="alert">
+              <div className="sync-conflict-head">
+                <ShieldAlert size={18} />
+                <strong>{t("syncConflictTitle")}</strong>
+              </div>
+              <p>{conflict.reason === "unseen-remote" ? t("syncUnseenRemote") : t("syncRemoteChanged")}</p>
+              <div className="sync-conflict-meta">
+                {formatRemoteTime(conflict.latest)} / {formatBytes(conflict.latest.size)}
+              </div>
+              <div className="cons-capture-actions">
+                <button type="button" className="cons-capture-btn" disabled={busy} onClick={() => void doPull(conflict.latest.name)}>
+                  <CloudDownload size={14} /> {t("syncConflictPull")}
+                </button>
+                <button type="button" className="cons-capture-btn danger" disabled={busy} onClick={forcePush}>
+                  <AlertTriangle size={14} /> {t("syncConflictForce")}
+                </button>
+                <button type="button" className="cons-capture-btn" disabled={busy} onClick={() => setConflict(null)}>
+                  {t("syncConflictCancel")}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {notice && <small className="sync-notice">{notice}</small>}
+
+          {listLoaded && entries.length === 0 && <small className="sync-empty">{t("syncNoBackups")}</small>}
           {entries.length > 0 && (
-            <div className="cons-log-list">
-              {entries.map((e) => (
-                <div key={e.name} className="cons-log-card">
+            <div className="cons-log-list sync-list">
+              {entries.map((entry) => (
+                <div key={entry.name} className="cons-log-card">
                   <div className="cons-log-body">
-                    <p className="cons-log-work">{e.name.replace(/^gyoshu-ai-backup-/, "").replace(/\.enc\.json$/, "")}</p>
+                    <p className="cons-log-work">{formatRemoteTime(entry)}</p>
+                    <div className="cons-log-meta">
+                      <span>{entry.size > 0 ? formatBytes(entry.size) : t("syncSizeUnknown")}</span>
+                    </div>
                   </div>
-                  <button type="button" className="cons-btn ghost" onClick={() => void doPull(e.name)}>{t("syncPull")}</button>
+                  <button type="button" className="cons-btn ghost" disabled={busy} onClick={() => void doPull(entry.name)}>
+                    {t("syncPull")}
+                  </button>
                 </div>
               ))}
             </div>

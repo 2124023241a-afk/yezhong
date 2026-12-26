@@ -68,6 +68,14 @@ function sendJson(res, status, body) {
   res.end(data);
 }
 
+function sendApiError(res, label, error) {
+  console.error(`[api] ${label}:`, error);
+  const isLicense = label === "license";
+  sendJson(res, 500, isLicense
+    ? { valid: false, error: "Internal server error" }
+    : { ok: false, error: "Internal server error" });
+}
+
 let licenseCorePromise;
 function getLicenseCore() {
   licenseCorePromise ||= import("./server/core/license-core.mjs");
@@ -260,25 +268,25 @@ const server = http.createServer((req, res) => {
   const pathname = req.url.split("?")[0];
   if (pathname === "/api/license") {
     handleLicense(req, res).catch((err) => {
-      sendJson(res, 500, { valid: false, error: err.message || "License server error" });
+      sendApiError(res, "license", err);
     });
     return;
   }
   if (pathname === "/api/metadata") {
     handleMetadata(req, res).catch((err) => {
-      sendJson(res, 500, { ok: false, error: err.message || "Metadata server error" });
+      sendApiError(res, "metadata", err);
     });
     return;
   }
   if (pathname === "/api/shared-files") {
     handleSharedFiles(req, res).catch((err) => {
-      sendJson(res, 500, { ok: false, error: err.message || "Shared files server error" });
+      sendApiError(res, "shared-files", err);
     });
     return;
   }
   if (pathname === "/api/analytics") {
     handleAnalytics(req, res).catch((err) => {
-      sendJson(res, 500, { ok: false, error: err.message || "Analytics server error" });
+      sendApiError(res, "analytics", err);
     });
     return;
   }
@@ -294,30 +302,53 @@ const server = http.createServer((req, res) => {
     res.end("Forbidden");
     return;
   }
-  try {
-    const data = fs.readFileSync(filePath);
-    if (ocrByteLog && pathname.startsWith("/ocr/")) {
-      try {
-        fs.appendFileSync(ocrByteLog, `${pathname}\t${data.length}\n`);
-      } catch {}
+  fs.stat(filePath, (err, stat) => {
+    if (err || !stat.isFile()) {
+      const wantsHtml = (req.headers.accept || "").includes("text/html");
+      const isNavigation = path.extname(pathname) === "";
+      if (!wantsHtml || !isNavigation) {
+        res.writeHead(404, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Not Found");
+        return;
+      }
+      sendStaticFile(path.join(ROOT, "index.html"), 200);
+      return;
     }
-    const ext = path.extname(filePath);
-    res.writeHead(200, {
-      ...SECURITY_HEADERS,
-      "Content-Type": MIME[ext] || "application/octet-stream",
-      "Cache-Control": cacheHeaders(filePath),
+    sendStaticFile(filePath, 200);
+  });
+
+  function sendStaticFile(target, status) {
+    fs.stat(target, (statError, stat) => {
+      if (statError || !stat.isFile()) {
+        res.writeHead(404, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Not Found");
+        return;
+      }
+      if (ocrByteLog && pathname.startsWith("/ocr/")) {
+        try {
+          fs.appendFileSync(ocrByteLog, `${pathname}\t${stat.size}\n`);
+        } catch {}
+      }
+      const ext = path.extname(target);
+      res.writeHead(status, {
+        ...SECURITY_HEADERS,
+        "Content-Type": MIME[ext] || "application/octet-stream",
+        "Content-Length": stat.size,
+        "Cache-Control": cacheHeaders(target),
+      });
+      if (req.method === "HEAD") {
+        res.end();
+        return;
+      }
+      const stream = fs.createReadStream(target);
+      stream.on("error", () => {
+        if (!res.headersSent) {
+          res.writeHead(500, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
+        }
+        res.end("Internal Server Error");
+      });
+      stream.pipe(res);
     });
-    res.end(data);
-  } catch {
-    // SPA fallback
-    try {
-      const data = fs.readFileSync(path.join(ROOT, "index.html"));
-      res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "text/html", "Cache-Control": "no-cache" });
-      res.end(data);
-    } catch {
-      res.writeHead(404, SECURITY_HEADERS);
-      res.end("Not Found");
-    }
   }
 });
 

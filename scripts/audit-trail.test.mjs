@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   auditContentKey,
+  auditStableContentKey,
+  auditsContentEqual,
+  prepareLoadedAuditItem,
   stampItem,
   stampItems,
   verifyItemAudit,
@@ -16,6 +19,30 @@ import { parseBackup, sanitizeBackup, serializeBackup } from "../src/lib/invoice
 import { createHash } from "node:crypto";
 
 const sha256Hex = (text) => createHash("sha256").update(text).digest("hex");
+
+function legacyEvent(base, version, overrides = {}) {
+  const contentHash = sha256Hex(auditContentKey(base));
+  const prevHash = overrides.prevHash || "";
+  const op = overrides.op || "create";
+  const ts = overrides.ts || "2026-01-01T00:00:00.000Z";
+  const operator = overrides.operator || "";
+  const operatorRole = overrides.operatorRole || "";
+  const hash = version === 3
+    ? sha256Hex(`${contentHash}|${prevHash}|${op}|${ts}|${operator}|${operatorRole}`)
+    : version === 2
+      ? sha256Hex(`${contentHash}|${prevHash}|${op}|${ts}`)
+      : sha256Hex(`${contentHash}|${prevHash}`);
+  return {
+    contentHash,
+    prevHash,
+    op,
+    ts,
+    hash,
+    ...(version > 1 ? { version } : {}),
+    ...(operator ? { operator } : {}),
+    ...(operatorRole ? { operatorRole } : {}),
+  };
+}
 
 function mkItem(amount) {
   return {
@@ -170,8 +197,71 @@ test("legacy v1 スタンプ（version 未設定）も検証でき、再スタ�
   assert.equal(restamped.auditEvents.length, 2);
   assert.equal(restamped.auditEvents[0].version, 1);
   assert.equal(restamped.auditEvents[1].prevHash, legacy.hash);
-  assert.equal(restamped.audit.version, 3);
+  assert.equal(restamped.audit.version, 4);
   assert.equal((await verifyItemAudit(restamped)).valid, true);
+});
+
+test("legacy v1 / v2 / v3 event hashes remain verifiable", async () => {
+  for (const version of [1, 2, 3]) {
+    const base = mkItem(String(50000 + version));
+    const event = legacyEvent(base, version, {
+      operator: version === 3 ? "経理 太郎" : "",
+      operatorRole: version === 3 ? "admin" : "",
+    });
+    const item = { ...base, audit: event, auditEvents: [event] };
+    assert.equal((await verifyItemAudit(item)).valid, true, `v${version}`);
+  }
+});
+
+test("legacy reload baseline ignores runtime-only metadata and keeps one event", async () => {
+  const base = mkItem("50000");
+  // v3 当時の保存処理はプレビュー URL とファイルメタデータも内容キーに含めていた。
+  // 再起動後はこれらが変わるため、旧イベントの内容ハッシュだけでは一致しない。
+  const historicallyPersisted = {
+    ...base,
+    previewDataUrl: "blob:https://example.test/old-runtime-only",
+    sourceFileSize: 2,
+    sourceFileMime: "image/png",
+  };
+  const event = legacyEvent(historicallyPersisted, 3);
+  const persisted = { ...historicallyPersisted, audit: event, auditEvents: [event] };
+  const reloaded = {
+    ...persisted,
+    previewDataUrl: "blob:https://example.test/runtime-only",
+    sourceFileSize: 3,
+    sourceFileMime: "application/pdf",
+  };
+
+  assert.equal(auditsContentEqual(base, reloaded), true);
+  assert.equal((await verifyItemAudit(reloaded)).valid, false);
+
+  const prepared = await prepareLoadedAuditItem(reloaded);
+  const restamped = await stampItem(prepared);
+  assert.equal(restamped, prepared);
+  assert.equal(restamped.auditEvents.length, 1);
+  assert.equal(restamped.auditEvents[0], event);
+  assert.equal((await verifyItemAudit(restamped)).valid, true);
+});
+
+test("source file hash is audited and changed exactly once with attach-source", async () => {
+  const original = { ...mkItem("50000"), sourceFileHash: "a".repeat(64) };
+  const created = await stampItem(original);
+  assert.equal(created.audit.sourceFileHash, original.sourceFileHash);
+  assert.equal(auditStableContentKey(created), auditStableContentKey(original));
+
+  const withNewSource = { ...created, sourceFileHash: "b".repeat(64) };
+  assert.notEqual(auditStableContentKey(withNewSource), auditStableContentKey(created));
+  const attached = await stampItem(
+    withNewSource,
+    "attach-source",
+    { force: true },
+  );
+  assert.equal(attached.auditEvents.length, 2);
+  assert.equal(attached.auditEvents[1].op, "attach-source");
+  assert.equal(attached.auditEvents[1].sourceFileHash, "b".repeat(64));
+  assert.equal(attached.auditEvents[1].prevHash, created.audit.hash);
+  assert.equal(AUDIT_OP_LABELS["attach-source"], "原票補録");
+  assert.equal((await verifyItemAudit(attached)).valid, true);
 });
 
 // 永続化サイクル（state -> hydrate -> stamp -> 控え -> state 書き戻し）を再現する。

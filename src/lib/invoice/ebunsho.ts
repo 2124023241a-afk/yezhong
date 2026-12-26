@@ -194,11 +194,12 @@ export async function exportImportGuidePdf(): Promise<void> {
     ctx.fillText("業種AI 導入ガイド", 60, 70);
     ctx.fillStyle = stamp;
     ctx.font = font2;
-    ctx.fillText("経理の書類仕事を、端末の外に一歩も出さずに。", 60, 150);
+    ctx.fillText("経理の書類仕事を、標準処理は端末内で。", 60, 150);
     ctx.fillStyle = muted;
     ctx.font = font3;
-    ctx.fillText("請求書・領収書のOCR、確認、書き出し、月次締めまで、すべてブラウザ内で完結します。", 60, 210);
-    ctx.fillText("アップロードはありません。書類データは一度もサーバーに送信されません。", 60, 248);
+    ctx.fillText("請求書・領収書の標準OCR、確認、書き出し、月次締めまでブラウザ内で実行します。", 60, 210);
+    ctx.fillText("標準OCRは端末内で実行します。", 60, 248);
+    ctx.fillText("外部AIを使う場合のみ、対象画像を設定先へ送信します。", 60, 282);
     const steps = [
       ["1", "書類を選ぶ", "PDF / 画像をブラウザに読み込み。複数一括対応。"],
       ["2", "端末内でOCR", "読み取りエンジンもこの端末で実行。明細行・税率も自動抽出。"],

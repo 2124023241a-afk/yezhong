@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Clock, Download, FileText, Filter, ShieldCheck, UserRound, X } from "lucide-react";
+import { CheckCircle2, Clock, Download, FileText, Filter, PackageCheck, ShieldCheck, UserRound, X } from "lucide-react";
 import type { InvoiceT } from "./InvoiceHeader";
 import type { InvoiceItem } from "../../lib/invoice/types";
 import { auditOpLabel, collectAuditEvents, type AuditTimelineEntry } from "../../lib/invoice/auditTrail";
@@ -10,6 +10,7 @@ interface Props {
   items: InvoiceItem[];
   onExportCsv: () => void;
   onVerify: () => void;
+  onOpenEvidencePackage: () => void;
   onClose: () => void;
 }
 
@@ -31,7 +32,7 @@ function amountOf(item: InvoiceItem): string {
 }
 
 // 監査イベントの閲覧タイムライン。記録・検証の結果をその場で確認できる。
-export default function AuditTimelineModal({ t, items, onExportCsv, onVerify, onClose }: Props) {
+export default function AuditTimelineModal({ t, items, onExportCsv, onVerify, onOpenEvidencePackage, onClose }: Props) {
   const dialog = useModalA11y();
   const entries = useMemo(() => collectAuditEvents(items).reverse(), [items]);
   const operators = useMemo(
@@ -142,6 +143,7 @@ export default function AuditTimelineModal({ t, items, onExportCsv, onVerify, on
         </div>
 
         <div className="cons-modal-actions invoice-audit-actions">
+          <button type="button" className="cons-btn" onClick={onOpenEvidencePackage}><PackageCheck size={14} /> {t("auditPackage")}</button>
           <button type="button" className="cons-btn" onClick={onVerify}><CheckCircle2 size={14} /> {t("auditVerify")}</button>
           <button type="button" className="cons-btn" onClick={onExportCsv}><Download size={14} /> {t("auditExport")}</button>
         </div>

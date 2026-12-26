@@ -18,11 +18,14 @@
 
 - [ ] 注册 Creem 并完成商家/收款设置。
 - [ ] 创建 Monthly、Annual、50 Conversions、Lifetime 四个产品并启用 License Key。
+- [ ] 为需要付费解锁的行业台创建商品（可先只建一个台验证），并在 `CREEM_BOARD_PRODUCT_IDS`
+      配置 `台ID=商品ID` 映射；同一台有月付/年付时用 `|` 连接两个商品 ID。
 - [ ] 配置每个产品的 success URL 为 `https://<真实域名>/?checkout=success`。
 - [ ] 填入 `VITE_PAYMENT_*`、`CREEM_API_KEY`、`CREEM_PRODUCT_IDS`、
-      `CREEM_TOKEN_PRODUCT_IDS`。
+      `CREEM_TOKEN_PRODUCT_IDS`、`CREEM_BOARD_PRODUCT_IDS`。
 - [ ] 按 `docs/PAYMENT-TEST.md` 完成 Test Mode 全流程。
 - [ ] 切换 Live Mode 后做一笔真实小额购买，验证邮件、激活、退款。
+- [ ] 接通 Creem 退款/订阅失效通知，验证权益在服务端失效后不会被 24 小时离线宽限长期保留。
 
 ## 3. 真实事业者信息
 

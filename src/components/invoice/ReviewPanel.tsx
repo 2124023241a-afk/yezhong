@@ -1,15 +1,15 @@
 ﻿import { memo, useMemo, useState } from "react";
-import { AlertCircle, AlertTriangle, Check, CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, FileUp, Plus, Printer, RotateCcw, RotateCw, ScanLine, Table2, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, Check, CheckCheck, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CopyCheck, EyeOff, FileUp, GitMerge, Plus, Printer, RotateCcw, RotateCw, ScanLine, Table2, Trash2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { auditSourceMap, findFieldAtPosition, sourcePageNumber } from "../../lib/invoice/sourceMap";
 import { requiredFieldKeys } from "../../lib/invoice/extractors";
 import { validateRegistrationNumber } from "../../lib/invoice/validators";
 import { validateInvoice } from "../../lib/invoice/fieldValidation";
-import { itemQualityStats } from "../../lib/invoice/ledger";
+import { itemQualityStats, previewDuplicateMerge, resolveItemQualityNotice, shouldOfferAccurateRetry } from "../../lib/invoice/ledger";
 import type { DuplicateMatch } from "../../lib/invoice/ledger";
 import { FIELD_LABELS } from "../../lib/invoice/fieldLabels";
 import type { InvoiceI18nKey } from "../../lib/invoice/i18n";
-import type { FieldPosition, InvoiceDetailRow, InvoiceDocType, InvoiceFieldKey, InvoiceItem, InvoiceItemStatus } from "../../lib/invoice/types";
+import type { FieldPosition, InvoiceDetailRow, InvoiceDocType, InvoiceDuplicateReason, InvoiceFieldKey, InvoiceItem, InvoiceItemStatus } from "../../lib/invoice/types";
 import type { InvoiceT } from "./InvoiceHeader";
 
 interface FieldDef {
@@ -68,6 +68,7 @@ const STATUS_KEYS: Record<InvoiceItemStatus, InvoiceI18nKey> = {
 };
 
 function confidenceClass(value: number, threshold: number): string {
+  if (value <= 0) return "unscored";
   if (value >= threshold) return "high";
   if (value >= threshold - 25) return "medium";
   return "low";
@@ -76,6 +77,7 @@ function confidenceClass(value: number, threshold: number): string {
 interface Props {
   t: InvoiceT;
   items: InvoiceItem[];
+  allItems: InvoiceItem[];
   duplicates: Record<string, DuplicateMatch[]>;
   categoryOptions: string[];
   activeIndex: number;
@@ -91,19 +93,26 @@ interface Props {
   onDetailRowRemove: (itemId: string, index: number) => void;
   onBatchApply: (field: InvoiceFieldKey, value: string) => void;
   onConfirm: (itemId: string) => void;
+  onConfirmMany: (itemIds: string[]) => void;
   onRevert: (itemId: string) => void;
   onPrint: (itemId: string) => void;
   onDeleteItem: (itemId: string) => void;
   onDeleteMany: (itemIds: string[]) => void;
   onConfirmAll: () => void;
   onRetry: (itemId: string) => void;
+  onRetryAccurate: (itemId: string) => void;
   onReplaceFile: (itemId: string, file: File) => void;
+  onAttachSource: (itemId: string, file: File) => void;
   onRenderPagePreview: (itemId: string, page: number) => Promise<string | undefined>;
+  onMergeDuplicate: (sourceId: string, matchedItemId: string, reason: InvoiceDuplicateReason) => void;
+  onMarkDistinct: (sourceId: string, matchedItemId: string, reason: InvoiceDuplicateReason) => void;
+  onIgnoreDuplicate: (sourceId: string, matchedItemId: string, reason: InvoiceDuplicateReason) => void;
 }
 
 function ReviewPanel({
   t,
   items,
+  allItems,
   duplicates,
   categoryOptions,
   activeIndex,
@@ -119,20 +128,27 @@ function ReviewPanel({
   onDetailRowRemove,
   onBatchApply,
   onConfirm,
+  onConfirmMany,
   onRevert,
   onPrint,
   onDeleteItem,
   onDeleteMany,
   onConfirmAll,
   onRetry,
+  onRetryAccurate,
   onReplaceFile,
+  onAttachSource,
   onRenderPagePreview,
+  onMergeDuplicate,
+  onMarkDistinct,
+  onIgnoreDuplicate,
 }: Props) {
   const [statusFilter, setStatusFilter] = useState<"all" | InvoiceItemStatus>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [activeSource, setActiveSource] = useState<{ itemId: string; field: InvoiceFieldKey } | null>(null);
   const [showSourceMap, setShowSourceMap] = useState(true);
   const [visibleCount, setVisibleCount] = useState(200);
+  const [mobileQueueOpen, setMobileQueueOpen] = useState(false);
   const [batchField, setBatchField] = useState<InvoiceFieldKey | "">("");
   const [batchValue, setBatchValue] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -150,7 +166,19 @@ function ReviewPanel({
   const currentPreviewDataUrl = current?.previewDataUrl;
   const activeSourceField = current && activeSource?.itemId === current.id ? activeSource.field : null;
   const currentQuality = current ? itemQualityStats(current.confidence) : { avg: 0, lowCount: 0 };
-  const currentLowQuality = currentQuality.avg > 0 && currentQuality.avg < 75;
+  const currentQualityNotice = current
+    ? resolveItemQualityNotice(current, currentQuality.avg, {
+        lowQuality: t("lowQuality"),
+        lowConfidence: t("lowConfidenceShort"),
+        lowConfidenceHint: t("qualityHintLowConfidence"),
+      })
+    : { label: "", hint: "" };
+  const currentNeedsAccurateRetry = Boolean(
+    current &&
+      current.status === "review" &&
+      !current.correctedAt &&
+      shouldOfferAccurateRetry(current, currentQuality.avg)
+  );
   const currentValidation = useMemo(
     () => (current ? validateInvoice(current.fields, current.confidence) : null),
     [current]
@@ -202,6 +230,18 @@ function ReviewPanel({
   const previewError = !previewUrl && !documentFallbackUrl && Boolean(matchingPagePreview?.error);
   const hasBitmapPreview = Boolean(previewUrl);
   const visibleItems = statusFilter === "all" ? items : items.filter((item) => item.status === statusFilter);
+  const currentDuplicates = current ? duplicates[current.id] || [] : [];
+  const duplicateFieldLabels = (fields: InvoiceFieldKey[]) => fields
+    .map((key) => {
+      const label = FIELD_LABELS[key];
+      return label ? t(label) : key;
+    })
+    .join(" / ");
+  const itemAmountLabel = (item: InvoiceItem) => {
+    const value = item.fields.total || item.fields.amount || item.fields.subtotal || "";
+    const amount = Number(String(value).replace(/,/g, ""));
+    return value && Number.isFinite(amount) ? `${amount.toLocaleString("ja-JP")}円` : value || "—";
+  };
 
   useEffect(() => {
     setCurrentPage(1);
@@ -251,6 +291,8 @@ function ReviewPanel({
   }, [currentFileType, currentItemId, currentPage, onRenderPagePreview]);
 
   const handleKey = (e: React.KeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("button, input, select, textarea, a")) return;
     if (e.key === "Enter" && current) {
       e.preventDefault();
       onConfirm(current.id);
@@ -310,7 +352,7 @@ function ReviewPanel({
             <button
               className="btn-primary"
               onClick={() => {
-                selected.forEach((id) => onConfirm(id));
+                onConfirmMany(Array.from(selected));
                 setSelected(new Set());
               }}
             >
@@ -332,7 +374,23 @@ function ReviewPanel({
       </div>
 
       <div className="invoice-review-grid">
-        <div className="invoice-item-list">
+        {items.length > 0 && (
+          <button
+            type="button"
+            className="invoice-mobile-queue-toggle"
+            aria-expanded={mobileQueueOpen}
+            aria-controls="invoice-item-list"
+            onClick={() => setMobileQueueOpen((open) => !open)}
+          >
+            <span>{mobileQueueOpen ? t("reviewListHide") : t("reviewListShow")}</span>
+            <span className="invoice-mobile-queue-count">{items.length}</span>
+            <ChevronDown size={14} className={mobileQueueOpen ? "is-open" : ""} />
+          </button>
+        )}
+        <div
+          id="invoice-item-list"
+          className={"invoice-item-list" + (items.length === 0 ? "" : mobileQueueOpen ? " is-open" : " is-collapsed")}
+        >
           {items.length === 0 && (
             <div className="invoice-empty-state">
               <span className="invoice-empty-icon"><FileUp size={30} /></span>
@@ -374,18 +432,23 @@ function ReviewPanel({
           {visibleItems.slice(0, visibleCount).map((item) => {
             const index = items.indexOf(item);
             const itemQuality = itemQualityStats(item.confidence);
-            const lowQuality = itemQuality.avg > 0 && itemQuality.avg < 75;
+            const qualityNotice = resolveItemQualityNotice(item, itemQuality.avg, {
+              lowQuality: t("lowQuality"),
+              lowConfidence: t("lowConfidenceShort"),
+              lowConfidenceHint: t("qualityHintLowConfidence"),
+            });
             return (
               <div
                 key={item.id}
                 role="button"
                 tabIndex={0}
                 className={"invoice-item-row " + (index === activeIndex ? "active" : "") + (item.status === "error" ? " error" : "")}
-                onClick={() => onSelect(index)}
+                onClick={() => { onSelect(index); setMobileQueueOpen(false); }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
                     onSelect(index);
+                    setMobileQueueOpen(false);
                   }
                 }}
               >
@@ -422,14 +485,9 @@ function ReviewPanel({
                     {t("duplicate")}
                   </span>
                 ) : null}
-                {lowQuality && (
-                  <span className="invoice-quality-badge" title={t("lowQualityHint")}>
-                    {t("lowQuality")}
-                  </span>
-                )}
-                {item.qualityHint && (
-                  <span className="invoice-quality-badge" title={item.qualityHint}>
-                    {t("lowQuality")}
+                {qualityNotice.label && (
+                  <span className="invoice-quality-badge" title={qualityNotice.hint}>
+                    {qualityNotice.label}
                   </span>
                 )}
                 {item.status === "error" && (
@@ -468,14 +526,6 @@ function ReviewPanel({
                       {t("sourceCoverage", { percentage: sourceAudit.percentage })}
                     </span>
                   )}
-                  {duplicates[current.id]?.length ? (
-                    <span className="invoice-duplicate-note">
-                      {t("duplicate")}:{" "}
-                      {duplicates[current.id]
-                        .map((match) => (match.reason === "number" ? t("duplicateNumber") : t("duplicateAmount")))
-                        .join(" / ")}
-                    </span>
-                  ) : null}
                   {current.issuerMasterApplied?.length ? (
                     <span className="invoice-master-note">
                       {t("issuerMasterApplied", {
@@ -488,8 +538,8 @@ function ReviewPanel({
                       })}
                     </span>
                   ) : null}
-                  {currentLowQuality && (
-                    <span className="invoice-quality-note">{t("lowQualityHint")}</span>
+                  {currentQualityNotice.hint && (
+                    <span className="invoice-quality-note">{currentQualityNotice.hint}</span>
                   )}
                 </div>
                 <div className="invoice-detail-actions">
@@ -499,7 +549,16 @@ function ReviewPanel({
                   <button className="btn-secondary" onClick={() => onSelect(Math.min(items.length - 1, activeIndex + 1))} disabled={activeIndex >= items.length - 1}>
                     {t("next")} <ChevronRight size={14} />
                   </button>
-                  <button onClick={() => onConfirm(current.id)} disabled={current.status === "confirmed"}>
+                  {currentNeedsAccurateRetry && (
+                    <button
+                      className="btn-secondary invoice-accurate-retry"
+                      onClick={() => onRetryAccurate(current.id)}
+                      title={t("ocrAccurateRetryHint")}
+                    >
+                      <ScanLine size={14} /> {t("ocrAccurateRetry")}
+                    </button>
+                  )}
+                  <button className="btn-primary" onClick={() => onConfirm(current.id)} disabled={current.status === "confirmed"}>
                     <Check size={14} /> {current.status === "confirmed" ? t("confirmed") : t("confirm")}
                   </button>
                   {current.status === "confirmed" && (
@@ -510,11 +569,93 @@ function ReviewPanel({
                   <button className="btn-secondary" onClick={() => onPrint(current.id)} title={t("printHint")}>
                     <Printer size={14} /> {t("print")}
                   </button>
-                  <button className="btn-secondary" onClick={() => onDeleteItem(current.id)} title={t("deleteHint")}>
+                  <button className="btn-secondary invoice-delete-action" onClick={() => onDeleteItem(current.id)} title={t("deleteHint")}>
                     <Trash2 size={14} /> {t("deleteItem")}
                   </button>
                 </div>
               </div>
+
+              {currentDuplicates.length > 0 && (
+                <section className="invoice-duplicate-review" aria-label={t("duplicate")}>
+                  <div className="invoice-duplicate-review-head">
+                    <span className="invoice-duplicate-review-title">
+                      <AlertTriangle size={14} /> {t("duplicate")}
+                      <span className="invoice-duplicate-count">{currentDuplicates.length}</span>
+                    </span>
+                    <span className="invoice-duplicate-review-hint">{t("duplicateMergeHint")}</span>
+                  </div>
+                  <div className="invoice-duplicate-candidates">
+                    {currentDuplicates.map((match) => {
+                      const matched = allItems.find((item) => item.id === match.itemId);
+                      const preview = matched ? previewDuplicateMerge(current, matched) : null;
+                      return (
+                        <article className="invoice-duplicate-candidate" key={`${match.itemId}-${match.reason}`}>
+                          <div className="invoice-duplicate-candidate-top">
+                            <span className="invoice-duplicate-reason">
+                              {match.reason === "number" ? t("duplicateNumber") : t("duplicateAmount")}
+                            </span>
+                            <span className="invoice-duplicate-match-label">{t("duplicateMatchedDocument")}</span>
+                            {matched ? (
+                              <strong className="invoice-duplicate-file" title={matched.fileName}>{matched.fileName}</strong>
+                            ) : (
+                              <span className="invoice-duplicate-missing">{t("duplicateTargetUnavailable")}</span>
+                            )}
+                          </div>
+                          {matched && (
+                            <>
+                              <div className="invoice-duplicate-meta">
+                                <span>{matched.fields.issueDate || "—"}</span>
+                                <span>{itemAmountLabel(matched)}</span>
+                                {matched.fields.issuer && <span>{matched.fields.issuer}</span>}
+                              </div>
+                              {preview && (preview.filledFields.length > 0 || preview.conflictingFields.length > 0) && (
+                                <div className="invoice-duplicate-field-notes">
+                                  {preview.filledFields.length > 0 && (
+                                    <span className="filled">
+                                      {t("duplicateFillFields", { fields: duplicateFieldLabels(preview.filledFields) })}
+                                    </span>
+                                  )}
+                                  {preview.conflictingFields.length > 0 && (
+                                    <span className="conflict">
+                                      {t("duplicateConflictFields", { fields: duplicateFieldLabels(preview.conflictingFields) })}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </>
+                          )}
+                          <div className="invoice-duplicate-actions">
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              disabled={!matched}
+                              onClick={() => matched && onMergeDuplicate(current.id, matched.id, match.reason)}
+                            >
+                              <GitMerge size={14} /> {t("duplicateMerge")}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              disabled={!matched}
+                              onClick={() => matched && onMarkDistinct(current.id, matched.id, match.reason)}
+                            >
+                              <CopyCheck size={14} /> {t("duplicateMarkDistinct")}
+                            </button>
+                            <button
+                              type="button"
+                              className="invoice-duplicate-ignore"
+                              disabled={!matched}
+                              onClick={() => matched && onIgnoreDuplicate(current.id, matched.id, match.reason)}
+                            >
+                              <EyeOff size={14} /> {t("duplicateIgnore")}
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
 
               {currentValidation && (
                 <div className={"invoice-validation" + (currentValidation.ok ? (currentValidation.warns ? " warn" : " ok") : " ng")}>
@@ -634,7 +775,11 @@ function ReviewPanel({
                       <span>{t("pagePreviewFailed")}</span>
                     </div>
                   ) : (
-                    <p className="invoice-empty">{current.fileName}</p>
+                    <div className="invoice-preview-unavailable" role="status">
+                      <FileUp size={22} aria-hidden="true" />
+                      <strong>{t("previewUnavailable")}</strong>
+                      <span title={current.fileName}>{current.fileName}</span>
+                    </div>
                   )}
                   {hasBitmapPreview && showSourceMap && sourcePositionEntriesOnPage.length > 0 && (
                     <div className="invoice-source-legend">
@@ -649,6 +794,21 @@ function ReviewPanel({
                       <summary>{t("ocrText")}</summary>
                       <pre>{current.ocrText.slice(0, 4000)}</pre>
                     </details>
+                  )}
+                  {!current.sourceFileHash && (
+                    <label className="invoice-attach-source">
+                      <FileUp size={14} />
+                      {t("attachSource")}
+                      <input
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) onAttachSource(current.id, file);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
                   )}
                   {current.status === "error" && (
                     <label className="invoice-replace-file">
@@ -692,7 +852,15 @@ function ReviewPanel({
                         <span className="invoice-field-label">
                           {t(def.label)}
                           {isRequired && <em>{t("required")}</em>}
-                          <small>{t("confidence")}: {Math.round(conf)}</small>
+                          {conf > 0 && (
+                            <small
+                              className="invoice-field-confidence"
+                              aria-label={`${t("confidence")} ${Math.round(conf)}%`}
+                              title={`${t("confidence")}: ${Math.round(conf)}%`}
+                            >
+                              {Math.round(conf)}%
+                            </small>
+                          )}
                         </span>
                         {def.key === "docType" ? (
                           <select value={value || "unknown"} onChange={(e) => onFieldChange(current.id, def.key, e.target.value)}>

@@ -53,7 +53,7 @@ export const BOARDS: BoardConfig[] = [
     id: "construction",
     name: "建設業版",
     tagline: "工事の見積・請求・労務書類を端末内で",
-    desc: "中小建設業者向け。見積書・請求書の作成、工事台帳、労務関連書類の整理を端末内で完結。業種AI・帳票作成をそのまま活用。",
+    desc: "中小建設業者向け。見積書・請求書の作成、工事台帳、労務関連書類の整理を備え、標準の帳票処理は端末内で実行。業種AI・帳票作成をそのまま活用。",
     status: "beta",
     docTypes: ["見積書", "請求書", "納品書", "労務関係書類"],
     exports: ["CSV", "Excel"],
@@ -68,7 +68,7 @@ export const BOARDS: BoardConfig[] = [
     id: "care",
     name: "介護事業所版",
     tagline: "領収書・加算資料の整理と請求漏れ防止",
-    desc: "介護事業所向け。領収書のデータ化、加算要件チェック、請求資料の整理。端末内で完結するため利用者情報は端末から出ません。",
+    desc: "介護事業所向け。領収書のデータ化、加算要件チェック、請求資料の整理。標準処理は端末内で、外部連携を使う場合のみ対象データの送信先を明示します。",
     status: "beta",
     docTypes: ["領収書", "加算資料", "明細書"],
     exports: ["CSV", "Excel"],
@@ -121,9 +121,32 @@ export function isBoardOpen(board: BoardConfig): boolean {
   return board.status === "active" || board.status === "beta";
 }
 
-// βボードの無料トライアル上限（コア記録数）。超えると新規追加をブロックする。
+// βボードの無料トライアル上限（有効なコア記録数）。超えると新規追加をブロックする。
 export const BOARD_TRIAL_LIMIT = 50;
 export const BOARD_TRIAL_WARN = 40;
+
+export interface BoardRecord {
+  deletedAt?: number;
+}
+
+// ゴミ箱内の記録は検証枠を消費しない。複数コレクションをまとめて数える。
+export function countActiveBoardRecords(...groups: ReadonlyArray<ReadonlyArray<BoardRecord>>): number {
+  let count = 0;
+  for (const group of groups) {
+    for (const record of group) {
+      if (record.deletedAt == null) count++;
+    }
+  }
+  return count;
+}
+
+export function boardTrialRemaining(activeCount: number): number {
+  return Math.max(0, BOARD_TRIAL_LIMIT - Math.max(0, Math.floor(activeCount)));
+}
+
+export function trimToBoardTrial<T>(rows: readonly T[], activeCount: number): T[] {
+  return rows.slice(0, boardTrialRemaining(activeCount));
+}
 
 export function trialFull(count: number): boolean {
   return count >= BOARD_TRIAL_LIMIT;

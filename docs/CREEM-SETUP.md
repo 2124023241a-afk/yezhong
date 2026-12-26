@@ -55,11 +55,25 @@ Fill `.env` locally and the equivalent dashboard variables on Vercel/Netlify:
 | `CREEM_API_KEY` | Test API key from Developers (test mode) |
 | `CREEM_PRODUCT_IDS` | Product IDs for Pro Monthly, Pro Annual, and Lifetime |
 | `CREEM_TOKEN_PRODUCT_IDS` | Product ID for 50 Conversions |
+| `CREEM_BOARD_PRODUCT_IDS` | Optional board product map, e.g. `construction=prod_x,care=prod_y` |
 | `CREEM_API_BASE` | `https://test-api.creem.io/v1` while testing |
 
 `CREEM_PRODUCT_IDS` and `CREEM_TOKEN_PRODUCT_IDS` are used by the license API to
 reject keys that belong to a different product. The token product ID is what
 makes a 50-conversion key return the `tokens` plan instead of Pro.
+
+`CREEM_BOARD_PRODUCT_IDS` maps paid industry-board products to the board IDs
+used by the app. Use `,` between boards, `=` or `:` after a board ID, and `|`
+between multiple products for the same board:
+
+```env
+CREEM_BOARD_PRODUCT_IDS=construction=prod_build,care=prod_care_monthly|prod_care_annual
+```
+
+The license API returns only the verified `boards` array. The browser caches
+that server result, so a checkout by itself or a hand-written local flag does
+not unlock a board. Board product mappings are optional until the paid board
+products exist in Creem.
 
 ## 4. Verification
 
@@ -88,4 +102,5 @@ makes a 50-conversion key return the `tokens` plan instead of Pro.
 - `CREEM_API_KEY`
 - `CREEM_PRODUCT_IDS`
 - `CREEM_TOKEN_PRODUCT_IDS`
+- `CREEM_BOARD_PRODUCT_IDS`
 - `.env`, `.env.local`, or any file containing real keys

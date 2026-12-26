@@ -14,7 +14,7 @@ type Store = Record<string, FieldCounts>;
 
 const KEY_PREFIX = "gyoshuai.fieldLearning.v1.";
 const DEFAULT_MIN = 2;
-export const LEARNABLE_FIELDS = ["category", "taxRate", "paymentMethod"] as const;
+export const LEARNABLE_FIELDS = ["category", "taxRate", "paymentMethod", "itemName", "bankInfo"] as const;
 
 function storageKey(clientId: string): string {
   return KEY_PREFIX + (clientId || "default");

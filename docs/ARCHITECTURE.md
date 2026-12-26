@@ -81,14 +81,19 @@ npm run verify:launch # verify:full plus ocr-accuracy (requires samples/ocr/labe
 
 ## Stale build self-healing
 
-Serving a new build never breaks tabs that were opened against an older build:
+Serving a new build never breaks tabs that were opened against an older build, and
+never discards unsaved form input:
 
 - `public/sw.js` bumps the cache version on every deploy (`ft-vN`). On activation it
-  deletes all older caches and, **only when replacing an older build**, force-navigates
-  every open tab so it reloads the new `index.html` and chunk hashes.
-- `src/main.tsx` registers the service worker with `updateViaCache: "none"` and reloads
-  once when a newer worker takes control (`controllerchange` / `updatefound` /
-  `SW_UPDATED` message), guarded by a session-storage flag to prevent loops.
+  deletes all older caches and calls `clients.claim()`. A new worker does **not**
+  call `skipWaiting()`, so it stays in `waiting` instead of taking over a page
+  that may hold unsaved input.
+- `src/lib/swUpdate.ts` registers the service worker with `updateViaCache: "none"`.
+  When an already-controlled page has a waiting worker it shows the `更新` prompt;
+  only that click posts `SKIP_WAITING`, and only the resulting `controllerchange`
+  reloads the tab, once. A first install has no controller, so it claims the page
+  silently, and a fallback timer reloads if the worker never takes control.
+- `src/main.tsx` only wires the prompt; it never reloads the page by itself.
 - `src/components/ErrorBoundary.tsx` detects `Failed to fetch dynamically imported
   module` / `Importing a module script failed` and auto-reloads the page instead of
   leaving the user on a stuck error screen.

@@ -16,6 +16,7 @@ globalThis.localStorage = {
 };
 
 const license = await import("../src/lib/license.ts");
+const subscriptions = await import("../src/lib/subscriptions.ts");
 const originalFetch = globalThis.fetch;
 
 function jsonResponse(body, { ok = true, status = 200 } = {}) {
@@ -59,7 +60,29 @@ test("license client activates a key and returns the resolved plan", async () =>
   assert.equal(result.valid, true);
   assert.equal(result.plan, "pro");
   assert.equal(result.instanceId, "inst-1");
+  assert.equal(result.checked, true);
+  assert.equal(result.serverStatus, 200);
+  assert.deepEqual(result.boards, []);
   assert.equal(result.error, undefined);
+});
+
+test("license client returns verified board entitlements without duplicates", async () => {
+  globalThis.fetch = async () =>
+    jsonResponse({
+      activated: true,
+      valid: true,
+      plan: "board",
+      instanceId: "inst-board",
+      boards: ["construction", "care", "unknown", "construction", 7, "retail"],
+    });
+
+  const result = await license.activateLicense("BOARD-KEY");
+
+  assert.equal(result.valid, true);
+  assert.equal(result.plan, "board");
+  assert.deepEqual(result.boards, ["construction", "care", "retail"]);
+  assert.equal(result.checked, true);
+  assert.equal(result.serverStatus, 200);
 });
 
 test("license client surfaces invalid-key and product-mismatch errors", async () => {
@@ -71,6 +94,8 @@ test("license client surfaces invalid-key and product-mismatch errors", async ()
   const invalid = await license.activateLicense("BAD-KEY");
   assert.equal(invalid.valid, false);
   assert.equal(invalid.error, "Invalid license key");
+  assert.equal(invalid.checked, true);
+  assert.equal(invalid.serverStatus, 400);
 
   globalThis.fetch = async () =>
     jsonResponse(
@@ -80,6 +105,8 @@ test("license client surfaces invalid-key and product-mismatch errors", async ()
   const mismatch = await license.activateLicense("OTHER-PRODUCT");
   assert.equal(mismatch.valid, false);
   assert.equal(mismatch.error, "License does not belong to this product");
+  assert.equal(mismatch.checked, true);
+  assert.equal(mismatch.serverStatus, 403);
 });
 
 test("license client handles malformed, inactive, and offline responses", async () => {
@@ -93,6 +120,8 @@ test("license client handles malformed, inactive, and offline responses", async 
   const malformed = await license.activateLicense("KEY");
   assert.equal(malformed.valid, false);
   assert.equal(malformed.error, "License service returned an invalid response");
+  assert.equal(malformed.checked, false);
+  assert.equal(malformed.serverStatus, undefined);
 
   globalThis.fetch = async () => jsonResponse({ activated: false, valid: false });
   const inactive = await license.activateLicense("KEY");
@@ -105,6 +134,21 @@ test("license client handles malformed, inactive, and offline responses", async 
   const offline = await license.activateLicense("KEY");
   assert.equal(offline.valid, false);
   assert.equal(offline.error, "Network error while checking license");
+  assert.equal(offline.checked, false);
+});
+
+test("license client marks rate limits as checked but not as invalid keys", async () => {
+  globalThis.fetch = async () =>
+    jsonResponse(
+      { valid: false, error: "Too many license requests. Try again later." },
+      { ok: false, status: 429 }
+    );
+
+  const result = await license.activateLicense("KEY");
+
+  assert.equal(result.valid, false);
+  assert.equal(result.checked, true);
+  assert.equal(result.serverStatus, 429);
 });
 
 test("license client validates and deactivates with the stored instance", async () => {
@@ -146,6 +190,9 @@ test("license storage keeps valid plans and rejects unknown plans", () => {
 
   localStorage.setItem("ft-license-plan", "enterprise");
   assert.equal(license.getStoredLicensePlan(), null);
+
+  license.storeLicensePlan("board");
+  assert.equal(license.getStoredLicensePlan(), "board");
 });
 
 test("license grace expires and clearStoredLicense removes all local state", () => {
@@ -154,6 +201,7 @@ test("license grace expires and clearStoredLicense removes all local state", () 
   license.storeLicenseGrace(Date.now() + 60_000);
   license.storeTokenBalance(50);
   license.storeInvoiceTokenBalance(25);
+  subscriptions.storeBoardEntitlements(["care", "retail"]);
 
   assert.equal(license.hasLicenseGrace(), true);
   assert.equal(license.getStoredTokenBalance(), 50);
@@ -169,6 +217,7 @@ test("license grace expires and clearStoredLicense removes all local state", () 
   assert.equal(license.getStoredTokenBalance(), 0);
   assert.equal(license.getStoredInvoiceTokenBalance(), 0);
   assert.equal(license.hasLicenseGrace(), false);
+  assert.deepEqual(subscriptions.loadBoardEntitlements(), []);
 });
 
 test("token balances reject unsigned direct edits", () => {

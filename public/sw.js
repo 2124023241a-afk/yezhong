@@ -3,29 +3,23 @@ const PRECACHE = ["/", "/index.html", "/manifest.json", "/icons/icon-512.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)));
-  self.skipWaiting();
+});
+
+// A new build stays in "waiting" so an in-progress form is never discarded by
+// an automatic navigation. The page posts this message only after the user
+// accepts the update prompt.
+self.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", (e) => {
+  // An update replaces an older cache name; a fresh install has none. Stale
+  // caches are dropped before the page is claimed.
   e.waitUntil(
-    caches.keys().then((keys) => {
-      // An update replaces an older cache name; a fresh install has none.
-      const isUpdate = keys.some((k) => k !== CACHE);
-      return Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-        .then(() => self.clients.claim())
-        .then(async () => {
-          if (!isUpdate) return;
-          // Only on updates: force every open tab to reload so it picks up the
-          // new index.html and chunk hashes. This heals tabs opened against an
-          // older build that would otherwise fail to lazy-load deleted chunks.
-          const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-          for (const client of clients) {
-            try {
-              await client.navigate(client.url);
-            } catch {}
-          }
-        });
-    })
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 

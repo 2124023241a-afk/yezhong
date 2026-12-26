@@ -12,7 +12,7 @@ interface Props {
   onClose: () => void;
 }
 
-// 自托管 API 連携: データをサーバーへ送り、取引先・会計システム向けに CSV を公開。
+// セルフホストAPI連携: データを利用者のサーバーへ送り、取引先・会計システム向けに CSV を公開。
 export default function ApiSyncModal({ onClose }: Props) {
   const { t } = useAppLocale();
   const dialog = useModalA11y();

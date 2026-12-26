@@ -1,4 +1,4 @@
-# FormatToolkit Go-Live Checklist
+# 業種AI Go-Live Checklist
 
 > 日本市場向けの公開手順は [JAPANESE-LAUNCH-CHECKLIST.md](JAPANESE-LAUNCH-CHECKLIST.md)
 > を最優先にしてください。この文書は旧欧美版の記録であり、製品名・価格・

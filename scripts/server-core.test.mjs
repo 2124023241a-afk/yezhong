@@ -1,7 +1,13 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { createRateLimiter, parseJsonBody } from "../server/core/http-core.mjs";
-import { isAllowedProduct, processLicense, resolvePlan } from "../server/core/license-core.mjs";
+import {
+  boardProductMap,
+  isAllowedProduct,
+  processLicense,
+  resolveBoardEntitlements,
+  resolvePlan,
+} from "../server/core/license-core.mjs";
 import {
   metadataDeleteTokenHash,
   processMetadataRequest,
@@ -74,6 +80,31 @@ test("resolvePlan and isAllowedProduct honor invoice product ids", () => {
   assert.equal(isAllowedProduct({ product_id: "other" }), false);
 });
 
+test("board product mappings accept both separators and multiple product ids", () => {
+  setEnv({
+    CREEM_BOARD_PRODUCT_IDS:
+      "construction=prod-build-a|prod-build-b,care:prod-care,unknown=prod-bad,retail=",
+  });
+
+  const map = boardProductMap();
+  assert.deepEqual(map.construction, ["prod-build-a", "prod-build-b"]);
+  assert.deepEqual(map.care, ["prod-care"]);
+  assert.deepEqual(map.accounting, []);
+  assert.deepEqual(map.retail, []);
+  assert.equal("unknown" in map, false);
+
+  assert.deepEqual(resolveBoardEntitlements({ product_id: "prod-build-b" }), [
+    "construction",
+  ]);
+  assert.deepEqual(resolveBoardEntitlements({ product_id: "prod-care" }), ["care"]);
+  assert.deepEqual(resolveBoardEntitlements({ product_id: "prod-bad" }), []);
+  assert.deepEqual(resolveBoardEntitlements({ product_id: "" }), []);
+
+  assert.equal(resolvePlan({ product_id: "prod-care" }), "board");
+  assert.equal(isAllowedProduct({ product_id: "prod-build-a" }), true);
+  assert.equal(isAllowedProduct({ product_id: "prod-bad" }), false);
+});
+
 test("processLicense rejects invalid actions and missing keys", async () => {
   setEnv({ CREEM_API_KEY: "key", CREEM_PRODUCT_IDS: "prod-pro" });
   const actionResult = await processLicense({ action: "unknown", key: "x" });
@@ -112,6 +143,47 @@ test("processLicense calls Creem and returns the resolved plan", async () => {
   assert.equal(result.json.valid, true);
   assert.equal(result.json.plan, "invoice_pro");
   assert.equal(result.json.instanceId, "inst-1");
+});
+
+test("processLicense returns board entitlements and clears them on deactivation", async () => {
+  setEnv({
+    CREEM_API_KEY: "secret",
+    CREEM_API_BASE: "https://api.creem.test/v1",
+    CREEM_BOARD_PRODUCT_IDS: "construction=prod-build,care=prod-care",
+  });
+  let response = {
+    status: "active",
+    product_id: "prod-care",
+    instance: [{ id: "inst-board" }],
+  };
+  const requests = [];
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url, body: JSON.parse(init.body) });
+    return { ok: true, status: 200, json: async () => response };
+  };
+
+  const activated = await processLicense({ action: "activate", key: "board-key" });
+  assert.equal(activated.status, 200);
+  assert.equal(activated.json.valid, true);
+  assert.equal(activated.json.plan, "board");
+  assert.deepEqual(activated.json.boards, ["care"]);
+  assert.equal(activated.json.instanceId, "inst-board");
+
+  response = { status: "inactive" };
+  const deactivated = await processLicense({
+    action: "deactivate",
+    key: "board-key",
+    instanceId: "inst-board",
+  });
+  assert.equal(deactivated.status, 200);
+  assert.equal(deactivated.json.deactivated, true);
+  assert.equal(deactivated.json.valid, false);
+  assert.equal(deactivated.json.plan, null);
+  assert.deepEqual(deactivated.json.boards, []);
+  assert.deepEqual(requests[1].body, {
+    key: "board-key",
+    instance_id: "inst-board",
+  });
 });
 
 test("processLicense surfaces provider and product errors", async () => {

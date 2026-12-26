@@ -1,6 +1,11 @@
 FROM node:20-alpine AS build
 
 WORKDIR /app
+
+# `npm run build` fails fast unless the VITE_* values are available (see
+# scripts/check-env.cjs), so a filled `.env` must stay inside the build context
+# (.dockerignore deliberately keeps it). Those values are public and get baked
+# into dist/ anyway; the runtime image never copies `.env`.
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .

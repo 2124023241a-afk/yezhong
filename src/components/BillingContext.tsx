@@ -1,5 +1,6 @@
 ﻿import { createContext, useContext } from "react";
 import { PRO_LIMITS } from "../config/billing";
+import type { BoardId } from "../config/boards";
 
 export interface BillingState {
   isPro: boolean;
@@ -17,6 +18,7 @@ export interface BillingState {
   activateLicense: (key: string) => Promise<boolean>;
   deactivateLicense: () => Promise<void>;
   removeLicense: () => void;
+  boardEntitlements: BoardId[];
   invoicePlan: "invoice_pro" | "invoice_tokens" | null;
   invoiceTokenBalance: number;
   consumeInvoiceToken: () => number;
@@ -39,6 +41,7 @@ export const BillingContext = createContext<BillingState>({
   activateLicense: async () => false,
   deactivateLicense: async () => {},
   removeLicense: () => {},
+  boardEntitlements: [],
   invoicePlan: null,
   invoiceTokenBalance: 0,
   consumeInvoiceToken: () => 0,

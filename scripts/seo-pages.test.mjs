@@ -11,7 +11,7 @@ test("free OCR landing page connects search intent to the tool", async () => {
   assert.match(html, /"@type": "FAQPage"/);
   assert.match(html, /"@type": "HowTo"/);
   assert.match(html, /アップロード不要/);
-  assert.match(html, /サーバーには送信されません/);
+  assert.match(html, /この無料OCRでは送信しません/);
   assert.match(html, /請求書OCR無料/);
 });
 

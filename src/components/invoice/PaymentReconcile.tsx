@@ -61,7 +61,7 @@ export default function PaymentReconcile({ t, items, onApply, onClose }: Props) 
         return;
       }
       applyRows(rows.map((r) => ({ date: r.date, amount: r.amount, name: r.name || "" })));
-      setFileName("自托管API");
+      setFileName("セルフホストAPI");
       setApplied(false);
     } catch (err) {
       console.error(err);

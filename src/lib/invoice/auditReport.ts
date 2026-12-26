@@ -98,7 +98,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 <p>出力者: ${esc(input.operator || "未設定")}</p>
 
 <div class="footer">
-このレポートは業種AI（端末内完結）により生成されました。データは外部サーバーに送信されていません。<br>
+このレポートは業種AIにより端末内で生成されました。レポート生成自体は外部サーバーへ送信しません。<br>
+記載内容の生成元に外部AI等を使用した場合、そのデータの送信状況は利用した機能により異なります。<br>
 金額・区分はOCR抽出後の確認値を基に集計しています。最終判断はご確認のうえ行ってください。
 </div>
 </body></html>`;

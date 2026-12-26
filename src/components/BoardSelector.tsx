@@ -20,7 +20,6 @@ export default function BoardSelector({ onOpenBoard }: Props) {
   const activeBoards = BOARDS.filter((board) => board.status === "active");
   const betaBoards = BOARDS.filter((board) => board.status === "beta");
   const plannedBoards = BOARDS.filter((board) => board.status === "planned");
-  const boards = [...activeBoards, ...betaBoards, ...plannedBoards];
   const summaryItems = [
     { key: "active", boards: activeBoards, label: t("boardsActiveGroup"), desc: t("boardsActiveGroupDesc") },
     { key: "beta", boards: betaBoards, label: t("boardsBetaGroup"), desc: t("boardsBetaGroupDesc") },
@@ -34,14 +33,13 @@ export default function BoardSelector({ onOpenBoard }: Props) {
       <button
         key={board.id}
         type="button"
-        className={"board-card " + board.status + (open ? " active" : " planned") + (board.status === "active" ? " featured" : "")}
+        className={"board-card " + board.status + (open ? " active" : " planned")}
         onClick={() => onOpenBoard(board)}
       >
         <span className="board-icon"><Icon size={16} /></span>
         <span className="board-body">
           <strong>{board.name}</strong>
           <small>{board.tagline}</small>
-          <em>{board.status === "beta" ? t("boardBeta") : open ? t("boardAvailable") : t("boardPlanned")}</em>
         </span>
         <ArrowRight size={14} className="board-arrow" />
       </button>
@@ -55,18 +53,25 @@ export default function BoardSelector({ onOpenBoard }: Props) {
         <p>{t("boardsDesc")}</p>
       </div>
 
-      <div className="board-tier-summary">
+      <div className="board-tier-layout">
         {summaryItems.map((item) => (
-          <div key={item.key} className={"board-tier-summary-item " + item.key}>
-            <span className={"board-tier-badge " + (item.key === "active" ? "" : item.key)}>{item.label}</span>
-            <b>{item.boards.length}</b>
-            <p>{item.desc}</p>
-          </div>
+          <section
+            key={item.key}
+            className={`board-tier-section board-tier-${item.key}`}
+            aria-labelledby={`board-tier-${item.key}-title`}
+          >
+            <div className="board-tier-head">
+              <h3 id={`board-tier-${item.key}-title`} className="board-tier-title">
+                <span className={"board-tier-badge " + (item.key === "active" ? "" : item.key)}>{item.label}</span>
+                <span className="board-tier-count">{item.boards.length}</span>
+              </h3>
+              <p>{item.desc}</p>
+            </div>
+            <div className={`board-grid board-grid-${item.key}`}>
+              {item.boards.map(renderBoard)}
+            </div>
+          </section>
         ))}
-      </div>
-
-      <div className="board-grid board-grid-all">
-        {boards.map(renderBoard)}
       </div>
     </section>
   );

@@ -107,7 +107,8 @@ function loadCanvas(dataUrl: string): Promise<HTMLCanvasElement> {
 // コントラスト正規化（2%/98% パーセンタイル伸張）。
 // 薄い感熱文字・低コントラスト写真の前処理。RGB は維持（Paddle は RGB 入力）。
 // すでに高コントラストな画像には何もしない。
-function stretchContrast(canvas: HTMLCanvasElement): void {
+// force=true はバンド判定を無視して常に伸張する（留出集の A/B 評価専用）。
+function stretchContrast(canvas: HTMLCanvasElement, force = false): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const w = canvas.width;
@@ -138,7 +139,7 @@ function stretchContrast(canvas: HTMLCanvasElement): void {
   const hi = percentile(98);
   const range = hi - lo;
   // 低コントラスト画像のみ対象（A/B で全画像適用は逆効果と判明したため、閾値を厳格化）。
-  if (range < 12 || range > 28) return;
+  if (!force && (range < 12 || range > 28)) return;
   const scale = 255 / range;
   // LUT（ルックアップテーブル）で乗算・クランプを削減し高速化。
   const lut = new Uint8Array(256);
@@ -276,8 +277,13 @@ export async function runPaddleOcr(dataUrl: string, onProgress?: (m: { status: s
   await initPaddleOcr(onProgress);
   const canvas = await loadCanvas(dataUrl);
   // A/B 評価の結果、一括適用は平均精度を下げた（個別画像では改善）。
-  // 既定は無効。実験時のみ VITE_OCR_PREPROCESS=on で有効化。
-  if (import.meta.env.VITE_OCR_PREPROCESS === "on") stretchContrast(canvas);
+  // 既定は無効。
+  //   VITE_OCR_PREPROCESS=on    … 低コントラスト画像のみ伸張（条件付き動作）
+  //   VITE_OCR_PREPROCESS=force … 条件を無視して常に伸張（留出集 A/B 評価専用）
+  const preprocessMode = import.meta.env.VITE_OCR_PREPROCESS;
+  if (preprocessMode === "on" || preprocessMode === "force") {
+    stretchContrast(canvas, preprocessMode === "force");
+  }
   const { tensor, w, h, scale } = detPreprocess(canvas);
   const detOut = await detSession!.run({ [detSession!.inputNames[0]]: tensor });
   const probTensor = detOut[detSession!.outputNames[0]];

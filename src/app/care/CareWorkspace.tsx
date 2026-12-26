@@ -35,13 +35,15 @@ import { fallbackEnum } from "../../lib/sanitize";
 import { useAppLocale } from "../../components/useAppLocale";
 import { useToast } from "../../components/useToast";
 import { boardById } from "../../config/boards";
-import { BOARD_TRIAL_LIMIT, trialFull } from "../../config/boards";
-import { isBoardSubscribed } from "../../lib/subscriptions";
+import { BOARD_TRIAL_LIMIT, countActiveBoardRecords, trialFull } from "../../config/boards";
+import { useBilling } from "../../components/BillingContext";
 import BetaTrialBanner from "../../components/BetaTrialBanner";
+import BoardSaveStatus from "../../components/BoardSaveStatus";
 import OnboardStrip from "../../components/OnboardStrip";
 import RecycleBin from "../../components/RecycleBin";
 import ModalShell from "../../components/ModalShell";
 import { useDebouncedPersist } from "../../lib/useDebouncedPersist";
+import type { PersistStatus } from "../../lib/useDebouncedPersist";
 import { detectBonusFromRecords } from "../../lib/care/bonusDetect";
 import BoardOcrButton from "../../components/BoardOcrButton";
 import { appendOcrNote, buildOcrAuditNote, mapCareBillingOcr } from "../../lib/boardOcrMapping";
@@ -86,12 +88,18 @@ interface Props {
 export default function CareWorkspace({ onOpenCreator }: Props) {
   const { t } = useAppLocale();
   const { toast } = useToast();
+  const { boardEntitlements } = useBilling();
 
   const [clients, setClients] = useState<CareClient[]>([]);
   const [records, setRecords] = useState<CareRecord[]>([]);
   const [checks, setChecks] = useState<CareCheck[]>([]);
   const [billingDocuments, setBillingDocuments] = useState<CareBillingDocument[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [persistStatuses, setPersistStatuses] = useState<Record<string, PersistStatus>>({});
+
+  const updatePersistStatus = useCallback((key: string, status: PersistStatus) => {
+    setPersistStatuses((current) => current[key] === status ? current : { ...current, [key]: status });
+  }, []);
 
   const [tab, setTab] = useState<"clients" | "records" | "billing" | "checks">("clients");
   const [selectedClientId, setSelectedClientId] = useState("");
@@ -140,23 +148,36 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
     setBillingNote("");
   };
 
+  const hasBoardAccess = boardEntitlements.includes("care");
+  const trialUsed = useMemo(
+    () => countActiveBoardRecords(clients, records, billingDocuments),
+    [clients, records, billingDocuments]
+  );
+
   const saveClients = useCallback((c: CareClient[]) => {
-    void saveClientsAsync(c).catch((err) => console.warn("care save failed", err));
+    return saveClientsAsync(c);
   }, []);
   const saveRecords = useCallback((r: CareRecord[]) => {
-    void saveRecordsAsync(r).catch((err) => console.warn("care records save failed", err));
+    return saveRecordsAsync(r);
   }, []);
   const saveChecks = useCallback((c: CareCheck[]) => {
-    void saveChecksAsync(c).catch((err) => console.warn("care checks save failed", err));
+    return saveChecksAsync(c);
   }, []);
   const saveBillingDocuments = useCallback((documents: CareBillingDocument[]) => {
-    void saveBillingDocumentsAsync(documents).catch((err) => console.warn("care billing save failed", err));
+    return saveBillingDocumentsAsync(documents);
   }, []);
 
-  useDebouncedPersist(loaded, clients, saveClients);
-  useDebouncedPersist(loaded, records, saveRecords);
-  useDebouncedPersist(loaded, checks, saveChecks);
-  useDebouncedPersist(loaded, billingDocuments, saveBillingDocuments);
+  const retryClients = useDebouncedPersist(loaded, clients, saveClients, 120, (status) => updatePersistStatus("clients", status));
+  const retryRecords = useDebouncedPersist(loaded, records, saveRecords, 120, (status) => updatePersistStatus("records", status));
+  const retryChecks = useDebouncedPersist(loaded, checks, saveChecks, 120, (status) => updatePersistStatus("checks", status));
+  const retryBillingDocuments = useDebouncedPersist(loaded, billingDocuments, saveBillingDocuments, 120, (status) => updatePersistStatus("billingDocuments", status));
+
+  const retryFailedSaves = () => {
+    if (persistStatuses.clients === "error") retryClients();
+    if (persistStatuses.records === "error") retryRecords();
+    if (persistStatuses.checks === "error") retryChecks();
+    if (persistStatuses.billingDocuments === "error") retryBillingDocuments();
+  };
 
   useEffect(() => {
     let alive = true;
@@ -261,7 +282,7 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
       toast("info", t("careNameRequired"));
       return;
     }
-    if (trialFull(clients.length) && !isBoardSubscribed("care")) {
+    if (!editClientId && trialFull(trialUsed) && !hasBoardAccess) {
       toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
       return;
     }
@@ -271,7 +292,6 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
           ? { ...c, name: cName.trim(), serviceType: cType, startDate: cStart, staff: cStaff.trim(), notes: cNotes.trim() }
           : c
       ));
-      toast("success", t("careSaved"));
     } else {
       const id = newCareId();
       setClients((prev) => [...prev, { id, name: cName.trim(), serviceType: cType, startDate: cStart, staff: cStaff.trim(), notes: cNotes.trim(), createdAt: Date.now() }]);
@@ -297,13 +317,16 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
       toast("info", t("careContentRequired"));
       return;
     }
+    if (trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     const minutes = Math.max(1, Math.min(1440, parseInt(rMinutes, 10) || 30));
     setRecords((prev) => [
       ...prev,
       { id: newCareId(), clientId: selectedClient.id, date: rDate, role: rRole, minutes, content: rContent.trim(), createdAt: Date.now() },
     ]);
     setRecordModal(false);
-    toast("success", t("careSaved"));
   };
   const deleteRecord = (id: string) => {
     setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, deletedAt: Date.now() } : r)));
@@ -334,6 +357,10 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
       toast("info", t("careBillingRequired"));
       return;
     }
+    if (!editBillingId && trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     const month = billingMonth || billingDate.slice(0, 7) || currentMonth();
     const values = {
       clientId: billingClientId || undefined,
@@ -355,7 +382,6 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
     }
     setBillingModal(false);
     resetBillingForm();
-    toast("success", t("careBillingSaved"));
   };
   const deleteBilling = (id: string) => {
     setBillingDocuments((prev) => prev.map((document) =>
@@ -380,6 +406,10 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
     return list.sort((a, b) => b.deletedAt - a.deletedAt);
   }, [clients, records, billingDocuments, t]);
   const restoreItem = (id: string) => {
+    if (trialFull(trialUsed) && !hasBoardAccess) {
+      toast("info", t("boardLimitReached", { limit: BOARD_TRIAL_LIMIT }));
+      return;
+    }
     setClients((prev) => prev.map((c) => (c.id === id ? { ...c, deletedAt: undefined } : c)));
     setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, deletedAt: undefined } : r)));
     setBillingDocuments((prev) => prev.map((document) => (document.id === id ? { ...document, deletedAt: undefined } : document)));
@@ -482,7 +512,8 @@ export default function CareWorkspace({ onOpenCreator }: Props) {
         </div>
       </div>
 
-      <BetaTrialBanner boardId="care" count={clients.length + records.length} />
+      <BoardSaveStatus statuses={Object.values(persistStatuses)} onRetry={retryFailedSaves} />
+      <BetaTrialBanner boardId="care" count={trialUsed} />
 
       <OnboardStrip boardId="care" title={t("careOnboardTitle")} steps={[t("careNewClient"), t("careAddRecord"), t("careChecks")]} />
 

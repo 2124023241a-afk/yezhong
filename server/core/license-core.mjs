@@ -2,6 +2,7 @@ import { createRateLimiter, parseJsonBody } from "./http-core.mjs";
 
 export const DEFAULT_INSTANCE_NAME = "shorui-ai-web";
 export const LICENSE_MAX_BODY_BYTES = 65536;
+export const BOARD_IDS = ["accounting", "construction", "care", "logistics", "retail"];
 
 export function splitEnvList(value) {
   return (value || "")
@@ -16,7 +17,31 @@ export function licenseProductsConfigured() {
     process.env.CREEM_TOKEN_PRODUCT_IDS,
     process.env.CREEM_INVOICE_PRODUCT_IDS,
     process.env.CREEM_INVOICE_TOKEN_PRODUCT_IDS,
+    process.env.CREEM_BOARD_PRODUCT_IDS,
   ].some((value) => splitEnvList(value).length > 0);
+}
+
+// Format: accounting=prod_a,construction=prod_b,care=prod_c
+// A board may have multiple product IDs separated by "|".
+export function boardProductMap() {
+  const map = Object.fromEntries(BOARD_IDS.map((id) => [id, []]));
+  for (const entry of splitEnvList(process.env.CREEM_BOARD_PRODUCT_IDS)) {
+    const separator = entry.includes("=") ? "=" : ":";
+    const splitAt = entry.indexOf(separator);
+    if (splitAt < 1) continue;
+    const boardId = entry.slice(0, splitAt).trim();
+    const productIds = entry.slice(splitAt + 1).split("|").map((id) => id.trim()).filter(Boolean);
+    if (!BOARD_IDS.includes(boardId) || !productIds.length) continue;
+    map[boardId].push(...productIds);
+  }
+  return map;
+}
+
+export function resolveBoardEntitlements(data) {
+  const productId = String(data?.product_id || "");
+  if (!productId) return [];
+  const map = boardProductMap();
+  return BOARD_IDS.filter((boardId) => map[boardId].includes(productId));
 }
 
 export function isAllowedProduct(data) {
@@ -25,6 +50,7 @@ export function isAllowedProduct(data) {
     ...splitEnvList(process.env.CREEM_TOKEN_PRODUCT_IDS),
     ...splitEnvList(process.env.CREEM_INVOICE_PRODUCT_IDS),
     ...splitEnvList(process.env.CREEM_INVOICE_TOKEN_PRODUCT_IDS),
+    ...Object.values(boardProductMap()).flat(),
   ];
   if (!allowed.length) return false;
   return allowed.includes(String(data?.product_id));
@@ -32,6 +58,7 @@ export function isAllowedProduct(data) {
 
 export function resolvePlan(data) {
   const productId = String(data?.product_id || "");
+  if (resolveBoardEntitlements(data).length) return "board";
   const invoiceProductIds = splitEnvList(process.env.CREEM_INVOICE_PRODUCT_IDS);
   const invoiceTokenProductIds = splitEnvList(process.env.CREEM_INVOICE_TOKEN_PRODUCT_IDS);
   const tokenProductIds = splitEnvList(process.env.CREEM_TOKEN_PRODUCT_IDS);
@@ -123,7 +150,8 @@ export async function processLicense(body) {
       deactivated: action === "deactivate",
       valid: action !== "deactivate" && data.status === "active",
       instanceId: extractInstance(data) || instanceId || "",
-      plan: action === "deactivate" ? "pro" : resolvePlan(data),
+      plan: action === "deactivate" ? null : resolvePlan(data),
+      boards: action === "deactivate" ? [] : resolveBoardEntitlements(data),
       error: providerError(data, ""),
     },
   };

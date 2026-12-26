@@ -74,8 +74,10 @@ import type {
   InvoiceClient,
   InvoiceDetailRow,
   InvoiceDocType,
+  InvoiceDuplicateReason,
   InvoiceFieldKey,
   InvoiceItem,
+  InvoiceOcrEngine,
   InvoiceTemplate,
 } from "../../lib/invoice/types";
 import {
@@ -93,7 +95,9 @@ import {
   buildLedgerRows,
   ledgerCsv,
   ledgerCsvWithClient,
+  mergeDuplicateItems,
   monthlyCloseCsv,
+  resolveDuplicateDecision,
   TEMPLATE_HINT_FIELDS,
   unpaidScheduleCsv,
 } from "../../lib/invoice/ledger.ts";
@@ -157,7 +161,7 @@ import TemplatePanel from "../../components/invoice/TemplatePanel";
 import ExportPanel from "../../components/invoice/ExportPanel";
 import LedgerPanel from "../../components/invoice/LedgerPanel";
 import PaymentReconcile from "../../components/invoice/PaymentReconcile";
-import BackupAllModal from "../../components/BackupAllModal";
+import { useDataSafety } from "../../components/DataSafetyContext";
 import SyncModal from "../../components/SyncModal";
 import ApiSyncModal from "../../components/ApiSyncModal";
 import AiSettingsModal from "../../components/AiSettingsModal";
@@ -178,9 +182,10 @@ import {
   auditRecordOf,
   hydrateAuditRecord,
   applyAuditRecord,
+  prepareLoadedAuditItem,
   type AuditRecordMap,
 } from "../../lib/invoice/auditTrail";
-import { recordFieldValue } from "../../lib/invoice/fieldLearning";
+import { getLearnedFields, LEARNABLE_FIELDS, recordFieldValue } from "../../lib/invoice/fieldLearning";
 import { hashFileSha256 } from "../../lib/invoice/fileHash";
 import {
   clearSourceFilesAsync,
@@ -190,16 +195,33 @@ import {
 } from "../../lib/invoice/sourceFileStore";
 import { liveItems, markDeleted, markRestored, trashedItems } from "../../lib/invoice/lifecycle";
 import { buildAuditReportHtml } from "../../lib/invoice/auditReport";
-import { recordUsage, loadUsageStats, estimateHoursSaved, currentMonthStats } from "../../lib/invoice/usageStats";
+import {
+  correctionRate,
+  correctionsPerDocument,
+  currentMonthStats,
+  estimateHoursSaved,
+  importSuccessRate,
+  loadUsageStats,
+  recordImportUsage,
+  recordUsage,
+  reverseImportUsage,
+} from "../../lib/invoice/usageStats";
 import { markNotified, notificationsEnabled, notify, requestNotifications, shouldNotify } from "../../lib/notifier";
 import ClientPanel from "../../components/invoice/ClientPanel";
 import type { ClientDraft } from "../../components/invoice/ClientPanel";
 import RecycleBin from "../../components/RecycleBin";
 import CompliancePanel from "../../components/invoice/CompliancePanel";
 import ImportPanel from "../../components/invoice/ImportPanel";
-import type { ImportedItem } from "../../lib/invoice/importers";
+import { inspectImportUndo } from "../../lib/invoice/importers";
+import type {
+  ImportApplySummary,
+  ImportUndoHandle,
+  ImportUndoResult,
+  ImportedItem,
+} from "../../lib/invoice/importers";
 import OperatorSettingsModal from "../../components/invoice/OperatorSettingsModal";
 import AuditTimelineModal from "../../components/invoice/AuditTimelineModal";
+import AuditEvidenceModal from "../../components/invoice/AuditEvidenceModal";
 import {
   OPERATOR_ROLE_LABELS,
   canPerformAction,
@@ -207,6 +229,19 @@ import {
   operatorLabel,
   type OperatorProfile,
 } from "../../lib/invoice/operator";
+import { isPaddleModelReady } from "../../lib/ocrSettings";
+import {
+  createAuditEvidencePackage,
+  selectAuditEvidenceCorrections,
+  selectAuditEvidenceItems,
+} from "../../lib/invoice/auditEvidencePackage";
+
+interface ProcessOneOptions {
+  engine?: InvoiceOcrEngine;
+  preserveOnFailure?: boolean;
+}
+
+type RetryResult = "ok" | "blocked" | "failed";
 
 function emptyConfidence(): Record<InvoiceFieldKey, number> {
   return Object.fromEntries(
@@ -214,7 +249,16 @@ function emptyConfidence(): Record<InvoiceFieldKey, number> {
   ) as Record<InvoiceFieldKey, number>;
 }
 
+function rememberConfirmedItemFields(item: InvoiceItem): void {
+  const issuer = item.fields.issuer.trim();
+  if (!issuer) return;
+  for (const field of LEARNABLE_FIELDS) {
+    recordFieldValue(item.clientId || "", issuer, field, item.fields[field]);
+  }
+}
+
 export default function InvoiceWorkspace() {
+  const { openDataSafety } = useDataSafety();
   const { isPro, isTrial, invoicePlan, invoiceTokenBalance, consumeInvoiceToken, openUpgrade, activatePro, fileSizeMB } = useBilling();
   const { toast } = useToast();
   const t: InvoiceT = useCallback((key: InvoiceI18nKey, vars?: Record<string, string | number>) => {
@@ -262,7 +306,6 @@ export default function InvoiceWorkspace() {
   const [exporting, setExporting] = useState(false);
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [recycleOpen, setRecycleOpen] = useState(false);
-  const [backupAllOpen, setBackupAllOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [apiSyncOpen, setApiSyncOpen] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
@@ -271,6 +314,7 @@ export default function InvoiceWorkspace() {
   const [ocrSettingsOpen, setOcrSettingsOpen] = useState(false);
   const [operatorSettingsOpen, setOperatorSettingsOpen] = useState(false);
   const [auditTimelineOpen, setAuditTimelineOpen] = useState(false);
+  const [auditEvidenceOpen, setAuditEvidenceOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
   const [journalPreviewOpen, setJournalPreviewOpen] = useState(false);
   const [aiReportOpen, setAiReportOpen] = useState(false);
@@ -286,6 +330,11 @@ export default function InvoiceWorkspace() {
   const [printJob, setPrintJob] = useState<{ item: InvoiceItem; printedAt: string } | null>(null);
 
   const fileMapRef = useRef(new Map<string, File>());
+  const lastImportRef = useRef<{
+    handle: ImportUndoHandle;
+    baseline: InvoiceItem[];
+    summary: ImportApplySummary;
+  } | null>(null);
   const pausedRef = useRef(false);
   const templatesRef = useRef(templates);
   const issuerMasterRef = useRef(issuerMaster);
@@ -413,19 +462,20 @@ export default function InvoiceWorkspace() {
       if (cancelled) return;
       fileMapRef.current.clear();
       for (const [itemId, file] of sourceFiles) fileMapRef.current.set(itemId, file);
-      const restoredItems = loadedItems.map((item) => {
+      const restoredItems = await Promise.all(loadedItems.map(async (item) => {
         const file = sourceFiles.get(item.id);
-        if (file && !item.deletedAt) {
-          return {
-            ...item,
-            previewDataUrl: URL.createObjectURL(file),
-            sourceFileSize: file.size,
-            sourceFileMime: file.type || item.sourceFileMime,
-          };
-        }
-        if (!item.previewDataUrl?.startsWith("blob:")) return item;
-        return { ...item, previewDataUrl: undefined };
-      });
+        const restored = file && !item.deletedAt
+          ? {
+              ...item,
+              previewDataUrl: URL.createObjectURL(file),
+              sourceFileSize: file.size,
+              sourceFileMime: file.type || item.sourceFileMime,
+            }
+          : item.previewDataUrl?.startsWith("blob:")
+            ? { ...item, previewDataUrl: undefined }
+            : item;
+        return prepareLoadedAuditItem(restored);
+      }));
       setItems(restoredItems);
       setBatches(loadedBatches);
       setTemplates(loadedTemplates);
@@ -799,10 +849,11 @@ export default function InvoiceWorkspace() {
     toast("success", t("fileCount", { count: created.length }));
   }, [activeBatchId, activeClientId, batchName, batches, createBatch, fileSizeMB, invoicePlan, invoiceTokenBalance, isPro, isTrial, items, t, toast]);
 
-  const importCsvItems = useCallback((imported: ImportedItem[]) => {
-    if (!imported.length || !activeClientId) return;
+  const importCsvItems = useCallback((imported: ImportedItem[], summary: ImportApplySummary): ImportUndoHandle | null => {
+    if (!imported.length || !activeClientId) return null;
     const now = new Date().toISOString();
-    const batchId = activeBatchId && batches.some((batch) => batch.id === activeBatchId)
+    const reuseBatch = Boolean(activeBatchId && batches.some((batch) => batch.id === activeBatchId));
+    const batchId = reuseBatch
       ? activeBatchId
       : createBatch(batchName, activeClientId);
     const created: InvoiceItem[] = imported.map((row) => ({
@@ -833,13 +884,71 @@ export default function InvoiceWorkspace() {
         ? { ...batch, itemIds: [...batch.itemIds, ...created.map((item) => item.id)], status: "done", updatedAt: now }
         : batch
     ));
+    recordImportUsage(created.length, summary.skipped, summary.failed);
+    recordUsage("processed", created.length);
+    const handle: ImportUndoHandle = {
+      token: uid("undo"),
+      itemIds: created.map((item) => item.id),
+      batchId,
+      createdBatch: !reuseBatch,
+      importedAt: now,
+    };
+    lastImportRef.current = { handle, baseline: created, summary };
     toast("success", t("importedCount", { count: created.length }));
+    return handle;
   }, [activeBatchId, activeClientId, batchName, batches, createBatch, t, toast]);
 
-  const processOne = useCallback(async (itemId: string): Promise<boolean> => {
+  const undoImport = useCallback((handle: ImportUndoHandle): ImportUndoResult => {
+    const snapshot = lastImportRef.current;
+    if (!snapshot || snapshot.handle.token !== handle.token) {
+      toast("error", t("importUndoUnavailable"));
+      return { ok: false, reason: "unavailable" };
+    }
+    const check = inspectImportUndo(handle, snapshot.baseline, items, batches);
+    if (!check.ok) {
+      toast(
+        "error",
+        check.reason === "expired"
+          ? t("importUndoExpired")
+          : check.reason === "protected"
+            ? t("importUndoProtected")
+            : t("importUndoUnavailable")
+      );
+      return check;
+    }
+
+    const ids = new Set(handle.itemIds);
+    const batch = batches.find((candidate) => candidate.id === handle.batchId);
+    const remainingBatchIds = (batch?.itemIds || []).filter((id) => !ids.has(id));
+    const dropBatch = Boolean(handle.createdBatch && batch && remainingBatchIds.length === 0);
+    const remainingBatches = dropBatch
+      ? batches.filter((candidate) => candidate.id !== handle.batchId)
+      : batches.map((candidate) => candidate.id === handle.batchId
+          ? { ...candidate, itemIds: remainingBatchIds, updatedAt: new Date().toISOString() }
+          : candidate);
+
+    setItems((prev) => prev.filter((item) => !ids.has(item.id)));
+    setBatches(remainingBatches);
+    if (dropBatch && activeBatchId === handle.batchId) setActiveBatchId("");
+    lastImportRef.current = null;
+    reverseImportUsage(
+      snapshot.summary.imported,
+      snapshot.summary.skipped,
+      snapshot.summary.failed,
+      snapshot.summary.imported,
+      new Date(handle.importedAt)
+    );
+    toast("success", t("importUndoDone"));
+    trackEvent("invoice_import_undo", { count: snapshot.summary.imported });
+    return { ok: true };
+  }, [activeBatchId, batches, items, t, toast]);
+
+  const processOne = useCallback(async (itemId: string, options: ProcessOneOptions = {}): Promise<boolean> => {
     const file = fileMapRef.current.get(itemId);
     if (!file) {
-      setItems((prev) => prev.map((item) => item.id === itemId ? { ...item, status: "error", error: t("fileUnavailable") } : item));
+      if (!options.preserveOnFailure) {
+        setItems((prev) => prev.map((item) => item.id === itemId ? { ...item, status: "error", error: t("fileUnavailable") } : item));
+      }
       return false;
     }
     setItems((prev) => prev.map((item) => item.id === itemId ? { ...item, status: "ocr", error: undefined } : item));
@@ -848,7 +957,7 @@ export default function InvoiceWorkspace() {
         if (m.status === "recognizing text") {
           setProgress((prev) => ({ ...prev }));
         }
-      });
+      }, { engine: options.engine });
       const qualityHint = result.quality
         ? result.quality.dark
           ? t("qualityHintDark")
@@ -922,6 +1031,7 @@ export default function InvoiceWorkspace() {
               sourcePositions: extracted.sourcePositions,
               error: undefined,
               qualityHint,
+              ocrEngine: result.engine,
               detailRows: detailRows.length ? detailRows : undefined,
               taxBreakdown: taxBreakdown.length ? taxBreakdown : undefined,
             }
@@ -945,7 +1055,11 @@ export default function InvoiceWorkspace() {
       return true;
     } catch (e: any) {
       setItems((prev) => prev.map((item) =>
-        item.id === itemId ? { ...item, status: "error", error: e.message || "OCR failed" } : item
+        item.id === itemId
+          ? options.preserveOnFailure
+            ? { ...item, status: "review", error: undefined }
+            : { ...item, status: "error", error: e.message || "OCR failed" }
+          : item
       ));
       return false;
     }
@@ -993,10 +1107,10 @@ export default function InvoiceWorkspace() {
     trackEvent("invoice_milestone", { count: reached });
   }, [t, toast]);
 
-  const retryItem = useCallback(async (itemId: string) => {
+  const runRetry = useCallback(async (itemId: string, options?: ProcessOneOptions): Promise<RetryResult> => {
     if (itemLocked(items.find((item) => item.id === itemId))) {
       toast("error", t("monthLockedError"));
-      return;
+      return "blocked";
     }
     const unlimited = isPro || isTrial || invoicePlan === "invoice_pro";
     const tokenPackEnabled = invoicePlan === "invoice_tokens";
@@ -1008,10 +1122,10 @@ export default function InvoiceWorkspace() {
           ? t("tokenPackUsed")
           : t("monthlyLimit", { count: INVOICE_FREE_MONTHLY_LIMIT }));
         openUpgrade();
-        return;
+        return "blocked";
       }
     }
-    const ok = await processOne(itemId);
+    const ok = await processOne(itemId, options);
     if (ok && !unlimited) {
       if (tokenPackEnabled) {
         consumeInvoiceToken();
@@ -1019,7 +1133,23 @@ export default function InvoiceWorkspace() {
         consumeInvoiceUsage();
       }
     }
+    return ok ? "ok" : "failed";
   }, [consumeInvoiceToken, invoicePlan, isPro, isTrial, openUpgrade, processOne, t, toast, itemLocked, items]);
+
+  const retryItem = useCallback(async (itemId: string) => {
+    await runRetry(itemId);
+  }, [runRetry]);
+
+  const retryItemWithAccurateOcr = useCallback(async (itemId: string) => {
+    if (!isPaddleModelReady()) {
+      toast("info", t("ocrAccurateModelRequired"));
+      setOcrSettingsOpen(true);
+      return;
+    }
+    const result = await runRetry(itemId, { engine: "accurate", preserveOnFailure: true });
+    if (result === "ok") toast("success", t("ocrAccurateRetryDone"));
+    else if (result === "failed") toast("error", t("ocrAccurateRetryFailed"));
+  }, [runRetry, t, toast]);
 
   const replaceItemFile = useCallback(async (itemId: string, file: File) => {
     if (!isInvoiceFileSupported(file)) {
@@ -1059,6 +1189,47 @@ export default function InvoiceWorkspace() {
     }));
     toast("success", t("fileReplaced"));
   }, [fileSizeMB, t, toast]);
+
+  // 原票だけを後から補録する。既存の抽出結果・確認状態は変更しない。
+  const attachSourceFile = useCallback(async (itemId: string, file: File) => {
+    if (!isInvoiceFileSupported(file)) {
+      toast("error", t("invalidFileType"));
+      return;
+    }
+    const limitBytes = fileSizeMB * 1024 * 1024;
+    if (!isInvoiceFileWithinLimit(file, limitBytes)) {
+      toast("error", t("fileTooLarge", { count: 1, limit: fileSizeMB }));
+      return;
+    }
+    const sourceFileHash = await hashFileSha256(file);
+    if (!sourceFileHash) {
+      toast("error", t("sourceHashUnavailable"));
+      return;
+    }
+    try {
+      await saveSourceFileAsync(itemId, file);
+    } catch (err) {
+      console.error("source file attach failed", err);
+      toast("error", t("sourceFileSaveFailed"));
+      return;
+    }
+    fileMapRef.current.set(itemId, file);
+    markAuditOp(itemId, "attach-source", true);
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== itemId) return item;
+      if (item.previewDataUrl?.startsWith("blob:")) URL.revokeObjectURL(item.previewDataUrl);
+      return {
+        ...item,
+        fileName: file.name,
+        fileType: file.type === "application/pdf" || /\.pdf$/i.test(file.name) ? "pdf" : "image",
+        previewDataUrl: URL.createObjectURL(file),
+        sourceFileHash,
+        sourceFileSize: file.size,
+        sourceFileMime: file.type || undefined,
+      };
+    }));
+    toast("success", t("sourceAttached"));
+  }, [fileSizeMB, markAuditOp, t, toast]);
 
   const renderPagePreview = useCallback(async (itemId: string, page: number): Promise<string | undefined> => {
     const file = fileMapRef.current.get(itemId);
@@ -1142,6 +1313,70 @@ export default function InvoiceWorkspace() {
     }));
   }, []);
 
+  const resolveDuplicatePair = useCallback((sourceId: string, matchedItemId: string) => {
+    const source = items.find((item) => item.id === sourceId);
+    const matched = items.find((item) => item.id === matchedItemId);
+    if (!source || !matched || source.deletedAt || matched.deletedAt) {
+      toast("error", t("duplicateTargetUnavailable"));
+      return null;
+    }
+    if (itemLocked(source) || itemLocked(matched)) {
+      toast("error", t("monthLockedError"));
+      return null;
+    }
+    return { source, matched };
+  }, [itemLocked, items, t, toast]);
+
+  const markDuplicateDistinct = useCallback((
+    sourceId: string,
+    matchedItemId: string,
+    reason: InvoiceDuplicateReason
+  ) => {
+    const pair = resolveDuplicatePair(sourceId, matchedItemId);
+    if (!pair) return;
+    const nextItems = resolveDuplicateDecision(items, sourceId, matchedItemId, reason, "distinct", {
+      resolvedBy: operatorLabel(operatorRef.current),
+    });
+    markAuditOp([pair.source.id, pair.matched.id], "duplicate-distinct");
+    setItems(nextItems);
+    toast("success", t("duplicateMarkedDistinct"));
+  }, [items, markAuditOp, resolveDuplicatePair, t, toast]);
+
+  const ignoreDuplicate = useCallback((
+    sourceId: string,
+    matchedItemId: string,
+    reason: InvoiceDuplicateReason
+  ) => {
+    const pair = resolveDuplicatePair(sourceId, matchedItemId);
+    if (!pair) return;
+    const nextItems = resolveDuplicateDecision(items, sourceId, matchedItemId, reason, "ignored", {
+      resolvedBy: operatorLabel(operatorRef.current),
+    });
+    markAuditOp([pair.source.id, pair.matched.id], "duplicate-ignore");
+    setItems(nextItems);
+    toast("info", t("duplicateIgnored"));
+  }, [items, markAuditOp, resolveDuplicatePair, t, toast]);
+
+  const mergeDuplicate = useCallback((
+    sourceId: string,
+    matchedItemId: string,
+    reason: InvoiceDuplicateReason
+  ) => {
+    const pair = resolveDuplicatePair(sourceId, matchedItemId);
+    if (!pair) return;
+    const result = mergeDuplicateItems(items, sourceId, matchedItemId, reason, {
+      resolvedBy: operatorLabel(operatorRef.current),
+    });
+    if (!result) {
+      toast("error", t("duplicateTargetUnavailable"));
+      return;
+    }
+    markAuditOp([pair.source.id, pair.matched.id], "merge-duplicate");
+    setItems(result.items);
+    syncBatchStatuses(result.items);
+    toast("success", t("duplicateMerged"));
+  }, [items, markAuditOp, resolveDuplicatePair, syncBatchStatuses, t, toast]);
+
   // Layout self-learning: confirmed items with known field positions are
   // remembered as templates, so the same layout auto-fills next time.
   // Existing templates get merged with new positions (gets smarter); a truly
@@ -1214,8 +1449,61 @@ export default function InvoiceWorkspace() {
         return next;
       });
     }
-    if (confirmed) learnLayout(confirmed);
+    if (confirmed) {
+      learnLayout(confirmed);
+      rememberConfirmedItemFields(confirmed);
+    }
     recordUsage("processed");
+    celebrateMilestone(nextItems.filter((item) => item.status === "confirmed").length);
+  }, [celebrateMilestone, itemLocked, items, learnLayout, markAuditOp, syncBatchStatuses, t, toast]);
+
+  const confirmItems = useCallback((itemIds: string[]) => {
+    const targetIds = new Set(itemIds);
+    const targets = items.filter((item) => targetIds.has(item.id) && item.status !== "confirmed");
+    if (!targets.length) return;
+    if (targets.some((item) => itemLocked(item))) {
+      toast("error", t("monthLockedError"));
+      return;
+    }
+    const confirmable: InvoiceItem[] = [];
+    let warnings = 0;
+    for (const item of targets) {
+      const gate = confirmGate(item.fields, item.confidence);
+      if (gate.blocked) continue;
+      if (gate.needsAcknowledgement) warnings += 1;
+      confirmable.push(item);
+    }
+    if (!confirmable.length) {
+      toast("error", t("confirmBlockedByErrors"));
+      return;
+    }
+    if (warnings && !window.confirm(t("confirmWithWarnings", { count: warnings }))) return;
+
+    const confirmIds = new Set(confirmable.map((item) => item.id));
+    const now = new Date().toISOString();
+    const nextItems = items.map((item) =>
+      confirmIds.has(item.id) ? { ...item, status: "confirmed" as const, correctedAt: now } : item
+    );
+    const confirmed = nextItems.filter((item) => confirmIds.has(item.id));
+    markAuditOp(confirmed.map((item) => item.id), "confirm");
+    setItems(nextItems);
+    syncBatchStatuses(nextItems);
+    setIssuerMaster((prev) => {
+      let next = prev;
+      for (const item of confirmed) {
+        if (item.fields.issuer) next = upsertIssuerProfile(next, item);
+      }
+      void saveIssuerMasterAsync(next);
+      return next;
+    });
+    for (const item of confirmed) {
+      learnLayout(item);
+      rememberConfirmedItemFields(item);
+    }
+    recordUsage("processed", confirmed.length);
+    const held = targets.length - confirmed.length;
+    if (held) toast("success", t("confirmAllPartial", { count: confirmed.length, held }));
+    else toast("success", t("fileCount", { count: confirmed.length }));
     celebrateMilestone(nextItems.filter((item) => item.status === "confirmed").length);
   }, [celebrateMilestone, itemLocked, items, learnLayout, markAuditOp, syncBatchStatuses, t, toast]);
 
@@ -1411,15 +1699,17 @@ export default function InvoiceWorkspace() {
   const exportAuditReport = useCallback(() => {
     void (async () => {
       try {
-        const audit = await verifyAuditIntegrity(clientAllItems);
         const month = new Date().toISOString().slice(0, 7);
+        const monthItems = selectAuditEvidenceItems(clientAllItems, month);
+        const monthCorrections = selectAuditEvidenceCorrections(clientCorrections, monthItems);
+        const audit = await verifyAuditIntegrity(monthItems);
         const html = buildAuditReportHtml({
           clientName: activeClient?.name || "",
           month,
-          items: clientAllItems,
-          correctionsCount: clientCorrections.length,
+          items: monthItems,
+          correctionsCount: monthCorrections.length,
           audit: { valid: audit.valid, invalid: audit.invalid },
-          operator: operatorLabel(operatorProfile),
+          operator: operatorProfile ? operatorLabel(operatorProfile) : "",
         });
         const blob = await htmlToPdfBlob(html);
         const url = URL.createObjectURL(blob);
@@ -1435,6 +1725,45 @@ export default function InvoiceWorkspace() {
       }
     })();
   }, [activeClient, clientAllItems, clientCorrections, operatorProfile, t, toast]);
+
+  // 月次監査レポート、帳票、原票、操作・修正履歴を一つの検証可能なZIPにまとめる。
+  const exportAuditEvidence = useCallback(async (month: string): Promise<string> => {
+    const monthItems = selectAuditEvidenceItems(clientAllItems, month);
+    if (!monthItems.length) throw new Error(t("auditPackageEmpty"));
+    const monthCorrections = selectAuditEvidenceCorrections(clientCorrections, monthItems);
+    const audit = await verifyAuditIntegrity(monthItems);
+    const operator = operatorProfile ? operatorLabel(operatorProfile) : "";
+    const html = buildAuditReportHtml({
+      clientName: activeClient?.name || "",
+      month,
+      items: monthItems,
+      correctionsCount: monthCorrections.length,
+      audit: { valid: audit.valid, invalid: audit.invalid },
+      operator,
+    });
+    const reportPdf = await htmlToPdfBlob(html);
+    const result = await createAuditEvidencePackage({
+      clientName: activeClient?.name || "",
+      month,
+      items: monthItems,
+      corrections: monthCorrections,
+      reportPdf,
+      audit,
+      operator,
+      sourceFiles: fileMapRef.current,
+    });
+    saveAs(result.blob, result.filename);
+    queueForcedAudit(monthItems.map((item) => item.id), "export-audit-evidence");
+    toast("success", t("auditPackageExported", { filename: result.filename }));
+    trackEvent("invoice_audit_evidence_export", {
+      month,
+      documents: result.manifest.documentCount,
+      corrections: result.manifest.correctionCount,
+      originalsMissing: result.manifest.sourceDocuments.missing,
+      invalid: result.manifest.auditIntegrity.invalid,
+    });
+    return result.filename;
+  }, [activeClient, clientAllItems, clientCorrections, operatorProfile, queueForcedAudit, t, toast]);
 
   const confirmHighConfidence = useCallback(() => {
     const targetIds = new Set(clientItems.map((item) => item.id));
@@ -1465,12 +1794,14 @@ export default function InvoiceWorkspace() {
         void saveIssuerMasterAsync(next);
         return next;
       });
+      for (const item of learned) rememberConfirmedItemFields(item);
     }
     for (const item of nextItems) {
       if (items.find((prev) => prev.id === item.id)?.status === "review" && item.status === "confirmed") {
         learnLayout(item);
       }
     }
+    if (count) recordUsage("processed", count);
     if (count && skipped) toast("success", t("confirmAllPartial", { count, held: skipped }));
     else if (count) toast("success", t("fileCount", { count }));
     else if (skipped) toast("info", t("confirmAllHeldBack", { count: skipped }));
@@ -1501,6 +1832,7 @@ export default function InvoiceWorkspace() {
     }
     const old = current.fields[field];
     if (old === value) return;
+    const firstForDocument = !corrections.some((entry) => entry.itemId === itemId);
     const entry: CorrectionLogEntry = {
       id: uid("fix"),
       itemId,
@@ -1513,17 +1845,6 @@ export default function InvoiceWorkspace() {
     const nextCorrections = [entry, ...corrections].slice(0, 200);
     setCorrections(nextCorrections);
     void saveCorrectionsAsync(nextCorrections);
-    // フィールド学習: 取引先×項目の確定値を記録（次回の自動候補に使用）。
-    if (current.fields.issuer) {
-      recordFieldValue(current.clientId || "", current.fields.issuer, field, value);
-    }
-    // 実績記録: 人手修正の回数（ROI 用）。
-    recordUsage("corrected");
-    if (getMetadataConsent()) {
-      const industry = clients.find((client) => client.id === current.clientId)?.industry || "";
-      queueMetadata({ correctionFields: [field], industry: industry || undefined });
-      scheduleMetadataCountRefresh();
-    }
     let nextFields = { ...current.fields, [field]: value };
     let masterApplied: InvoiceFieldKey[] | undefined;
     if (field === "issuer" && value.trim()) {
@@ -1534,6 +1855,27 @@ export default function InvoiceWorkspace() {
         masterApplied = appliedResult.applied;
       }
     }
+    const finalIssuer = (nextFields.issuer || "").trim();
+    const learnedApplied: InvoiceFieldKey[] = [];
+    if (value.trim() && finalIssuer) {
+      for (const learned of getLearnedFields(current.clientId || "", finalIssuer)) {
+        const learnedField = learned.field as InvoiceFieldKey;
+        if (!(nextFields[learnedField] || "").trim()) {
+          nextFields = { ...nextFields, [learnedField]: learned.value };
+          learnedApplied.push(learnedField);
+        }
+      }
+    }
+    // フィールド学習: 修正後の取引先を基準に記録する。
+    if (finalIssuer) {
+      recordFieldValue(current.clientId || "", finalIssuer, field, value);
+    }
+    recordUsage("corrected", { field, firstForDocument });
+    if (getMetadataConsent()) {
+      const industry = clients.find((client) => client.id === current.clientId)?.industry || "";
+      queueMetadata({ correctionFields: [field], industry: industry || undefined });
+      scheduleMetadataCountRefresh();
+    }
     setItems((prev) => prev.map((item) =>
       item.id === itemId
         ? {
@@ -1543,7 +1885,10 @@ export default function InvoiceWorkspace() {
               ...item.confidence,
               [field]: 100,
               ...(masterApplied?.length
-                ? Object.fromEntries(masterApplied.map((appliedField) => [appliedField, 96])) as Record<InvoiceFieldKey, number>
+                ? Object.fromEntries(masterApplied.map((appliedField) => [appliedField, 96])) as Partial<Record<InvoiceFieldKey, number>>
+                : {}),
+              ...(learnedApplied.length
+                ? Object.fromEntries(learnedApplied.map((appliedField) => [appliedField, 90])) as Partial<Record<InvoiceFieldKey, number>>
                 : {}),
             },
             issuerMasterApplied: masterApplied?.length ? masterApplied : item.issuerMasterApplied,
@@ -1598,26 +1943,35 @@ export default function InvoiceWorkspace() {
     if (!activeClientId) return;
     const targets = items.filter((item) => item.clientId === activeClientId && item.status === "review" && !itemLocked(item));
     if (!targets.length) return;
+    const changed = targets.filter((item) => item.fields[field] !== value);
+    if (!changed.length) return;
     const now = new Date().toISOString();
     const newCorrections: CorrectionLogEntry[] = [];
-    for (const item of targets) {
+    const firstIds = new Set<string>();
+    for (const item of changed) {
       const old = item.fields[field];
-      if (old === value) continue;
+      if (!corrections.some((entry) => entry.itemId === item.id)) firstIds.add(item.id);
       newCorrections.push({ id: uid("fix"), itemId: item.id, clientId: item.clientId, field, from: old, to: value, at: now });
     }
-    if (newCorrections.length) {
-      const nextCorrections = [...newCorrections, ...corrections].slice(0, 200);
-      setCorrections(nextCorrections);
-      void saveCorrectionsAsync(nextCorrections);
-      if (getMetadataConsent()) {
-        const industry = clients.find((client) => client.id === activeClientId)?.industry || "";
-        queueMetadata({ correctionFields: [field], industry: industry || undefined });
-        scheduleMetadataCountRefresh();
+    const nextCorrections = [...newCorrections, ...corrections].slice(0, 200);
+    setCorrections(nextCorrections);
+    void saveCorrectionsAsync(nextCorrections);
+    for (const item of changed) {
+      const finalIssuer = field === "issuer" ? value.trim() : (item.fields.issuer || "").trim();
+      if (finalIssuer) {
+        recordFieldValue(item.clientId || "", finalIssuer, field, value);
       }
     }
+    recordUsage("corrected", { field, count: changed.length, documents: firstIds.size });
+    if (getMetadataConsent()) {
+      const industry = clients.find((client) => client.id === activeClientId)?.industry || "";
+      queueMetadata({ correctionFields: [field], industry: industry || undefined });
+      scheduleMetadataCountRefresh();
+    }
+    const changedIds = new Set(changed.map((item) => item.id));
     setItems((prev) =>
       prev.map((item) =>
-        item.clientId === activeClientId && item.status === "review" && !itemLocked(item)
+        changedIds.has(item.id) && item.status === "review" && !itemLocked(item)
           ? {
               ...item,
               fields: { ...item.fields, [field]: value },
@@ -1628,8 +1982,8 @@ export default function InvoiceWorkspace() {
           : item
       )
     );
-    toast("success", t("batchApplied", { count: targets.length }));
-    trackEvent("invoice_batch_apply", { field });
+    toast("success", t("batchApplied", { count: changed.length }));
+    trackEvent("invoice_batch_apply", { field, count: changed.length });
   }, [activeClientId, clients, corrections, itemLocked, items, scheduleMetadataCountRefresh, t, toast]);
 
   const saveTemplate = useCallback((name: string) => {
@@ -2363,12 +2717,41 @@ export default function InvoiceWorkspace() {
 
       {(() => {
         const u = loadUsageStats();
-        if (!u.processed) return null;
+        if (!u.processed && !u.imports.imported && !u.imports.failed) return null;
         const m = currentMonthStats(u);
+        const correction = correctionRate(u);
+        const perDocument = correctionsPerDocument(u);
+        const importRate = importSuccessRate(u);
+        const hoursSaved = estimateHoursSaved(u.processed);
         return (
-          <p className="invoice-roi-line">
-            今月の処理: {m.processed}件 ・ 累計: {u.processed}件 ・ 削減時間: 約{estimateHoursSaved(u.processed)}時間
-          </p>
+          <div className="invoice-ops-metrics" role="group" aria-label={t("opsMetricsTitle")}>
+            <span className="invoice-ops-heading">{t("opsMetricsTitle")}</span>
+            <div className="invoice-ops-metric">
+              <span>{t("opsMonthProcessed")}</span>
+              <strong>{m.processed.toLocaleString("ja-JP")}<small>{t("opsUnitCount")}</small></strong>
+            </div>
+            <div className="invoice-ops-metric">
+              <span>{t("opsTotalProcessed")}</span>
+              <strong>{u.processed.toLocaleString("ja-JP")}<small>{t("opsUnitCount")}</small></strong>
+            </div>
+            <div className="invoice-ops-metric">
+              <span>{t("opsCorrectionRate")}</span>
+              <strong>{correction === null ? t("opsUnknown") : `${Math.round(correction * 100)}%`}</strong>
+            </div>
+            <div className="invoice-ops-metric">
+              <span>{t("opsCorrectionsPerDocument")}</span>
+              <strong>{perDocument === null ? t("opsUnknown") : perDocument.toFixed(1)}<small>{perDocument === null ? "" : t("opsUnitFields")}</small></strong>
+            </div>
+            <div className="invoice-ops-metric">
+              <span>{t("opsImportSuccess")}</span>
+              <strong>{importRate === null ? t("opsUnknown") : `${Math.round(importRate * 100)}%`}</strong>
+            </div>
+            <div className="invoice-ops-metric">
+              <span>{t("opsTimeSaved")}</span>
+              <strong>{hoursSaved.toLocaleString("ja-JP", { maximumFractionDigits: 1 })}<small>{t("opsUnitHours")}</small></strong>
+            </div>
+            <span className="invoice-ops-note">{t("opsEstimateNote")}</span>
+          </div>
         );
       })()}
 
@@ -2467,6 +2850,7 @@ export default function InvoiceWorkspace() {
         <ReviewPanel
           t={t}
           items={clientItems}
+          allItems={clientAllItems}
           duplicates={duplicateMap}
           categoryOptions={categoryOptions}
           activeIndex={activeIndex}
@@ -2482,14 +2866,20 @@ export default function InvoiceWorkspace() {
           onDetailRowRemove={removeDetailRow}
           onBatchApply={batchApplyField}
           onConfirm={confirmItem}
+          onConfirmMany={confirmItems}
           onRevert={revertItem}
           onPrint={printItem}
           onDeleteItem={(itemId) => deleteItems([itemId])}
           onDeleteMany={deleteItems}
           onConfirmAll={confirmHighConfidence}
           onRetry={retryItem}
+          onRetryAccurate={retryItemWithAccurateOcr}
           onReplaceFile={replaceItemFile}
+          onAttachSource={attachSourceFile}
           onRenderPagePreview={renderPagePreview}
+          onMergeDuplicate={mergeDuplicate}
+          onMarkDistinct={markDuplicateDistinct}
+          onIgnoreDuplicate={ignoreDuplicate}
         />
       )}
       {(hasClientItems || clientTemplates.length > 0) && (
@@ -2524,7 +2914,12 @@ export default function InvoiceWorkspace() {
             summaryAllowed={summaryAllowed}
             exporting={exporting}
           />
-          <ImportPanel t={t} onImportItems={importCsvItems} />
+          <ImportPanel
+            t={t}
+            existingItems={clientAllItems}
+            onImportItems={importCsvItems}
+            onUndoImport={undoImport}
+          />
         </>
       )}
       {hasClientItems && (
@@ -2534,7 +2929,7 @@ export default function InvoiceWorkspace() {
         <button type="button" className="btn-secondary" onClick={() => setReconcileOpen(true)}>
           <CircleDollarSign size={14} /> {t("reconcileTitle")}
         </button>
-        <button type="button" className="btn-secondary" onClick={() => setBackupAllOpen(true)}>
+        <button type="button" className="btn-secondary" onClick={openDataSafety}>
           <DatabaseBackup size={14} /> {t("backupAll")}
         </button>
         <button type="button" className="btn-secondary" onClick={() => setSyncOpen(true)}>
@@ -2551,6 +2946,9 @@ export default function InvoiceWorkspace() {
         </button>
         <button type="button" className="btn-secondary" onClick={() => setAuditTimelineOpen(true)}>
           <Clock size={14} /> {t("auditTimeline")}
+        </button>
+        <button type="button" className="btn-secondary" onClick={() => setAuditEvidenceOpen(true)}>
+          <PackageCheck size={14} /> {t("auditPackage")}
         </button>
         <button type="button" className="btn-secondary" onClick={verifyAudit}>
           <CheckCircle2 size={14} /> {t("auditVerify")}
@@ -2598,7 +2996,7 @@ export default function InvoiceWorkspace() {
       {backupDue() && !backupRemindDismissed && (
         <div className="invoice-backup-remind">
           <span>{t("backupRemind")}</span>
-          <button type="button" className="cons-btn ghost" onClick={() => setBackupAllOpen(true)}>{t("backupRemindCta")}</button>
+          <button type="button" className="cons-btn ghost" onClick={openDataSafety}>{t("backupRemindCta")}</button>
           <button type="button" className="cons-photo-delete" onClick={() => setBackupRemindDismissed(true)}><X size={14} /></button>
         </div>
       )}
@@ -2660,9 +3058,6 @@ export default function InvoiceWorkspace() {
       {reconcileOpen && (
         <PaymentReconcile t={t} items={clientAllItems} onApply={applyReconcile} onClose={() => setReconcileOpen(false)} />
       )}
-      {backupAllOpen && (
-        <BackupAllModal onClose={() => setBackupAllOpen(false)} onRestored={() => window.location.reload()} />
-      )}
       {syncOpen && (
         <SyncModal onClose={() => setSyncOpen(false)} onRestored={() => window.location.reload()} />
       )}
@@ -2708,7 +3103,22 @@ export default function InvoiceWorkspace() {
           items={clientAllItems}
           onExportCsv={exportAudit}
           onVerify={verifyAudit}
+          onOpenEvidencePackage={() => {
+            setAuditTimelineOpen(false);
+            setAuditEvidenceOpen(true);
+          }}
           onClose={() => setAuditTimelineOpen(false)}
+        />
+      )}
+      {auditEvidenceOpen && (
+        <AuditEvidenceModal
+          t={t}
+          items={clientAllItems}
+          corrections={clientCorrections}
+          sourceFileIds={new Set(fileMapRef.current.keys())}
+          operator={operatorProfile ? operatorLabel(operatorProfile) : ""}
+          onGenerate={exportAuditEvidence}
+          onClose={() => setAuditEvidenceOpen(false)}
         />
       )}
       {validationOpen && (

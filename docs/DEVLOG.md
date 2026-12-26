@@ -1,12 +1,12 @@
 ﻿# 開発記録・現状（業種AI）
 
-最終更新: 2026-10-18。このファイル + `AGENTS.md` + `git log` を読めば、プロジェクトの現状と次にやるべきことが分かる。
+最終更新: 2026-12-05。このファイル + `AGENTS.md` + `git log` を読めば、プロジェクトの現状と次にやるべきことが分かる。
 
 ## プロジェクト概要
 
 - 名前: **業種AI**（旧 書類AI / InvoiceAI）— 業種別業務書類プラットフォーム
-- 技術: Vite + React + TS。**すべてブラウザ内処理**（OCR=tesseract wasm、PDF=pdf-lib/qpdf wasm）。`server.cjs` は `dist/` の静的配信 + license/analytics API のみ。
-- データ: IndexedDB（`ft-invoice-ai` / `ft-construction-ai` / `ft-care-ai` / `ft-logistics-ai` / `ft-retail-ai`）+ localStorage。サーバーへ送信しない（＝プライバシー売り）。
+- 技術: Vite + React + TS。**標準のOCR・変換・帳票生成はブラウザ内処理**（OCR=tesseract wasm、PDF=pdf-lib/qpdf wasm）。AI、共有、同期、統計などの任意・配信設定機能は、画面で示した送信先を使用する。
+- データ: IndexedDB（`ft-invoice-ai` / `ft-construction-ai` / `ft-care-ai` / `ft-logistics-ai` / `ft-retail-ai`）+ localStorage。標準処理の原票・本文・画像は製品APIへ送らず、外部連携時は `docs/PRIVACY-DATA-FLOWS.md` の範囲だけを送信する。
 
 ## プラットフォーム構成（5 ボード）
 
@@ -18,7 +18,9 @@
 | 物流・運送版 | β | `#/logistics` | ft-logistics-ai | 車両/運行記録（OCR納品書取込）、ドライバー別・車両別集計、運賃請求書 |
 | 小売・飲食経費版 | β | `#/retail` | ft-retail-ai | 経費台帳（レシートOCR）、消費税区分、仕入先補完、月別推移、会計へ送る |
 
-- 全ボード: 無料トライアル50件 → 硬ゲート → 正式プラン（`src/lib/subscriptions.ts` で購読状態管理、`markBoardSubscribed` で解除）。Creem 購入コールバック接続待ち。
+- 全ボード: 無料トライアル50件 → 硬ゲート → 正式プラン。Creem の商品 ID を
+  `CREEM_BOARD_PRODUCT_IDS` に割り当て、License 検証で返った `boards` だけを端末へキャッシュする。
+  旧 `ft-board-subs` のローカルフラグは購入証明として扱わない。
 - ボード追加 = `src/config/boards.ts` に1エントリ（core は不変）。routeForBoard / 業種メニュー / 価格ページ / 検索が自動対応。
 
 ## 技術・UX の重要前提（踏まないと壊れる）
@@ -36,7 +38,7 @@
 
 ```bash
 npm run lint && npm test && npm run build
-npm run test:e2e && npm run test:e2e:pricing && npm run test:e2e:boards
+npm run test:e2e && npm run test:e2e:pricing && npm run test:e2e:boards && npm run test:e2e:data-safety
 npm run ui-audit:deep && npm run seo-audit
 npm run ocr-accuracy   # サンプルOCR精度（samples/ocr に labels.json 必要）
 ```
@@ -58,10 +60,18 @@ npm run ocr-accuracy   # サンプルOCR精度（samples/ocr に labels.json 必
 - OCR 実認識信頼度を復旧: PP-OCRv6 rec の Softmax 済み出力へ二重 Softmax を掛けていたため
   全行 0 だった問題を修正。行単位の信頼度フィルタは itemName に無効と実測して不採用とし、
   文書平均 80 未満を撮り直し/確認の警告に使う。実在 123 枚の回帰評価は `npm run ocr:real` に固定した。
+- 低信頼・低画質の単件を詳細画面から「高精度で再読取り」できる導線を追加（`shouldOfferAccurateRetry`）。
+  accurate(PaddleOCR) をその 1 件だけに適用し、グローバル設定は不変。各帳票は使用 engine を
+  `InvoiceItem.ocrEngine` に記録。再読取り失敗時は元の review 結果を保持し error へ落とさない。
+  詳細は `docs/OCR-REALITY.md`。
+- 展示準備: 全ページ共通の「データ管理」入口から、5ボードの暗号化バックアップ・復元、
+  端末容量、永続ストレージ状態を確認できるようにした。Vite 6.4.6 / DOMPurify 3.5.1 へ更新し、
+  full audit と production audit の両方を 0 vulnerabilities に戻した。
 
 ## 次にやること（優先順）
 
-1. **本番決済**: `docs/CREEM-SETUP.md` 参照。Creem 商品/キー設定 → `markBoardSubscribed` を購入完了に接続（現在は仕組みのみ）。
+1. **本番決済**: `docs/CREEM-SETUP.md` 参照。Creem 商品/キー設定 → 実商品 ID を
+   `CREEM_BOARD_PRODUCT_IDS` に登録し、Test Mode で購入→License→台解放まで確認する。
 2. **ドメイン + デプロイ**: `docs/GO-LIVE.md`。`dist/` を静的ホスト（+SSL）。SITE_URL は index.html の `%SITE_URL%`。
 3. **無料OCR 導線 + SEO**: 無登録で即データ化できる無料ツールとして導線化、業界キーワードページ拡充。
 4. **実サンプル精度**: 実レシート 123 枚は `npm run ocr:real` で再評価可能
